@@ -22,6 +22,10 @@ services:
       - .env
     environment:
       DASHBOARD_HOST: 0.0.0.0
+      DB_POOL_MAXCONN: "10"
+    mem_limit: 1024m
+    memswap_limit: 1536m
+    cpus: 0.80
     restart: unless-stopped
     networks:
       - web-proxy

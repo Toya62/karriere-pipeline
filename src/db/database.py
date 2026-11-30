@@ -28,9 +28,11 @@ _PG_POOL = None
 _PG_POOL_LOCK = threading.Lock()
 
 
-def get_pg_pool(minconn: int = 1, maxconn: int = 20):
+def get_pg_pool(minconn: int = 1, maxconn: int | None = None):
     """Obtain or initialize thread-safe PostgreSQL connection pool."""
     global _PG_POOL
+    if maxconn is None:
+        maxconn = int(os.environ.get("DB_POOL_MAXCONN", "10"))
     if _PG_POOL is None:
         with _PG_POOL_LOCK:
             if _PG_POOL is None:
