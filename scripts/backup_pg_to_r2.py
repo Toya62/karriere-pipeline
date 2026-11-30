@@ -1,10 +1,13 @@
 """Daily pg_dump backup of PostgreSQL uploaded to Cloudflare R2."""
 
 import os
+from pathlib import Path
 import subprocess
+import sys
 import tempfile
 from datetime import datetime, timezone
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.core.r2_storage import R2_BUCKET, _get_s3_client, is_r2_configured
 
 
