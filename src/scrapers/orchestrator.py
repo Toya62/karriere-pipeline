@@ -348,17 +348,26 @@ def run_scrape_ba(queries: list[str] = None):
     logger.info("  Output : Supabase PostgreSQL")
     logger.info("=" * 46 + "\n")
 
+    import requests as _requests
     from src.scrapers.ba import scrape_arbeitsagentur
 
     ba_frames = []
+    consecutive_net_errors = 0
     for query in active_queries:
         try:
             jobs = scrape_arbeitsagentur(query, max_results=BA_MAX_RESULTS)
+            consecutive_net_errors = 0
             count = len(jobs)
             if count:
                 df = pd.DataFrame(jobs)
                 ba_frames.append(df)
             logger.info(f"  '{query[:40]}...': {count} rows")
+        except _requests.exceptions.RequestException as exc:
+            consecutive_net_errors += 1
+            logger.info(f"  Warning: '{query[:40]}...' network error: {exc}")
+            if consecutive_net_errors >= 2:
+                logger.warning("  [BA] Aborting remaining queries after 2 consecutive network/timeout failures.")
+                break
         except Exception as exc:
             logger.info(f"  Warning: '{query[:40]}...' failed: {exc}")
         time.sleep(1)
@@ -376,6 +385,18 @@ from src.scrapers.xing import run_scrape_xing
 from src.scrapers.personio import run_scrape_personio
 from src.scrapers.arbeitnow import run_scrape_arbeitnow
 from src.scrapers.ashby import run_scrape_ashby
+from src.scrapers.greenhouse import run_scrape_greenhouse
+from src.scrapers.freehire import run_scrape_freehire
+
+
+def _run_safe(name: str, fn) -> bool:
+    """Run a single portal scraper, logging and isolating any failure."""
+    try:
+        fn()
+        return True
+    except Exception as exc:
+        logger.error(f"  [{name}] Scraper failed (continuing pipeline): {exc}", exc_info=True)
+        return False
 
 
 if __name__ == "__main__":
@@ -390,6 +411,8 @@ if __name__ == "__main__":
     parser.add_argument("--personio", action="store_true", help="Run Personio scraper")
     parser.add_argument("--arbeitnow", action="store_true", help="Run Arbeitnow scraper")
     parser.add_argument("--ashby", action="store_true", help="Run Ashby scraper")
+    parser.add_argument("--greenhouse", action="store_true", help="Run Greenhouse scraper")
+    parser.add_argument("--freehire", action="store_true", help="Run Freehire ATS/DE scraper")
     args = parser.parse_args()
 
     if args.linkedin:
@@ -408,13 +431,22 @@ if __name__ == "__main__":
         run_scrape_arbeitnow()
     elif args.ashby:
         run_scrape_ashby()
+    elif args.greenhouse:
+        run_scrape_greenhouse()
+    elif args.freehire:
+        run_scrape_freehire()
     else:
         logger.info("  Running full scraper pipeline...")
-        run_scrape_linkedin()
-        run_scrape_indeed()
-        run_scrape_ba()
-        run_scrape_bund()
-        run_scrape_xing()
-        run_scrape_personio()
-        run_scrape_ashby()
-        run_scrape_arbeitnow()
+        for _name, _fn in (
+            ("LinkedIn", run_scrape_linkedin),
+            ("Indeed", run_scrape_indeed),
+            ("Bundesagentur", run_scrape_ba),
+            ("Bund.de", run_scrape_bund),
+            ("XING", run_scrape_xing),
+            ("Personio", run_scrape_personio),
+            ("Ashby", run_scrape_ashby),
+            ("Greenhouse", run_scrape_greenhouse),
+            ("Freehire", run_scrape_freehire),
+            ("Arbeitnow", run_scrape_arbeitnow),
+        ):
+            _run_safe(_name, _fn)

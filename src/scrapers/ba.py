@@ -169,16 +169,24 @@ def scrape_arbeitsagentur(query: str, max_results: int = 25) -> list[dict]:
             "veroeffentlichtseit": max_days, # Server-side date pre-filter (last N days)
         }
         data = {}
+        last_net_err = None
         # Prefer active v6/jobs endpoint; only fall back to legacy v4/jobs if v6 failed/errored
         # (NOT when v6 returned HTTP 200 with 0 matching items, which prevents hammering 403 endpoints).
         for search_url in [_SEARCH_URL, _SEARCH_V4_URL]:
             try:
-                resp = _ba_get(search_url, params=params, headers=_HEADERS, timeout=15, verify=True)
+                resp = _ba_get(search_url, params=params, headers=_HEADERS, timeout=(5, 15), verify=True)
                 if resp and resp.ok:
                     data = resp.json()
+                    last_net_err = None
                     break
+            except requests.exceptions.RequestException as e:
+                last_net_err = e
+                logger.info(f"    BA search error ({search_url} page {page}): {e}")
             except Exception as e:
                 logger.info(f"    BA search error ({search_url} page {page}): {e}")
+
+        if last_net_err is not None and not data and page == 1:
+            raise last_net_err
 
         jobs = data.get("ergebnisliste") or data.get("stellenangebote") or []
         if not jobs:
