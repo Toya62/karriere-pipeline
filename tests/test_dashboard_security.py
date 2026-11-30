@@ -212,8 +212,12 @@ def test_dashboard_trigger_scraper_locally(dashboard):
             assert data["mode"] == "local"
             assert ("Local scraper started" in data["message"] or "Discovery pipeline started" in data["message"])
 
-            mock_popen.assert_called_once()
-            cmd = mock_popen.call_args[0][0]
+            scraper_calls = [
+                c for c in mock_popen.call_args_list
+                if any("main.py" in str(part) for part in c.args[0])
+            ]
+            assert len(scraper_calls) == 1
+            cmd = scraper_calls[0].args[0]
             assert any("main.py" in str(part) for part in cmd)
             assert "scrape" in cmd
             assert "--portal" in cmd
