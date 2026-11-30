@@ -215,7 +215,7 @@ export function createJobGenDrawer(): JobGenDrawer {
         });
         if (currentJob !== target) return;
 
-        if (result.status === "generating" || result.status === "running") {
+        if (result.status === "generating" || result.status === "running" || result.status === "queued") {
           bodyEl.innerHTML = renderGenerating(result.task_key);
           pollStatus(result.task_key);
         } else {
@@ -224,6 +224,8 @@ export function createJobGenDrawer(): JobGenDrawer {
               company: String(target.company ?? ""),
               position: String(target.title ?? ""),
               taskKey: result.task_key,
+              cvPath: result.cv_path,
+              coverPath: result.cover_path,
             });
           }
           bodyEl.innerHTML = renderResult(result);

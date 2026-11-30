@@ -822,9 +822,13 @@ def ai_generate_candidate_filter_rules(
     for edu in p.get("education", []):
         if isinstance(edu, dict):
             text_parts.append(f"Education: {edu.get('degree')} at {edu.get('university') or edu.get('institution')}")
-    for cat, skills in (p.get("skills") or {}).items():
-        if isinstance(skills, list):
-            text_parts.append(f"{cat}: {', '.join(str(s) for s in skills)}")
+    raw_skills = p.get("skills")
+    if isinstance(raw_skills, dict):
+        for cat, skills in raw_skills.items():
+            if isinstance(skills, list):
+                text_parts.append(f"{cat}: {', '.join(str(s) for s in skills)}")
+    elif isinstance(raw_skills, list):
+        text_parts.append(f"Skills: {', '.join(str(s) for s in raw_skills)}")
 
     resume_context = "\n".join(text_parts).strip()
     generated = extract_filter_rules_with_ai(resume_context, candidate_profile=p)

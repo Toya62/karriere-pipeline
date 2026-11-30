@@ -122,6 +122,8 @@ def refresh_tracker():
         clear_data_caches()
         logger.info("[refresh] Cleared in-memory cache")
         return {"success": True, "message": "Cache cleared."}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -138,6 +140,8 @@ def applied_urls(current_user: dict = Depends(get_current_user)):
         if not df.empty and 'job_url' in df.columns:
             urls = df['job_url'].dropna().tolist()
         return urls
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -176,7 +180,7 @@ def lookup_application(
     target_referrer = referrer.strip()
     target_co = company.strip()
     user_id = current_user.get("id", 0)
-    is_admin = current_user.get("role") == "admin" or user_id <= 1
+    is_admin = current_user.get("role") == "admin" or user_id == 1
     extra_docs = _get_extra_documents() if is_admin else {}
 
     # Build the ordered candidate URL chain: current URL first, then each
@@ -456,6 +460,8 @@ def create_or_update_application(
         clear_data_caches()
         git_sync_async("feat: crm add/update application [auto]")
         return {"success": True}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -465,7 +471,9 @@ def create_or_update_application(
 def patch_application(body: ApplicationPatchRequest, current_user: dict = Depends(get_current_user)):
     """Update only the matched CRM row (notes, status, sent fields, follow up)."""
     try:
-        user_id = current_user.get("id") or 1
+        user_id = int(current_user.get("id") or 0)
+        if user_id <= 0:
+            raise HTTPException(status_code=401, detail="Authentication required.")
         notes_val = body.notes if "notes" in body.model_fields_set else UNSET
         status_val = body.status if "status" in body.model_fields_set else UNSET
         sent_at_val = body.sent_at if "sent_at" in body.model_fields_set else UNSET
@@ -494,6 +502,8 @@ def patch_application(body: ApplicationPatchRequest, current_user: dict = Depend
             status_code=404,
             content={"error": "Application record not found.", "job_url": body.job_url, "company": body.company},
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -504,7 +514,9 @@ def submit_application(body: ApplicationSubmitRequest, current_user: dict = Depe
     from datetime import datetime, timedelta
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     follow_up_str = (datetime.now() + timedelta(days=7)).strftime("%Y-%m-%d")
-    user_id = current_user.get("id") or 1
+    user_id = int(current_user.get("id") or 0)
+    if user_id <= 0:
+        raise HTTPException(status_code=401, detail="Authentication required.")
 
     try:
         updated = upsert_tracker_row(
@@ -604,7 +616,9 @@ def delete_application(
     row is untouched and nothing is dismissed, so the job stays in Job Finder.
     """
     try:
-        user_id = current_user.get("id") or 1
+        user_id = int(current_user.get("id") or 0)
+        if user_id <= 0:
+            raise HTTPException(status_code=401, detail="Authentication required.")
         app_id = getattr(payload, 'id', None)
         raw_ids = getattr(payload, 'ids', None) or []
         target_ids = [int(i) for i in raw_ids if str(i).isdigit()]
@@ -680,6 +694,8 @@ def delete_application(
         clear_data_caches()
         git_sync_async("feat: crm delete application [auto]")
         return {"success": True}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Delete application error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -801,7 +817,7 @@ def get_funnel_stats(
         if not df.empty:
 
             # Extract prepared drafts waiting to be submitted
-            draft_df = df[df["status"].str.lower().isin(["prepared", "draft", "not applied"])].copy()
+            draft_df = df[df["status"].fillna("").astype(str).str.lower().isin(["prepared", "draft", "not applied"])].copy()
             for _, r in draft_df.iterrows():
                 app_id = r.get("id")
                 ready_to_submit.append({
@@ -989,7 +1005,9 @@ def get_funnel_stats(
                         "matched_skills": row[6],
                         "gaps": row[7],
                         "url": row[8],
+                        "job_url": row[8],
                         "scraped_at": row[9],
+                        "date_posted": row[9],
                     })
             else:
                 # Fallback to evaluations if legacy DB
@@ -1059,10 +1077,13 @@ def get_funnel_stats(
                 "REJECTED_ROLE_MISMATCH": "Role Mismatch",
             }
             ai_rejections = {rej_map.get(k, k): v for k, v in rej_raw.items()}
-
-            conn.close()
         except Exception as e_engine:
             logger.warning(f"Engine stats calculation warning: {e_engine}")
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
         return {
             # Bug #2: every windowed count ships with its all-time twin from

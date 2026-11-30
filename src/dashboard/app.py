@@ -408,7 +408,7 @@ def create_app() -> FastAPI:
         if user_id <= 0:
             raise HTTPException(status_code=401, detail="Authentication required to access application documents.")
 
-        is_admin = current_user.get("role") == "admin" or user_id <= 1
+        is_admin = current_user.get("role") == "admin" or user_id == 1
         file_path = _application_pdf_path("/applications/" + request_path)
         if not file_path:
             raise HTTPException(status_code=404, detail="Not found")
@@ -418,20 +418,24 @@ def create_app() -> FastAPI:
         if clean_req.startswith("user_"):
             parts = clean_req.split("/", 1)
             path_owner_str = parts[0][len("user_"):]
-            if path_owner_str.isdigit():
-                path_owner_id = int(path_owner_str)
-                if path_owner_id != user_id and not is_admin:
-                    raise HTTPException(status_code=403, detail="Access denied: document belongs to another account.")
+            if not path_owner_str.isdigit():
+                raise HTTPException(status_code=403, detail="Access denied.")
+            path_owner_id = int(path_owner_str)
+            if path_owner_id != user_id and not is_admin:
+                raise HTTPException(status_code=403, detail="Access denied: document belongs to another account.")
         elif not is_admin:
             from src.db.database import get_db_connection
             conn = get_db_connection()
-            cur = conn.cursor()
-            cur.execute(
-                "SELECT id FROM applications WHERE user_id = ? AND (cv_pdf_path LIKE ? OR cover_pdf_path LIKE ?)",
-                (user_id, f"%{clean_req}%", f"%{clean_req}%"),
-            )
-            row = cur.fetchone()
-            conn.close()
+            try:
+                cur = conn.cursor()
+                prefixed_req = f"applications/{clean_req}"
+                cur.execute(
+                    "SELECT id FROM applications WHERE user_id = ? AND (cv_pdf_path = ? OR cover_pdf_path = ? OR cv_pdf_path = ? OR cover_pdf_path = ?)",
+                    (user_id, clean_req, clean_req, prefixed_req, prefixed_req),
+                )
+                row = cur.fetchone()
+            finally:
+                conn.close()
             if not row:
                 raise HTTPException(status_code=403, detail="Access denied: document not found in your application records.")
 

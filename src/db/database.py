@@ -288,10 +288,13 @@ class PgConnectionWrapper:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        if exc_type is not None:
-            self.rollback()
-        else:
-            self.commit()
+        try:
+            if exc_type is not None:
+                self.rollback()
+            else:
+                self.commit()
+        finally:
+            self.close()
 
 
 def get_db_connection(db_path: str | os.PathLike[str] = DB_PATH):
@@ -303,19 +306,15 @@ def get_db_connection(db_path: str | os.PathLike[str] = DB_PATH):
     if is_postgres() and (db_path is None or str(db_path) == str(DB_PATH)):
         if not HAS_PSYCOPG2:
             raise RuntimeError("psycopg2 is required when DATABASE_URL points to PostgreSQL.")
-        try:
-            pool = get_pg_pool()
+        pool = get_pg_pool()
+        conn = pool.getconn()
+        if getattr(conn, "closed", 0) != 0:
+            try:
+                pool.putconn(conn, close=True)
+            except Exception:
+                pass
             conn = pool.getconn()
-            if getattr(conn, "closed", 0) != 0:
-                try:
-                    pool.putconn(conn, close=True)
-                except Exception:
-                    pass
-                conn = pool.getconn()
-            return PgConnectionWrapper(conn, pool=pool)
-        except Exception as e:
-            logger.warning(f"Failed to obtain pooled PostgreSQL connection: {e}")
-            pass
+        return PgConnectionWrapper(conn, pool=pool)
 
     db_path = os.fspath(db_path)
     parent_dir = os.path.dirname(db_path)
@@ -1603,9 +1602,14 @@ def dedup_database(db_path: str | os.PathLike[str] = DB_PATH) -> dict[str, int]:
                     c_url, c_loc, c_desc, c_portal = canon_row
                     if is_direct_ats_url(d_url) and not is_direct_ats_url(c_url):
                         try:
+                            c.execute("SAVEPOINT sp_dedup_url")
                             c.execute("UPDATE jobs SET url = ? WHERE id = ?", (d_url, canon_id))
+                            c.execute("RELEASE SAVEPOINT sp_dedup_url")
                         except Exception:
-                            pass
+                            try:
+                                c.execute("ROLLBACK TO SAVEPOINT sp_dedup_url")
+                            except Exception:
+                                pass
                     if len(d_desc or "") > len(c_desc or "") + 30:
                         c.execute("UPDATE jobs SET description = ? WHERE id = ?", (d_desc, canon_id))
                     if (not c_loc or c_loc.lower() == "germany") and d_loc and d_loc.lower() != "germany":
@@ -2020,7 +2024,7 @@ def update_user(user_id: int, updates: dict[str, Any], conn=None) -> bool:
 
     try:
         cur = conn.cursor()
-        allowed = {"full_name", "hashed_password", "role", "tier", "google_id", "auth_provider", "ai_routing_preference"}
+        allowed = {"full_name", "hashed_password", "role", "tier", "google_id", "auth_provider", "ai_routing_preference", "is_verified"}
         fields = [f"{k} = ?" for k in updates if k in allowed]
         if not fields:
             return True

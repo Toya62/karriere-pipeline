@@ -427,6 +427,10 @@ def save_scraper_schedule(
             detail="Authentication required to configure automated scraping schedule.",
         )
     profile = get_user_profile(user_id) or {}
+    try:
+        min_score = max(0, min(100, int(body.get("notify_min_score", 85) or 85)))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Invalid notify_min_score")
     schedule = {
         "enabled": bool(body.get("enabled", False)),
         "frequency": str(body.get("frequency", "daily")),
@@ -434,7 +438,7 @@ def save_scraper_schedule(
         "portals": body.get("portals", ["all"]) if isinstance(body.get("portals"), list) else ["all"],
         "auto_match": bool(body.get("auto_match", True)),
         "notify_email": bool(body.get("notify_email", True)),
-        "notify_min_score": int(body.get("notify_min_score", 85)),
+        "notify_min_score": min_score,
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
     profile["schedule_preferences"] = schedule

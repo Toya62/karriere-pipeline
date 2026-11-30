@@ -86,14 +86,14 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
         <div class="kjs-target-info">
           <div class="kjs-target-discipline">
             <span class="kjs-target-icon">${renderIcon("Target", { size: 16 })}</span>
-            <span id="kjs-display-discipline">${isGuest ? "Multi-Portal Job Discovery Deck" : candidateDiscipline}</span>
+            <span id="kjs-display-discipline">${isGuest ? "Multi-Portal Job Discovery Deck" : escapeHtml(candidateDiscipline)}</span>
           </div>
           <div class="kjs-target-titles" id="kjs-display-titles">
             ${
               isGuest
                 ? "Enterprise scraping across 9 German & international job networks"
                 : candidateTitle
-                ? `Active target queries: ${candidateTitle}`
+                ? `Active target queries: ${escapeHtml(candidateTitle)}`
                 : "No target titles set yet — upload resume in Candidate Profile"
             }
           </div>
@@ -489,16 +489,16 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
                 <div class="kjs-activity-item">
                   <div>
                     <div class="kjs-activity-title">
-                      Portal: <span style="color:var(--accent-primary);text-transform:uppercase;">${r.portal || "all"}</span>
+                      Portal: <span style="color:var(--accent-primary);text-transform:uppercase;">${escapeHtml(String(r.portal || "all"))}</span>
                       (${r.days || 1}d lookback)
                     </div>
                     <div class="kjs-activity-meta">
-                      Started: ${dateStr} | Queries: "${r.queries || "Default"}"
+                      Started: ${escapeHtml(dateStr)} | Queries: "${escapeHtml(String(r.queries || "Default"))}"
                     </div>
                   </div>
                   <div style="text-align:right;">
                     <span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:0.75rem;font-weight:600;background:rgba(255,255,255,0.08);color:${statusClass};">
-                      ${String(r.status).toUpperCase()}
+                      ${escapeHtml(String(r.status).toUpperCase())}
                     </span>
                     <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">
                       Scraped: ${(r as any).jobs_scraped ?? r.scraped_count ?? 0} | Approved: ${(r as any).jobs_matched ?? r.approved_count ?? 0}
@@ -512,7 +512,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
       `;
       logLineCountEl.textContent = `${runs.length} historical run(s)`;
     } catch (error) {
-      consoleContainer.innerHTML = `<div style="padding:1rem;color:#ef4444;">Failed to load history: ${describeError(error)}</div>`;
+      consoleContainer.innerHTML = `<div style="padding:1rem;color:#ef4444;">Failed to load history: ${escapeHtml(describeError(error))}</div>`;
     }
   }
 

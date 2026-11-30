@@ -235,7 +235,7 @@ export function createDrawer(): Drawer {
           if (token !== openToken) return;
           const descEl2 = bodyEl.querySelector<HTMLElement>('[data-role="desc"]');
           const copyBtn2 = bodyEl.querySelector<HTMLButtonElement>("[data-role='copy-desc']");
-          if (descEl2) descEl2.textContent = text ? escapeHtml(text) : "No description available.";
+          if (descEl2) descEl2.textContent = text || "No description available.";
           if (copyBtn2) {
             copyBtn2.disabled = !text;
             copyBtn2.textContent = text ? "Copy" : "—";

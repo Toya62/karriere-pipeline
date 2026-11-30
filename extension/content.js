@@ -2547,7 +2547,7 @@ function mountFloatingWidget() {
         // ── 1. Multi-Signal Dynamic Classifier (Simplify & Bitwarden Model) ──
         const classification = FieldClassifier.classify(keyInfo, inp, eeoPolicy);
         if (classification) {
-          const filled = await classification.qualifier.fill(inp, c, eeoPolicy);
+          const filled = await classification.qualifier.fill(inp, c, hasSeparateCountryCode, eeoPolicy);
           if (filled !== false) {
             inp.dataset.sarathiFilled = "standard";
             inp.classList.add("sarathi-auto-filled");
@@ -3218,7 +3218,7 @@ function mountFloatingWidget() {
         if (el.tagName === "SELECT" && el.value && el.value !== "---" && el.selectedIndex > 0) continue;
         if (type === "radio" || type === "checkbox") {
           const groupName = el.name;
-          if (groupName && document.querySelector(`input[name="${groupName}"]:checked`)) continue;
+          if (groupName && document.querySelector(`input[name="${CSS.escape(groupName)}"]:checked`)) continue;
           if (el.checked) continue;
         }
         if (type !== "file" && el.value && String(el.value).trim().length > 0) continue;

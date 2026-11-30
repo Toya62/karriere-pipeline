@@ -39,7 +39,7 @@ def generation_status(
     if not task_key:
         return JSONResponse(status_code=400, content={"error": "Missing task_key parameter"})
     user_id = current_user.get("id", 0)
-    is_admin = current_user.get("role") == "admin" or user_id <= 1
+    is_admin = current_user.get("role") == "admin" or user_id == 1
 
     from src.dashboard.applications import get_generation_queue_stats, get_task_queue_position
     if task_key in ("all", "*"):
@@ -82,7 +82,7 @@ def generation_status(
 def get_active_generations(current_user: dict[str, Any] = Depends(get_current_user)):
     """Return all currently queued, running, or recently completed generation tasks with live positions."""
     user_id = current_user.get("id", 0)
-    is_admin = current_user.get("role") == "admin" or user_id <= 1
+    is_admin = current_user.get("role") == "admin" or user_id == 1
     from src.dashboard.applications import get_generation_queue_stats, get_task_queue_position
     tasks = {}
     for k, v in list(APP_GEN_STATUS.items()):
@@ -124,7 +124,9 @@ def generate_email(
             },
         )
 
-    user_id = int(current_user.get("id", 1) or 1)
+    user_id = int(current_user.get("id") or 0)
+    if user_id <= 0:
+        return JSONResponse(status_code=401, content={"error": "Authentication required."})
 
     try:
         from src.generators.email import generate_application_email
@@ -178,9 +180,11 @@ def answer_form_question(
         from src.generators.form_copilot import generate_form_answer
         from src.db.database import get_user_profile
 
-        user_id = int(current_user.get("id", 1) or 1)
-        cand_prof = get_user_profile(user_id) if user_id > 0 else None
-        if not cand_prof and (current_user.get("role") == "admin" or user_id <= 1):
+        user_id = int(current_user.get("id") or 0)
+        if user_id <= 0:
+            return JSONResponse(status_code=401, content={"error": "Authentication required."})
+        cand_prof = get_user_profile(user_id)
+        if not cand_prof and (current_user.get("role") == "admin" or user_id == 1):
             from src.core import config
             cand_prof = config.load_candidate_profile()
         cand_name = None
@@ -240,9 +244,11 @@ def ai_form_autofill(
         from src.ai.form_resolver import resolve_form_fields
         from src.db.database import get_user_profile
 
-        user_id = int(current_user.get("id", 1) or 1)
-        cand_prof = get_user_profile(user_id) if user_id > 0 else None
-        if not cand_prof and (current_user.get("role") == "admin" or user_id <= 1):
+        user_id = int(current_user.get("id") or 0)
+        if user_id <= 0:
+            return JSONResponse(status_code=401, content={"error": "Authentication required."})
+        cand_prof = get_user_profile(user_id)
+        if not cand_prof and (current_user.get("role") == "admin" or user_id == 1):
             from src.core import config
             cand_prof = config.load_candidate_profile()
         cand_name = None
@@ -321,7 +327,9 @@ def generate_application(
         base_name = f"{comp_slug}_{pos_slug}"
         if len(base_name) > 42:
             base_name = base_name[:42].rstrip('-')
-        user_id = int(current_user.get("id", 1) or 1)
+        user_id = int(current_user.get("id") or 0)
+        if user_id <= 0:
+            return JSONResponse(status_code=401, content={"error": "Authentication required."})
         task_key = f"u{user_id}_{base_name}" if user_id > 1 else base_name
         candidate_profile = None
         if user_id > 1:
@@ -449,7 +457,7 @@ def _validate_safe_pdf_path(path_str: str | None) -> str | None:
         os.path.abspath("applications"),
         os.path.abspath(os.path.join("data", "documents")),
     ]
-    if not any(abs_path.startswith(d) for d in allowed_dirs):
+    if not any(os.path.commonpath([abs_path, d]) == d for d in allowed_dirs):
         raise HTTPException(status_code=400, detail=f"Path outside approved document directories: {path_str}")
 
     return abs_path
@@ -469,7 +477,9 @@ async def auto_fill_application(
     position = (body.position or "").strip()
 
     # If paths are not provided or relative, resolve them
-    user_id = int(current_user.get("id", 1) or 1)
+    user_id = int(current_user.get("id") or 0)
+    if user_id <= 0:
+        return JSONResponse(status_code=401, content={"error": "Authentication required."})
     from src.dashboard.applications import autoresolve_cv_pdf
     if not cv_path and company:
         resolved = autoresolve_cv_pdf(company, position, user_id=user_id)
@@ -488,7 +498,9 @@ async def auto_fill_application(
         from src.automation.form_filler import ATSFormFiller
         from src.db.database import get_user_profile
 
-        user_id = int(current_user.get("id", 1) or 1)
+        user_id = int(current_user.get("id") or 0)
+        if user_id <= 0:
+            return JSONResponse(status_code=401, content={"error": "Authentication required."})
         candidate = None
         if user_id > 1:
             candidate = get_user_profile(user_id)

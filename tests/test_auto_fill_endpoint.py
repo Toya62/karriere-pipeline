@@ -14,6 +14,8 @@ def test_autofill_missing_url():
 
 @patch("src.automation.form_filler.ATSFormFiller.fill_application", new_callable=AsyncMock)
 def test_autofill_success_mocked(mock_fill):
+    from src.dashboard.routers.auth import get_current_user
+    client.app.dependency_overrides[get_current_user] = lambda: {"id": 1, "role": "admin", "tier": "pro"}
     mock_fill.return_value = {
         "platform": "personio",
         "filled_fields": [{"field": "First Name", "value": "Toyanath"}],
@@ -29,13 +31,16 @@ def test_autofill_success_mocked(mock_fill):
         "headed": False
     }
 
-    resp = client.post("/api/applications/auto-fill", json=payload)
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["success"] is True
-    assert data["platform"] == "personio"
-    assert len(data["filled_fields"]) == 1
-    assert len(data["attached_files"]) == 1
+    try:
+        resp = client.post("/api/applications/auto-fill", json=payload)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["success"] is True
+        assert data["platform"] == "personio"
+        assert len(data["filled_fields"]) == 1
+        assert len(data["attached_files"]) == 1
+    finally:
+        client.app.dependency_overrides.pop(get_current_user, None)
 
 
 def test_application_lookup_empty_query(tmp_path, monkeypatch):
