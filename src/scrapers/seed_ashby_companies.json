@@ -14,6 +14,7 @@
   "cursor",
   "deepl",
   "deepset",
+  "deepsetai",
   "dust",
   "eleve-talent",
   "elevenlabs",
@@ -39,6 +40,8 @@
   "playground",
   "poolside",
   "posthog",
+  "prior-labs",
+  "rematiq-gmbh",
   "resend",
   "sentry",
   "sereact",
@@ -56,5 +59,7 @@
   "vapi",
   "vio",
   "virtual-identity",
-  "warp"
+  "warp",
+  "wayve",
+  "zeit-ai"
 ]
