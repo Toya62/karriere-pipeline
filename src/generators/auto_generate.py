@@ -8,6 +8,7 @@ registers them in the CRM, synchronizes git, and sends a Telegram completion not
 
 import os
 import sys
+import time
 from datetime import datetime, timedelta
 from typing import Dict, Any, List, Optional
 
@@ -23,18 +24,29 @@ logger = get_logger(__name__)
 
 
 def auto_generate_approved_applications(
-    min_score: int = 85,
+    min_score: int | None = None,
     max_age_days: int = 1,
-    limit: int = 25,
+    limit: int | None = None,
     notify_telegram: bool = True,
     db_path: str = "data/karriere.db",
+    pace_seconds: float | None = None,
 ) -> Dict[str, Any]:
     """Finds all ungenerated approved jobs (score >= min_score) within the time window,
 
     generates tailored ATS CVs + Cover Letters via Gemini/Tectonic, registers them in CRM,
-    and dispatches a Telegram notification.
+    paces requests to respect Gemini token/RPM limits, and dispatches a Telegram notification.
     """
-    logger.info(f"Starting auto-generation pipeline: min_score={min_score}, max_age_days={max_age_days}, limit={limit}")
+    if min_score is None:
+        min_score = int(os.environ.get("AUTO_GENERATE_MIN_SCORE", "0"))
+    if limit is None:
+        limit = int(os.environ.get("AUTO_GENERATE_LIMIT", "100"))
+    if pace_seconds is None:
+        pace_seconds = float(os.environ.get("AUTO_GENERATE_PACE_SECONDS", "5.0"))
+
+    logger.info(
+        f"Starting auto-generation pipeline: min_score={min_score}, "
+        f"max_age_days={max_age_days}, limit={limit}, pace_seconds={pace_seconds}"
+    )
 
     cutoff = (datetime.now(GERMAN_TZ) - timedelta(days=max_age_days)).strftime("%Y-%m-%d %H:%M:%S")
 
@@ -116,6 +128,22 @@ def auto_generate_approved_applications(
                 compile_pdf=True,
                 clean_tex=True,
             )
+            if not res.get("success") and any(
+                tok in str(res.get("error", "")).lower()
+                for tok in ("429", "rate limit", "resourceexhausted", "quota")
+            ):
+                logger.warning(f"  [Rate Limit] Backing off 60s before retrying {title} @ {company}...")
+                time.sleep(60)
+                res = generate_application(
+                    company=company,
+                    position=title,
+                    description=description,
+                    job_url=url,
+                    location=location,
+                    language=None,
+                    compile_pdf=True,
+                    clean_tex=True,
+                )
 
             if res.get("success"):
                 cv_p = res.get("cv_path", "")
@@ -152,6 +180,9 @@ def auto_generate_approved_applications(
         except Exception as gen_err:
             failed_count += 1
             logger.error(f"  ✗ Exception generating {title} @ {company}: {gen_err}")
+
+        if idx < len(to_process) and pace_seconds > 0:
+            time.sleep(pace_seconds)
 
     # Re-calculate remaining count
     remaining_count = max(0, total_candidates - len(generated_jobs))

@@ -885,7 +885,7 @@ def handle_scrape(args):
             from src.generators.auto_generate import auto_generate_approved_applications
             days_window = getattr(args, "days", 1) or 1
             gen_res = auto_generate_approved_applications(
-                min_score=85,
+                min_score=int(os.environ.get("AUTO_GENERATE_MIN_SCORE", "0")),
                 max_age_days=days_window,
                 notify_telegram=False,  # Consolidated into single summary Telegram alert
             )
@@ -1002,7 +1002,7 @@ def handle_match(args):
             try:
                 from src.generators.auto_generate import auto_generate_approved_applications
                 gen_res = auto_generate_approved_applications(
-                    min_score=85,
+                    min_score=int(os.environ.get("AUTO_GENERATE_MIN_SCORE", "0")),
                     max_age_days=effective_age or 1,
                     notify_telegram=True,
                 )
