@@ -1,7 +1,8 @@
 /** CRM detail drawer: shows job description with Email drafting modal popup and CV generation. */
 
 import type { TrackerRecord } from "../../api/types";
-import { downloadFileWithAuth } from "../../api/client";
+import { api, downloadFileWithAuth } from "../../api/client";
+import { normalizePdfHref } from "../jobs/generationState";
 import { openEmailModal } from "../common/emailModal";
 import { requestGeneration } from "../../events";
 import { renderIcon } from "../../ui/icons";
@@ -123,13 +124,13 @@ export function createCrmDrawer(): CrmDrawer {
       const cvDownloadUrl = record.id
         ? `/api/applications/${record.id}/download?type=cv`
         : record.cv_pdf_path
-          ? `/${escapeHtml(record.cv_pdf_path)}?download=1`
+          ? `${escapeHtml(normalizePdfHref(record.cv_pdf_path))}?download=1`
           : "";
 
       const clDownloadUrl = record.id
         ? `/api/applications/${record.id}/download?type=cover`
         : record.cover_pdf_path
-          ? `/${escapeHtml(record.cover_pdf_path)}?download=1`
+          ? `${escapeHtml(normalizePdfHref(record.cover_pdf_path))}?download=1`
           : "";
 
       const pkgBtn = hasFiles && pkgZipUrl
@@ -281,28 +282,23 @@ export function createCrmDrawer(): CrmDrawer {
 
         const desc = descEl?.textContent?.trim() || String(record.description || "");
 
-        fetch("/api/answer-form-question", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            question,
-            company: record.company,
-            position: record.position,
-            description: desc,
-          }),
+        api.answerFormQuestion({
+          question,
+          company: record.company,
+          position: record.position,
+          description: desc,
         })
-          .then((r) => r.json())
           .then((data) => {
             if (token !== openToken) return;
             if (data.success && data.answer) {
               if (copilotTextEl) copilotTextEl.textContent = data.answer;
             } else {
-              if (copilotTextEl) copilotTextEl.textContent = "⚠️ " + (data.error || "Could not generate answer.");
+              if (copilotTextEl) copilotTextEl.textContent = "⚠️ " + (data.message || data.error || "Could not generate answer.");
             }
           })
           .catch((err) => {
             if (token !== openToken) return;
-            if (copilotTextEl) copilotTextEl.textContent = "⚠️ Request failed: " + String(err);
+            if (copilotTextEl) copilotTextEl.textContent = "⚠️ Request failed: " + (err instanceof Error ? err.message : String(err));
           })
           .finally(() => {
             if (token !== openToken) return;
@@ -350,27 +346,27 @@ export function createCrmDrawer(): CrmDrawer {
 
       closeBtn?.addEventListener("click", close);
 
-      if (!existing) {
-        const fetchUrl = record.job_url ? `/api/job-descriptions?urls=${encodeURIComponent(record.job_url)}` : null;
-        if (fetchUrl && descEl && copyBtn) {
-          fetch(fetchUrl)
-            .then((r) => r.json())
-            .then((map) => {
-              if (token !== openToken) return;
-              const text = map[record.job_url] || "";
-              if (text) {
-                descEl.textContent = text;
-                copyBtn.disabled = false;
-                copyBtn.textContent = "Copy";
-              } else {
-                descEl.textContent = "No description available.";
-              }
-            })
-            .catch(() => {
-              if (token !== openToken) return;
-              if (descEl) descEl.textContent = "Could not load description.";
-            });
-        }
+      if (!existing && record.job_url && descEl && copyBtn) {
+        api.jobDescriptions({
+          urls: record.job_url,
+          company: record.company,
+          position: record.position,
+        })
+          .then((map) => {
+            if (token !== openToken) return;
+            const text = map[record.job_url] || (map as Record<string, string>)._found_by_comp_pos || "";
+            if (text) {
+              descEl.textContent = text;
+              copyBtn.disabled = false;
+              copyBtn.textContent = "Copy";
+            } else {
+              descEl.textContent = "No description available.";
+            }
+          })
+          .catch(() => {
+            if (token !== openToken) return;
+            if (descEl) descEl.textContent = "Could not load description.";
+          });
       }
     }
     element.classList.remove("hidden");

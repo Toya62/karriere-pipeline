@@ -190,6 +190,18 @@ export const api = {
 
   jobDescriptions: (params: { file?: string; urls?: string; company?: string; position?: string }) =>
     request<JobDescriptions>("/api/job-descriptions", params),
+  answerFormQuestion: (payload: {
+    question: string;
+    company?: string;
+    position?: string;
+    description?: string;
+  }) =>
+    request<{ success: boolean; answer?: string; error?: string; message?: string }>(
+      "/api/answer-form-question",
+      undefined,
+      "POST",
+      payload
+    ),
 
   // CRM / Tracker
   tracker: () => request<TrackerRecord[]>("/api/tracker"),
