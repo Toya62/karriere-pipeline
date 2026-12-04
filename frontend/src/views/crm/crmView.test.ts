@@ -106,6 +106,34 @@ describe("crmView workspace mounting & date controls", () => {
     });
   });
 
+  it("preserves table scroll position after deleting an application", async () => {
+    const { api } = await import("../../api/client");
+    const many = Array.from({ length: 40 }, (_, i) => ({
+      id: i + 1,
+      company: `Co${i}`,
+      position: `Engineer ${i}`,
+      status: "Applied",
+      date_applied: "2026-11-30",
+      job_url: `https://example.com/${i}`,
+    }));
+    vi.mocked(api.tracker).mockResolvedValueOnce(many as any);
+
+    await mountCrmView(root, { ...DEFAULT_CRM_STATE, date: "all" });
+    const viewport = root.querySelector<HTMLDivElement>(".kjc-viewport")!;
+    viewport.scrollTop = 600;
+    viewport.dispatchEvent(new Event("scroll"));
+
+    const deleteBtn = root.querySelector<HTMLButtonElement>(".kjc-file-delete");
+    deleteBtn?.click();
+    const confirmBtn = document.querySelector<HTMLButtonElement>(".kjc-modal-overlay .kjc-danger-btn");
+    confirmBtn?.click();
+
+    await vi.waitFor(() => {
+      expect(api.deleteApplication).toHaveBeenCalled();
+    });
+    expect(viewport.scrollTop).toBe(600);
+  });
+
   it("moves the stage from the table select and persists it via PATCH (bug #6)", async () => {
     const { api } = await import("../../api/client");
     await mountCrmView(root, { ...DEFAULT_CRM_STATE, date: "all" });

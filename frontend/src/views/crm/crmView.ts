@@ -394,7 +394,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     allRecords = allRecords.filter((r) => !targetKeys.has(crmJobKey(r)));
     currentRecords = currentRecords.filter((r) => !targetKeys.has(crmJobKey(r)));
     records.forEach((r) => selected.delete(crmJobKey(r)));
-    paint(false);
+    paint(true);
     refreshStatusFilter();
 
     statusEl.textContent = `Deleting ${label}…`;
@@ -430,7 +430,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
       // Rollback on network error
       allRecords = previousAll;
       currentRecords = previousCurrent;
-      paint(false);
+      paint(true);
       refreshStatusFilter();
       statusEl.textContent = `⚠️ Delete failed: ${err instanceof Error ? err.message : String(err)}`;
     }
@@ -521,6 +521,10 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     const totalHeight = currentRecords.length * CRM_ROW_HEIGHT;
     spacer.style.height = `${totalHeight}px`;
 
+    const maxScroll = Math.max(0, totalHeight - viewportHeight);
+    if (viewport.scrollTop > maxScroll) {
+      viewport.scrollTop = maxScroll;
+    }
     const scrollTop = viewport.scrollTop;
     const firstVisible = Math.floor(Math.max(0, scrollTop) / CRM_ROW_HEIGHT);
     const startIndex = Math.max(0, firstVisible - 6);
