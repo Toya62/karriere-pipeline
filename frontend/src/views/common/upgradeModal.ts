@@ -20,7 +20,7 @@ export function openUpgradeModal(): void {
     top: 0;
     left: 0;
     width: 100vw;
-    height: 100vh;
+    height: 100dvh;
     background: rgba(15, 23, 42, 0.75);
     backdrop-filter: blur(4px);
     z-index: 9999;

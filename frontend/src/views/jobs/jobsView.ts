@@ -16,6 +16,7 @@ import { filterJobs, jobDate, selectJobs } from "./filters";
 import { computeWindow } from "./virtualTable";
 import { ensureDescription } from "./description";
 import { flattenResult, isSuccessStatus } from "./jobGenDrawer";
+import { normalizePdfHref } from "./generationState";
 import {
   notifyApplicationGenerated,
   onApplicationGenerated,
@@ -667,7 +668,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
       e.stopPropagation();
       const current = jobGenStates.get(key);
       if (current?.status === "ready" && current.cvPath) {
-        window.open(current.cvPath, "_blank");
+        window.open(normalizePdfHref(current.cvPath), "_blank", "noopener,noreferrer");
         return;
       }
       if (current?.status === "preparing" || current?.status === "queued" || current?.status === "running") {

@@ -99,7 +99,7 @@ body {
   background: var(--bg-dark);
   color: var(--text-primary);
   font-family: var(--font-body);
-  min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
   line-height: 1.5;
   font-size: 14px;
@@ -129,7 +129,7 @@ button, input, select, textarea { font-family: inherit; }
    APP SHELL
 ═══════════════════════════════════════════════════════════════ */
 #app {
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 /* ─── Tabs (e.g. modals) ─── */
@@ -809,7 +809,7 @@ button, input, select, textarea { font-family: inherit; }
 }
 .kjc-col-score   { flex: 0 0 85px; justify-content: center; font-weight: 700; color: var(--accent-success); font-variant-numeric: tabular-nums; }
 .kjc-col-date    { flex: 0 0 95px; font-family: var(--font-mono); font-size: 0.82rem; color: var(--text-secondary); }
-.kjc-col-actions { flex: 0 0 180px; gap: 8px; justify-content: flex-end; padding-right: 12px; }
+.kjc-col-actions { flex: 0 0 210px; min-width: 210px; gap: 8px; justify-content: flex-end; padding-right: 12px; }
 
 /* ═══════════════════════════════════════════════════════════════
    COLUMN WIDTHS — CRM (Scoped to #crm-panel)
@@ -821,7 +821,7 @@ button, input, select, textarea { font-family: inherit; }
 #crm-panel .kjc-col-status  { flex: 0 0 135px; position: relative; }
 #crm-panel .kjc-col-date    { flex: 0 0 95px; font-family: var(--font-mono); font-size: 0.82rem; }
 #crm-panel .kjc-col-link    { flex: 0 0 85px; }
-#crm-panel .kjc-col-actions { flex: 0 0 115px; gap: 6px; justify-content: flex-end; padding-right: 12px; }
+#crm-panel .kjc-col-actions { flex: 0 0 168px; min-width: 168px; gap: 6px; justify-content: flex-end; padding-right: 12px; }
 
 /* ─── Keyboard Navigation Row Highlight ─── */
 .kjc-row.is-kb-active {
@@ -1114,16 +1114,21 @@ button, input, select, textarea { font-family: inherit; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: var(--radius-sm);
-  background: rgba(255,255,255,0.03);
+  background: var(--bg-surface, rgba(255,255,255,0.03));
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
   text-decoration: none;
   font-size: 0.9rem;
   transition: var(--transition);
   flex-shrink: 0;
+}
+
+.kjc-file-icon:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
 }
 
 .kjc-file-icon:hover {

@@ -31,7 +31,7 @@ export function openWelcomeModal(user: UserSession): void {
     top: 0;
     left: 0;
     width: 100vw;
-    height: 100vh;
+    height: 100dvh;
     background: rgba(15, 23, 42, 0.8);
     backdrop-filter: blur(6px);
     z-index: 10000;

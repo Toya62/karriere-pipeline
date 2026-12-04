@@ -20,7 +20,7 @@ export function openExtensionInstallModal(): void {
     top: 0;
     left: 0;
     width: 100vw;
-    height: 100vh;
+    height: 100dvh;
     background: rgba(15, 23, 42, 0.82);
     backdrop-filter: blur(8px);
     z-index: 10000;
