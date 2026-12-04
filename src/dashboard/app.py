@@ -424,19 +424,8 @@ def create_app() -> FastAPI:
             if path_owner_id != user_id and not is_admin:
                 raise HTTPException(status_code=403, detail="Access denied: document belongs to another account.")
         elif not is_admin:
-            from src.db.database import get_db_connection
-            conn = get_db_connection()
-            try:
-                cur = conn.cursor()
-                prefixed_req = f"applications/{clean_req}"
-                cur.execute(
-                    "SELECT id FROM applications WHERE user_id = ? AND (cv_pdf_path = ? OR cover_pdf_path = ? OR cv_pdf_path = ? OR cover_pdf_path = ?)",
-                    (user_id, clean_req, clean_req, prefixed_req, prefixed_req),
-                )
-                row = cur.fetchone()
-            finally:
-                conn.close()
-            if not row:
+            from src.db.repositories import TrackerRepository
+            if not TrackerRepository.user_owns_application_pdf(user_id, clean_req):
                 raise HTTPException(status_code=403, detail="Access denied: document not found in your application records.")
 
         headers = {"Cache-Control": CACHE_CONTROL}

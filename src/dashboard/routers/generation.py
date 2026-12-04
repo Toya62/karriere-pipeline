@@ -319,41 +319,28 @@ def generate_application(
         )
 
     try:
-        from src.generators.application import _slugify
+        from src.generators.paths import format_ats_notes, resolve_application_paths
 
-        today = datetime.now().strftime("%Y-%m-%d")
-        comp_slug = _slugify(company, max_len=20)
-        pos_slug = _slugify(position, max_len=22)
-        base_name = f"{comp_slug}_{pos_slug}"
-        if len(base_name) > 42:
-            base_name = base_name[:42].rstrip('-')
         user_id = int(current_user.get("id") or 0)
         if user_id <= 0:
             return JSONResponse(status_code=401, content={"error": "Authentication required."})
-        task_key = f"u{user_id}_{base_name}" if user_id > 1 else base_name
+        paths = resolve_application_paths(company, position, user_id=user_id)
+        task_key = paths.task_key
         candidate_profile = None
         if user_id > 1:
             from src.db.database import get_user_profile
             candidate_profile = get_user_profile(user_id)
-            existing_cv = os.path.join('applications', f"user_{user_id}", today, f"{base_name}_cv.pdf")
-            existing_meta = os.path.join('applications', f"user_{user_id}", today, f"{base_name}.meta.json")
-        else:
-            existing_cv = os.path.join('applications', today, f"{base_name}_cv.pdf")
-            existing_meta = os.path.join('applications', today, f"{base_name}.meta.json")
-        if os.path.exists(existing_cv):
-            cover_path = existing_cv.replace('_cv.pdf', '_cover.pdf')
-            cv_rel = existing_cv.replace('\\', '/')
-            cover_rel = cover_path.replace('\\', '/') if os.path.exists(cover_path) else ""
-            meta_rel = existing_meta.replace('\\', '/') if os.path.exists(existing_meta) else ""
+        if os.path.exists(paths.cv_pdf):
+            cv_rel = paths.cv_rel
+            cover_rel = paths.cover_rel if os.path.exists(paths.cover_pdf) else ""
+            meta_rel = paths.meta_rel if os.path.exists(paths.meta_json) else ""
             notes = "ATS-tailored package (existing)."
             try:
-                if meta_rel and os.path.exists(existing_meta):
-                    with open(existing_meta, 'r', encoding='utf-8') as mf:
+                if meta_rel and os.path.exists(paths.meta_json):
+                    with open(paths.meta_json, 'r', encoding='utf-8') as mf:
                         meta_data = json.load(mf)
                     kws = meta_data.get('ats_keywords') or []
-                    if kws:
-                        notes = "ATS-tailored. Keywords: " + ", ".join(kws[:6])
-                    notes += f" Meta: {meta_rel}"
+                    notes = format_ats_notes(kws, meta_rel, prefix="ATS-tailored.")
             except Exception:
                 pass
             # Ensure an already-generated package is present in the CRM.

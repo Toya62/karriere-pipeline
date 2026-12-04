@@ -150,16 +150,10 @@ DOCS_DIR = os.path.join("data", "documents")
 MASTER_CV_REL = os.path.join(DOCS_DIR, "master_cv.pdf")
 
 
-def _get_extra_documents() -> dict[str, str]:
+def _get_extra_documents(user_id: int = 1) -> dict[str, str]:
     """Return dictionary of available credential documents for ATS form upload."""
-    res = {}
-    for key in ["master_cv", "cv", "master_urkunde", "job_references", "transcripts", "other_certificates"]:
-        fpath = os.path.join(DOCS_DIR, f"{key}.pdf")
-        if os.path.isfile(fpath) and os.path.getsize(fpath) > 0:
-            res[key] = f"/api/documents/download/{key}.pdf"
-    if "master_cv" in res and "cv" not in res:
-        res["cv"] = res["master_cv"]
-    return res
+    from src.dashboard.lookup_service import get_extra_documents
+    return get_extra_documents(user_id=user_id, docs_dir=DOCS_DIR)
 
 
 import urllib.parse
@@ -181,7 +175,7 @@ def lookup_application(
     target_co = company.strip()
     user_id = current_user.get("id", 0)
     is_admin = current_user.get("role") == "admin" or user_id == 1
-    extra_docs = _get_extra_documents() if is_admin else {}
+    extra_docs = _get_extra_documents(user_id=user_id) if user_id > 0 else {}
 
     # Build the ordered candidate URL chain: current URL first, then each
     # referrer hop so redirect chains (CRM → LinkedIn → final ATS page) can

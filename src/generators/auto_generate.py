@@ -30,6 +30,7 @@ def auto_generate_approved_applications(
     notify_telegram: bool = True,
     db_path: str = "data/karriere.db",
     pace_seconds: float | None = None,
+    user_id: int = 1,
 ) -> Dict[str, Any]:
     """Finds all ungenerated approved jobs (score >= min_score) within the time window,
 
@@ -45,46 +46,64 @@ def auto_generate_approved_applications(
 
     logger.info(
         f"Starting auto-generation pipeline: min_score={min_score}, "
-        f"max_age_days={max_age_days}, limit={limit}, pace_seconds={pace_seconds}"
+        f"max_age_days={max_age_days}, limit={limit}, pace_seconds={pace_seconds}, user_id={user_id}"
     )
 
     cutoff = (datetime.now(GERMAN_TZ) - timedelta(days=max_age_days)).strftime("%Y-%m-%d %H:%M:%S")
 
     conn = get_db_connection(db_path)
-    cursor = conn.cursor()
-
-    # Query ungenerated approved jobs, filtering out duplicates
-    query = """
-    SELECT j.id, j.company, j.title, j.url, j.location, j.description, e.score, e.status, e.archetype
-    FROM jobs j
-    JOIN evaluations e ON e.job_id = j.id
-    LEFT JOIN applications a ON a.job_id = j.id
-    WHERE e.status LIKE 'APPROVED%' 
-      AND e.score >= ?
-      AND e.status != 'USER_DISMISSED'
-      AND (a.id IS NULL OR a.cv_pdf_path IS NULL OR a.cv_pdf_path = '')
-      AND (j.scraped_at IS NOT NULL AND j.scraped_at >= ?)
-      AND NOT EXISTS (
-          SELECT 1 FROM applications a2
-          JOIN jobs j2 ON a2.job_id = j2.id
-          WHERE a2.cv_pdf_path IS NOT NULL AND a2.cv_pdf_path != ''
-            AND (
-                LOWER(j.url) = LOWER(j2.url)
-                OR (
-                    LOWER(SUBSTR(j.title, 1, 20)) = LOWER(SUBSTR(j2.title, 1, 20))
+    try:
+        cursor = conn.cursor()
+        if user_id > 1:
+            query = """
+            SELECT j.id, j.company, j.title, j.url, j.location, j.description, uj.score, uj.status, uj.archetype
+            FROM jobs j
+            JOIN user_jobs uj ON uj.job_id = j.id AND uj.user_id = ?
+            LEFT JOIN applications a ON a.job_id = j.id AND a.user_id = ?
+            WHERE uj.status LIKE 'APPROVED%'
+              AND uj.score >= ?
+              AND uj.status != 'USER_DISMISSED'
+              AND (a.id IS NULL OR a.cv_pdf_path IS NULL OR a.cv_pdf_path = '')
+              AND (j.scraped_at IS NOT NULL AND j.scraped_at >= ?)
+            ORDER BY uj.score DESC, j.id DESC
+            """
+            cursor.execute(query, (user_id, user_id, min_score, cutoff))
+        else:
+            from src.db.repositories import get_table_columns
+            has_app_uid = "user_id" in get_table_columns(conn, "applications")
+            app_uid_join = " AND a.user_id = 1" if has_app_uid else ""
+            app_uid_sub = "a2.user_id = 1 AND " if has_app_uid else ""
+            query = f"""
+            SELECT j.id, j.company, j.title, j.url, j.location, j.description, e.score, e.status, e.archetype
+            FROM jobs j
+            JOIN evaluations e ON e.job_id = j.id
+            LEFT JOIN applications a ON a.job_id = j.id{app_uid_join}
+            WHERE e.status LIKE 'APPROVED%'
+              AND e.score >= ?
+              AND e.status != 'USER_DISMISSED'
+              AND (a.id IS NULL OR a.cv_pdf_path IS NULL OR a.cv_pdf_path = '')
+              AND (j.scraped_at IS NOT NULL AND j.scraped_at >= ?)
+              AND NOT EXISTS (
+                  SELECT 1 FROM applications a2
+                  JOIN jobs j2 ON a2.job_id = j2.id
+                  WHERE {app_uid_sub}a2.cv_pdf_path IS NOT NULL AND a2.cv_pdf_path != ''
                     AND (
-                        LOWER(j.company) LIKE '%' || LOWER(SUBSTR(j2.company, 1, 5)) || '%'
-                        OR LOWER(j2.company) LIKE '%' || LOWER(SUBSTR(j.company, 1, 5)) || '%'
+                        LOWER(j.url) = LOWER(j2.url)
+                        OR (
+                            LOWER(SUBSTR(j.title, 1, 20)) = LOWER(SUBSTR(j2.title, 1, 20))
+                            AND (
+                                LOWER(j.company) LIKE '%' || LOWER(SUBSTR(j2.company, 1, 5)) || '%'
+                                OR LOWER(j2.company) LIKE '%' || LOWER(SUBSTR(j.company, 1, 5)) || '%'
+                            )
+                        )
                     )
-                )
-            )
-      )
-    ORDER BY e.score DESC, j.id DESC
-    """
-
-    cursor.execute(query, (min_score, cutoff))
-    rows = cursor.fetchall()
-    conn.close()
+              )
+            ORDER BY e.score DESC, j.id DESC
+            """
+            cursor.execute(query, (min_score, cutoff))
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
 
     total_candidates = len(rows)
     logger.info(f"Found {total_candidates} ungenerated approved jobs (>= {min_score}%) in current window (cutoff={cutoff}).")
@@ -106,6 +125,12 @@ def auto_generate_approved_applications(
     print(f"  ⚡ Auto-Generating {len(to_process)} Application Packages (Score >= {min_score}%)")
     print(f"{'='*60}\n")
 
+    from src.generators.paths import format_ats_notes
+    candidate_profile = None
+    if user_id > 1:
+        from src.db.database import get_user_profile
+        candidate_profile = get_user_profile(user_id)
+
     for idx, row in enumerate(to_process, 1):
         job_id = row[0]
         company = str(row[1] or "").strip()
@@ -118,42 +143,36 @@ def auto_generate_approved_applications(
         print(f"[{idx}/{len(to_process)}] Generating tailored CV & Cover Letter for: {title} @ {company} ({score}%)...")
 
         try:
-            res = generate_application(
-                company=company,
-                position=title,
-                description=description,
-                job_url=url,
-                location=location,
-                language=None,
-                compile_pdf=True,
-                clean_tex=True,
-            )
+            gen_kwargs = {
+                "company": company,
+                "position": title,
+                "description": description,
+                "job_url": url,
+                "location": location,
+                "language": None,
+                "compile_pdf": True,
+                "clean_tex": True,
+                "user_id": user_id,
+                "candidate_profile": candidate_profile,
+            }
+            res = generate_application(**gen_kwargs)
             if not res.get("success") and any(
                 tok in str(res.get("error", "")).lower()
                 for tok in ("429", "rate limit", "resourceexhausted", "quota")
             ):
                 logger.warning(f"  [Rate Limit] Backing off 60s before retrying {title} @ {company}...")
                 time.sleep(60)
-                res = generate_application(
-                    company=company,
-                    position=title,
-                    description=description,
-                    job_url=url,
-                    location=location,
-                    language=None,
-                    compile_pdf=True,
-                    clean_tex=True,
-                )
+                res = generate_application(**gen_kwargs)
 
             if res.get("success"):
                 cv_p = res.get("cv_path", "")
                 cov_p = res.get("cover_path", "")
                 ats_keywords = res.get("ats_keywords", []) or []
-                notes = f"ATS-tailored via Auto-Pipeline ({score}%)."
-                if ats_keywords:
-                    notes += " Keywords: " + ", ".join(ats_keywords[:6])
-                if res.get("meta_path"):
-                    notes += f" Meta: {res['meta_path']}"
+                notes = format_ats_notes(
+                    ats_keywords,
+                    res.get("meta_path", ""),
+                    prefix=f"ATS-tailored via Auto-Pipeline ({score}%).",
+                )
 
                 register_application_in_crm(
                     company=company,
@@ -162,6 +181,7 @@ def auto_generate_approved_applications(
                     cv_path=cv_p,
                     cover_path=cov_p,
                     notes=notes,
+                    user_id=user_id,
                 )
 
                 generated_jobs.append({

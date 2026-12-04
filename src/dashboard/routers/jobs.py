@@ -209,46 +209,22 @@ def job_descriptions(
     position: str = Query(""),
 ):
     """Resolve job descriptions by URL, falling back to (company, position)."""
-    conn = None
     try:
+        from src.db.repositories import JobsRepository
         company = company.strip()
         position = position.strip()
         target_urls = [u.strip() for u in urls.split(',') if u.strip()]
-        desc_map = {}
-
-        if is_postgres() or os.path.exists(DB_PATH):
-            conn = get_db_connection(DB_PATH)
-            cursor = conn.cursor()
-
-            if target_urls:
-                placeholders = ','.join(['?'] * len(target_urls))
-                query = f"SELECT url, description FROM jobs WHERE url IN ({placeholders})"
-                cursor.execute(query, target_urls)
-                for url, desc in cursor.fetchall():
-                    if url and desc:
-                        desc_map[url] = desc
-
-            if (not desc_map or not any(desc_map.values())) and company and position:
-                cursor.execute(
-                    "SELECT description FROM jobs WHERE company = ? AND title = ? "
-                    "AND description IS NOT NULL AND description != ''",
-                    (company, position),
-                )
-                r = cursor.fetchone()
-                if r and r[0]:
-                    desc_map['_found_by_comp_pos'] = r[0]
-                    if urls:
-                        desc_map[urls] = r[0]
-
-            conn.close()
-
+        fallback = [(company, position)] if (company and position) else []
+        raw_map = JobsRepository.fetch_descriptions(target_urls, fallback_pairs=fallback, db_path=DB_PATH)
+        desc_map = {u: raw_map[u] for u in target_urls if u in raw_map}
+        if (not desc_map or not any(desc_map.values())) and company and position:
+            comp_desc = raw_map.get(f"{company}|{position}")
+            if comp_desc:
+                desc_map['_found_by_comp_pos'] = comp_desc
+                if urls:
+                    desc_map[urls] = comp_desc
         return desc_map
     except Exception as e:
-        if conn is not None:
-            try:
-                conn.close()
-            except Exception:
-                pass
         raise HTTPException(status_code=500, detail=str(e))
 
 

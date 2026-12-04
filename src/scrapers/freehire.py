@@ -169,34 +169,7 @@ def scrape_freehire(days: int | None = None, max_pages: int = 10) -> pd.DataFram
 
 def run_scrape_freehire(days: int | None = None) -> pd.DataFrame:
     """Standard orchestrator runner for Freehire."""
-    from src.filters import (
-        filter_date, filter_seniority, filter_noise,
-        filter_cs_relevance, filter_forbidden_tech,
-        filter_language, filter_job_type, filter_seen_reposts, filter_seen_reposts_by_url,
-    )
-    from src.db.database import save_jobs_to_db
+    from src.scrapers.pipeline import run_filter_and_save
 
     df = scrape_freehire(days=days)
-    if df.empty:
-        logger.info("[Freehire] No jobs found.")
-        return df
-
-    before = len(df)
-    for fn in (
-        filter_date,
-        filter_noise,
-        filter_seniority,
-        filter_cs_relevance,
-        filter_forbidden_tech,
-        filter_language,
-        filter_job_type,
-        filter_seen_reposts,
-        filter_seen_reposts_by_url,
-    ):
-        df = fn(df)
-
-    logger.info(f"🔎 Freehire Filter Pipeline: {len(df)} / {before} kept after dedup & filters.")
-    if not df.empty:
-        saved_cnt = save_jobs_to_db(df, portal="freehire")
-        logger.info(f"🔎 Freehire: Persisted {saved_cnt} fresh unique jobs to database.")
-    return df
+    return run_filter_and_save(df, portal="freehire", label="Freehire")

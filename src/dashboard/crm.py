@@ -34,16 +34,8 @@ _APP_COLS_CACHE: set[str] | None = None
 def _get_applications_columns(conn) -> set[str]:
     """Inspect application table columns safely without stale cross-database caching."""
     try:
-        cursor = conn.cursor()
-        if is_postgres(conn):
-            cursor.execute("""
-                SELECT column_name FROM information_schema.columns
-                WHERE table_name = 'applications'
-            """)
-            return {r[0] for r in cursor.fetchall()}
-        else:
-            cursor.execute("PRAGMA table_info(applications)")
-            return {r[1] for r in cursor.fetchall()}
+        from src.db.repositories import get_table_columns
+        return get_table_columns(conn, "applications")
     except Exception:
         try:
             conn.rollback()

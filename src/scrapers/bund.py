@@ -207,31 +207,7 @@ def scrape_bund(queries: list[str] = None, max_results_per_query: int = 40) -> p
 
 def run_scrape_bund(window: str = None, queries: list[str] = None) -> pd.DataFrame:
     """Standard orchestrator runner for Bund.de."""
-    from src.filters import (
-        filter_date, filter_seniority, filter_noise,
-        filter_cs_relevance, filter_forbidden_tech,
-        filter_language, filter_job_type, filter_seen_reposts, filter_seen_reposts_by_url
-    )
-    from src.db.database import save_jobs_to_db
+    from src.scrapers.pipeline import run_filter_and_save
 
     df = scrape_bund(queries=queries)
-    if df.empty:
-        logger.info("[Bund.de] No jobs found.")
-        return df
-
-    before = len(df)
-    df = filter_date(df)
-    df = filter_noise(df)
-    df = filter_seniority(df)
-    df = filter_cs_relevance(df)
-    df = filter_forbidden_tech(df)
-    df = filter_language(df)
-    df = filter_job_type(df)
-    df = filter_seen_reposts(df)
-    df = filter_seen_reposts_by_url(df)
-
-    logger.info(f"🏛️ Bund.de Filter Pipeline: {len(df)} / {before} kept after dedup & filters.")
-    if not df.empty:
-        saved_cnt = save_jobs_to_db(df, portal="bund")
-        logger.info(f"🏛️ Bund.de: Persisted {saved_cnt} fresh unique jobs to Supabase PostgreSQL")
-    return df
+    return run_filter_and_save(df, portal="bund", label="Bund.de")

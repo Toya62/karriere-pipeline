@@ -4,6 +4,13 @@ import type { TrackerRecord } from "../../api/types";
 import { api } from "../../api/client";
 import { notifyApplicationGenerated } from "../../events";
 import { escapeHtml } from "../../utils";
+import {
+  flattenGenResult,
+  isGenInProgressStatus,
+  isGenSuccessStatus,
+  isGenTerminalStatus,
+  normalizePdfHref,
+} from "../jobs/generationState";
 
 export interface GenerationDrawer {
   element: HTMLElement;
@@ -134,15 +141,13 @@ export function createGenerationDrawer(): GenerationDrawer {
     }
   };
 
-  const safeHref = (value: unknown): string => {
-    const href = String(value ?? "");
-    return /^(https?:\/\/|\/)/i.test(href) ? escapeHtml(href) : "#";
-  };
+  const safeHref = (value: unknown): string => escapeHtml(normalizePdfHref(value));
 
-  const renderResult = (result: any): string => {
-    if (result.status === "already_exists" || result.status === "completed") {
+  const renderResult = (raw: any): string => {
+    const result = flattenGenResult(raw);
+    if (isGenSuccessStatus(result.status)) {
       const heading =
-        result.status === "completed" ? "✓ Application generated" : "✓ Application already exists";
+        result.status === "already_exists" ? "✓ Application already exists" : "✓ Application generated";
       return `
         <div class="kjc-gen-result success">
           <h4>${heading}</h4>
@@ -153,7 +158,7 @@ export function createGenerationDrawer(): GenerationDrawer {
           </div>
         </div>`;
     }
-    if (result.status === "generating" || result.status === "running") {
+    if (isGenInProgressStatus(result.status)) {
       return renderGenerating(result.task_key);
     }
     return `<div class="kjc-gen-result error">Error: ${escapeHtml(result.message || "Unknown error")}</div>`;
@@ -197,13 +202,16 @@ export function createGenerationDrawer(): GenerationDrawer {
     const check = async (): Promise<void> => {
       try {
         const status = await api.generationStatus(taskKey);
-        if (status.status === "completed" || status.status === "already_exists" || status.status === "error") {
+        if (isGenTerminalStatus(status.status)) {
           stopPolling();
-          if (status.status === "completed" || status.status === "already_exists") {
+          const flat = flattenGenResult(status);
+          if (isGenSuccessStatus(status.status)) {
             notifyApplicationGenerated({
               company: currentRecord?.company,
               position: currentRecord?.position,
               taskKey,
+              cvPath: flat.cv_path,
+              coverPath: flat.cover_path,
             });
           }
           if (bodyEl) bodyEl.innerHTML = renderResult(status);
@@ -247,15 +255,17 @@ export function createGenerationDrawer(): GenerationDrawer {
           ...(tone ? { tone } : {}),
         });
 
-        if (result.status === "generating" || result.status === "running") {
+        if (isGenInProgressStatus(result.status)) {
           bodyEl.innerHTML = renderGenerating(result.task_key);
           pollStatus(result.task_key);
         } else {
-          if (result.status === "completed" || result.status === "already_exists") {
+          if (isGenSuccessStatus(result.status)) {
             notifyApplicationGenerated({
               company: currentRecord.company,
               position: currentRecord.position,
               taskKey: result.task_key,
+              cvPath: result.cv_path,
+              coverPath: result.cover_path,
             });
           }
           bodyEl.innerHTML = renderResult(result);
