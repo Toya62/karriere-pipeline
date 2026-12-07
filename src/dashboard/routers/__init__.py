@@ -12,6 +12,7 @@ from src.dashboard.routers import (
     documents,
     extension_dist,
     generation,
+    gmail_sync,
     jobs,
     scraper,
     seeds,
@@ -31,6 +32,7 @@ ALL_ROUTERS = [
     scraper.router,
     generation.router,
     sync.router,
+    gmail_sync.router,
     extension_dist.router,
 ]
 

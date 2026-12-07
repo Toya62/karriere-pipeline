@@ -108,6 +108,17 @@ def get_tracker(
             records = []
 
         records.sort(key=lambda x: (x.get("date_applied", "") or "", x.get("_csv_index", 0)), reverse=True)
+        ghosted_keys = _get_ghosted_candidate_keys(user_id)
+        for rec in records:
+            rec["is_ghosted_candidate"] = (
+                rec.get("status") == "Applied"
+                and (
+                    str(rec.get("company") or ""),
+                    str(rec.get("position") or ""),
+                    str(rec.get("job_url") or ""),
+                )
+                in ghosted_keys
+            )
         CACHE[tracker_cache_key] = {"data": records, "time": time.time()}
         return page_records(records, limit, offset)
     except Exception as e:
@@ -1114,3 +1125,241 @@ def get_funnel_stats(
     except Exception as e:
         logger.error(f"Failed to calculate funnel stats: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+def _get_ghosted_candidate_keys(user_id: int) -> set[tuple[str, str, str]]:
+    """Return (company, title, url) keys for Applied apps >= 28d old without an APPROVED review item."""
+    from datetime import datetime, timedelta, timezone
+    from src.db.database import get_db_connection, is_postgres
+
+    db_p = "data/karriere.db"
+    if not (is_postgres() or os.path.exists(db_p)):
+        return set()
+
+    cutoff_dt = datetime.now(timezone.utc) - timedelta(days=28)
+    keys: set[tuple[str, str, str]] = set()
+    try:
+        with get_db_connection(db_p) as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                SELECT a.id, COALESCE(a.sent_at, a.applied_at), j.company, j.title, j.url
+                FROM applications a
+                JOIN jobs j ON a.job_id = j.id
+                WHERE a.user_id = ? AND a.status = 'Applied'
+                """,
+                (user_id,),
+            )
+            candidates = cur.fetchall()
+            if not candidates:
+                return set()
+
+            cur.execute(
+                """
+                SELECT DISTINCT application_id
+                FROM email_review_queue
+                WHERE user_id = ?
+                  AND review_state = 'APPROVED'
+                  AND application_id IS NOT NULL
+                  AND raw_category IN ('INTERVIEWED', 'REJECTED', 'ACTION_REQUIRED')
+                """,
+                (user_id,),
+            )
+            approved_app_ids = {int(r[0]) for r in cur.fetchall() if r and r[0] is not None}
+
+            for app_id, ts_str, company, title, url in candidates:
+                if int(app_id) in approved_app_ids or not ts_str:
+                    continue
+                raw_ts = str(ts_str).strip()
+                parsed = None
+                for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+                    try:
+                        parsed = datetime.strptime(raw_ts[:19] if len(raw_ts) >= 19 and fmt.endswith("%S") else raw_ts[:10], fmt).replace(tzinfo=timezone.utc)
+                        break
+                    except ValueError:
+                        continue
+                if parsed and parsed <= cutoff_dt:
+                    keys.add((str(company or ""), str(title or ""), str(url or "")))
+    except Exception as exc:
+        logger.debug(f"Ghosted flag calculation skipped: {exc}")
+    return keys
+
+
+from pydantic import BaseModel
+
+
+class EmailReviewApproveRequest(BaseModel):
+    application_id: int | None = None
+
+
+@router.get("/email-reviews")
+def list_email_reviews(
+    state: str = Query("PENDING"),
+    current_user: dict = Depends(get_current_user),
+):
+    """List Gmail review queue items for the current user."""
+    user_id = int(current_user.get("id") or 0)
+    if user_id <= 0:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+
+    from src.db.database import get_db_connection, is_postgres
+    db_p = "data/karriere.db"
+    if not (is_postgres() or os.path.exists(db_p)):
+        return {"items": []}
+
+    with get_db_connection(db_p) as conn:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            SELECT q.id, q.application_id, q.raw_category, q.suggested_status,
+                   q.confidence, q.extracted_company, q.extracted_role, q.reason,
+                   q.email_snippet, q.review_state, q.created_at,
+                   pe.sender, pe.subject, pe.received_at,
+                   j.company, j.title, a.status
+            FROM email_review_queue q
+            JOIN processed_emails pe ON q.processed_email_id = pe.id
+            LEFT JOIN applications a ON q.application_id = a.id
+            LEFT JOIN jobs j ON a.job_id = j.id
+            WHERE q.user_id = ? AND q.review_state = ?
+            ORDER BY q.id DESC
+            """,
+            (user_id, state.upper()),
+        )
+        items = []
+        for row in cur.fetchall():
+            items.append(
+                {
+                    "id": int(row[0]),
+                    "application_id": row[1],
+                    "raw_category": row[2],
+                    "suggested_status": row[3],
+                    "confidence": float(row[4] or 0.0),
+                    "extracted_company": row[5],
+                    "extracted_role": row[6],
+                    "reason": row[7],
+                    "email_snippet": row[8],
+                    "review_state": row[9],
+                    "created_at": row[10],
+                    "sender": row[11],
+                    "subject": row[12],
+                    "received_at": row[13],
+                    "matched_company": row[14],
+                    "matched_role": row[15],
+                    "current_status": row[16],
+                }
+            )
+    return {"items": items}
+
+
+@router.post("/email-reviews/{review_id}/approve")
+def approve_email_review(
+    review_id: int,
+    body: EmailReviewApproveRequest | None = None,
+    current_user: dict = Depends(get_current_user),
+):
+    """Approve an email review queue item and apply its CRM update."""
+    from datetime import datetime, timezone
+    from src.db.database import get_db_connection
+
+    user_id = int(current_user.get("id") or 0)
+    if user_id <= 0:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with get_db_connection("data/karriere.db") as conn:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            SELECT id, application_id, raw_category, suggested_status, reason, review_state
+            FROM email_review_queue
+            WHERE id = ? AND user_id = ?
+            LIMIT 1
+            """,
+            (review_id, user_id),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Review item not found")
+
+        _, existing_app_id, raw_cat, suggested_status, reason, review_state = row
+        if review_state != "PENDING":
+            raise HTTPException(status_code=409, detail=f"Review item already {review_state}")
+
+        target_app_id = (body.application_id if body and body.application_id is not None else existing_app_id)
+        if raw_cat in ("INTERVIEWED", "REJECTED") and not target_app_id:
+            raise HTTPException(status_code=400, detail="application_id is required to apply status update")
+
+        if target_app_id is not None:
+            cur.execute(
+                "SELECT notes FROM applications WHERE id = ? AND user_id = ? LIMIT 1",
+                (int(target_app_id), user_id),
+            )
+            app_row = cur.fetchone()
+            if not app_row:
+                raise HTTPException(status_code=404, detail="Target application not found")
+            existing_notes = (app_row[0] or "").strip()
+
+            if raw_cat in ("INTERVIEWED", "REJECTED"):
+                note_line = f"[{today_str} Gmail] {reason or suggested_status}".strip()
+                new_notes = f"{existing_notes}\n{note_line}".strip() if existing_notes else note_line
+                cur.execute(
+                    "UPDATE applications SET status = ?, notes = ? WHERE id = ? AND user_id = ?",
+                    (suggested_status, new_notes, int(target_app_id), user_id),
+                )
+            elif raw_cat == "ACTION_REQUIRED":
+                note_line = f"[{today_str} Gmail Action] {reason or 'Action required'}".strip()
+                new_notes = f"{existing_notes}\n{note_line}".strip() if existing_notes else note_line
+                cur.execute(
+                    "UPDATE applications SET notes = ?, follow_up_at = ? WHERE id = ? AND user_id = ?",
+                    (new_notes, today_str, int(target_app_id), user_id),
+                )
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        cur.execute(
+            """
+            UPDATE email_review_queue
+            SET review_state = 'APPROVED', application_id = ?, resolved_at = ?
+            WHERE id = ? AND user_id = ?
+            """,
+            (int(target_app_id) if target_app_id is not None else None, now_iso, review_id, user_id),
+        )
+        conn.commit()
+
+    clear_data_caches()
+    return {"approved": True, "review_id": review_id, "application_id": target_app_id}
+
+
+@router.post("/email-reviews/{review_id}/dismiss")
+def dismiss_email_review(
+    review_id: int,
+    current_user: dict = Depends(get_current_user),
+):
+    """Dismiss an email review queue item without touching applications."""
+    from datetime import datetime, timezone
+    from src.db.database import get_db_connection
+
+    user_id = int(current_user.get("id") or 0)
+    if user_id <= 0:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with get_db_connection("data/karriere.db") as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT review_state FROM email_review_queue WHERE id = ? AND user_id = ? LIMIT 1",
+            (review_id, user_id),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Review item not found")
+        cur.execute(
+            """
+            UPDATE email_review_queue
+            SET review_state = 'DISMISSED', resolved_at = ?
+            WHERE id = ? AND user_id = ?
+            """,
+            (now_iso, review_id, user_id),
+        )
+        conn.commit()
+
+    return {"dismissed": True, "review_id": review_id}

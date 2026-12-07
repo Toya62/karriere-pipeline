@@ -9,6 +9,7 @@ import { renderIcon } from "../../ui/icons";
 import { escapeHtml } from "../../utils";
 import { filterRecords, toCsv } from "./filters";
 import { createCrmDrawer } from "./crmDrawer";
+import { mountGmailReviewPanel } from "./gmailReviewPanel";
 import {
   moveCardOptimistic,
   KANBAN_COLUMNS,
@@ -156,6 +157,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
         <button id="kjc-deselect" type="button" class="kjc-btn">Deselect All</button>
       </div>
       <div class="kjc-status" id="kjc-status"></div>
+      <div id="crm-gmail-panel"></div>
       <div class="kjc-grid" id="kjc-grid" role="table" aria-label="CRM Applications">
         <div class="kjc-grid-head" id="kjc-grid-head" role="row"></div>
         <div class="kjc-viewport" id="kjc-viewport" role="rowgroup">
@@ -1213,6 +1215,12 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
 
   paintHead();
   refreshStatusFilter();
+  const gmailPanelEl = root.querySelector<HTMLElement>("#crm-gmail-panel");
+  if (gmailPanelEl) {
+    mountGmailReviewPanel(gmailPanelEl, () => {
+      void loadRecords(true);
+    });
+  }
   await loadRecords();
   applyViewMode(viewMode);
 

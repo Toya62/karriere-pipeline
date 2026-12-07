@@ -23,6 +23,7 @@ export interface TrackerRecord {
   _csv_index?: number;
   description?: string;
   location?: string;
+  is_ghosted_candidate?: boolean;
 }
 
 /** Generate Application request (POST /api/generate-application). */

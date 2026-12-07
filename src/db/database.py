@@ -799,6 +799,45 @@ def setup_db(db_path: str | os.PathLike[str] = DB_PATH):
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             UNIQUE (user_id, provider)
         );
+        CREATE TABLE IF NOT EXISTS processed_emails (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            message_id TEXT NOT NULL,
+            sender TEXT,
+            subject TEXT,
+            received_at TEXT,
+            pre_filter_result TEXT NOT NULL,
+            processed_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            CONSTRAINT unq_processed_emails_user_msg UNIQUE (user_id, message_id)
+        );
+        CREATE TABLE IF NOT EXISTS email_review_queue (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            processed_email_id INTEGER NOT NULL REFERENCES processed_emails(id) ON DELETE CASCADE,
+            application_id INTEGER REFERENCES applications(id) ON DELETE SET NULL,
+            raw_category TEXT NOT NULL,
+            suggested_status TEXT,
+            confidence REAL NOT NULL,
+            extracted_company TEXT,
+            extracted_role TEXT,
+            reason TEXT,
+            email_snippet TEXT,
+            review_state TEXT NOT NULL DEFAULT 'PENDING',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            resolved_at TEXT,
+            CONSTRAINT unq_email_review_processed_email UNIQUE (processed_email_id)
+        );
+        CREATE TABLE IF NOT EXISTS user_oauth_tokens (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            provider TEXT NOT NULL DEFAULT 'google_gmail',
+            email_address TEXT,
+            encrypted_refresh_token TEXT NOT NULL,
+            scopes TEXT NOT NULL,
+            last_synced_at TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            CONSTRAINT unq_user_oauth_provider UNIQUE (user_id, provider)
+        );
         ''')
 
         _apply_migrations(cursor, is_pg=True)
@@ -1056,6 +1095,54 @@ def setup_db(db_path: str | os.PathLike[str] = DB_PATH):
         jobs_matched INTEGER DEFAULT 0,
         error_message TEXT,
         FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+    ''')
+
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS processed_emails (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        message_id TEXT NOT NULL,
+        sender TEXT,
+        subject TEXT,
+        received_at TEXT,
+        pre_filter_result TEXT NOT NULL,
+        processed_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT unq_processed_emails_user_msg UNIQUE (user_id, message_id)
+    )
+    ''')
+
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS email_review_queue (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        processed_email_id INTEGER NOT NULL REFERENCES processed_emails(id) ON DELETE CASCADE,
+        application_id INTEGER REFERENCES applications(id) ON DELETE SET NULL,
+        raw_category TEXT NOT NULL,
+        suggested_status TEXT,
+        confidence REAL NOT NULL,
+        extracted_company TEXT,
+        extracted_role TEXT,
+        reason TEXT,
+        email_snippet TEXT,
+        review_state TEXT NOT NULL DEFAULT 'PENDING',
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        resolved_at TEXT,
+        CONSTRAINT unq_email_review_processed_email UNIQUE (processed_email_id)
+    )
+    ''')
+
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS user_oauth_tokens (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        provider TEXT NOT NULL DEFAULT 'google_gmail',
+        email_address TEXT,
+        encrypted_refresh_token TEXT NOT NULL,
+        scopes TEXT NOT NULL,
+        last_synced_at TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT unq_user_oauth_provider UNIQUE (user_id, provider)
     )
     ''')
 
