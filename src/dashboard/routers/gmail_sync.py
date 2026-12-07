@@ -12,7 +12,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
 
 from src.core.key_vault import decrypt_key, encrypt_key
@@ -31,13 +31,17 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GMAIL_API_BASE = "https://gmail.googleapis.com/gmail/v1/users/me"
 
 
-def _oauth_config() -> tuple[str, str, str]:
+def _oauth_config(request: Optional[Request] = None) -> tuple[str, str, str]:
     client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
-    redirect_uri = os.environ.get(
-        "GOOGLE_GMAIL_REDIRECT_URI",
-        "http://localhost:8000/api/integrations/gmail/callback",
-    ).strip()
+    redirect_uri = os.environ.get("GOOGLE_GMAIL_REDIRECT_URI", "").strip()
+    if not redirect_uri:
+        if request is not None:
+            proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "http").split(",")[0].strip()
+            host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc).split(",")[0].strip()
+            redirect_uri = f"{proto}://{host}/api/integrations/gmail/callback"
+        else:
+            redirect_uri = "http://localhost:8000/api/integrations/gmail/callback"
     return client_id, client_secret, redirect_uri
 
 
@@ -154,9 +158,9 @@ def gmail_status(current_user: dict = Depends(require_authenticated_user)):
 
 
 @router.get("/connect")
-def gmail_connect(current_user: dict = Depends(require_authenticated_user)):
+def gmail_connect(request: Request, current_user: dict = Depends(require_authenticated_user)):
     """Return Google OAuth2 authorization URL for gmail.readonly."""
-    client_id, client_secret, redirect_uri = _oauth_config()
+    client_id, client_secret, redirect_uri = _oauth_config(request)
     if not client_id or not client_secret:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -183,13 +187,14 @@ def gmail_connect(current_user: dict = Depends(require_authenticated_user)):
 
 @router.get("/callback")
 def gmail_callback(
+    request: Request,
     code: Optional[str] = Query(None),
     state: Optional[str] = Query(None),
     error: Optional[str] = Query(None),
 ):
     """Handle Google OAuth2 callback, encrypt refresh_token, and store in user_oauth_tokens."""
     if error:
-        return RedirectResponse(url=f"/#crm?gmail_error={urllib.parse.quote(error)}")
+        return RedirectResponse(url=f"/?view=applications&gmail_error={urllib.parse.quote(error)}")
     if not code or not state:
         raise HTTPException(status_code=400, detail="Missing OAuth code or state")
 
@@ -198,7 +203,7 @@ def gmail_callback(
         raise HTTPException(status_code=400, detail="Invalid or expired OAuth state")
     user_id = int(payload["sub"])
 
-    client_id, client_secret, redirect_uri = _oauth_config()
+    client_id, client_secret, redirect_uri = _oauth_config(request)
     if not client_id or not client_secret:
         raise HTTPException(status_code=503, detail="Google Gmail OAuth not configured")
 
@@ -244,7 +249,7 @@ def gmail_callback(
         )
         conn.commit()
 
-    return RedirectResponse(url="/#crm?gmail=connected")
+    return RedirectResponse(url="/?view=applications&gmail=connected")
 
 
 @router.delete("")
