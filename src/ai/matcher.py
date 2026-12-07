@@ -428,11 +428,14 @@ def evaluate_single_job(
         cover_tmpl_en = ""
         cover_tmpl_de = ""
 
+    from src.ai.prompt_trimmer import trim_job_description
+    trimmed_desc = trim_job_description(description, max_chars=3000)
+
     job_text = f"""Title: {title}
 Company: {company}
 Location: {location}
 Full Description:
-{description}"""
+{trimmed_desc}"""
 
     system_prompt = build_matching_system_prompt(candidate_profile, user_id=effective_user_id)
     if candidate_profile:
@@ -449,6 +452,7 @@ Full Description:
 {armored_job}""",
         preferred_model=model_name,
         user_id=effective_user_id,
+        task_type="matching",
     )
     if res and isinstance(res, dict):
         res = _correct_mislabel(res)

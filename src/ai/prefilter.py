@@ -45,8 +45,23 @@ _COMPILED = [
 ]
 
 
+_STRICT_DE_LANG_RE = re.compile(
+    r"(?:"
+    r"verhandlungssichere[nsr]?\s+deutsch(?:kenntnisse)?|"
+    r"flie(?:ss|ß)end(?:es?)?\s+deutsch\s*\(?\s*c[12]|"
+    r"deutsch(?:kenntnisse)?\s*(?:auf\s+)?(?:c1/c2|c2|muttersprach(?:niveau|lich))|"
+    r"muttersprachler(?:in)?"
+    r")",
+    re.I,
+)
+_ENGLISH_ALT_RE = re.compile(
+    r"(?:oder\s+englisch|or\s+english|english[- ]first|english\s+as\s+an?\s+alternative|working\s+language\s*(?:is\s*)?english)",
+    re.I,
+)
+
+
 def prefilter_job(title: str, description: str = "") -> dict | None:
-    """Return a rejection result dict if the title matches a rule, else None."""
+    """Return a rejection result dict if the title or strict language gate matches, else None."""
     title = (title or "").strip()
     if not title:
         return None
@@ -64,5 +79,17 @@ def prefilter_job(title: str, description: str = "") -> dict | None:
             "match_score": 0,
             "recommended_doc_language": "GERMAN",
             "decision_summary": f"{summary} (matched '{m.group(0)}' in title)",
+        }
+
+    desc = description or ""
+    m_lang = _STRICT_DE_LANG_RE.search(desc)
+    if m_lang and not _ENGLISH_ALT_RE.search(desc):
+        return {
+            "status": "REJECTED_LANGUAGE",
+            "is_approved": False,
+            "interview_chance": "LOW",
+            "match_score": 0,
+            "recommended_doc_language": "GERMAN",
+            "decision_summary": f"Requires C1/C2 or native German without English alternative (matched '{m_lang.group(0)}').",
         }
     return None

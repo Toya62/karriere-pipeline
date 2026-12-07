@@ -675,4 +675,40 @@ def generate_application(
     return result
 
 
+_ATS_SPACING_GUARD = (
+    "\\sloppy\n"
+    "\\emergencystretch=3em\n"
+    "\\spaceskip=3.8pt plus 1.2pt minus 0pt\\relax\n"
+    "\\xspaceskip=3.8pt plus 1.2pt minus 0pt\\relax\n"
+)
+
+
+def escape_latex_text(text: str) -> str:
+    """Escape LaTeX special characters and strip corrupted guillemets per AGENTS.md."""
+    if not text:
+        return ""
+    s = str(text).replace("»", "\"").replace("«", "\"")
+    for ch, esc in (("&", r"\&"), ("%", r"\%"), ("$", r"\$"), ("#", r"\#"), ("_", r"\_")):
+        s = re.sub(rf"(?<!\\){re.escape(ch)}", lambda _m, e=esc: e, s)
+    return s
+
+
+def render_tailored_tex_from_json(template_tex: str, tailored_json: dict) -> str:
+    """Inject escaped JSON fields into a golden LaTeX template with ATS spacing guard."""
+    out = template_tex
+    if "kurzprofil" in tailored_json:
+        out = out.replace("{{KURZPROFIL}}", escape_latex_text(tailored_json.get("kurzprofil") or ""))
+    if "bullets" in tailored_json:
+        bullets = tailored_json.get("bullets") or []
+        bullet_lines = "\n".join(f"  \\item {escape_latex_text(b)}" for b in bullets if str(b).strip())
+        out = out.replace("{{BULLETS}}", bullet_lines)
+    if "cover_paragraphs" in tailored_json:
+        paras = tailored_json.get("cover_paragraphs") or []
+        para_text = "\n\n".join(escape_latex_text(p) for p in paras if str(p).strip())
+        out = out.replace("{{COVER_PARAGRAPHS}}", para_text)
+    if r"\spaceskip=" not in out and r"\begin{document}" in out:
+        out = out.replace(r"\begin{document}", _ATS_SPACING_GUARD + r"\begin{document}", 1)
+    return out
+
+
 generate_tailored_application = generate_application

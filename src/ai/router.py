@@ -306,6 +306,7 @@ class AIRouter:
         preferred_model: Optional[str] = None,
         response_mime_type: Optional[str] = None,
         user_id: Optional[int] = None,
+        task_type: str = "writing",
     ) -> str:
         """
         Executes prompt across available AI providers with automatic fallback:
@@ -326,13 +327,62 @@ class AIRouter:
         elif preferred_model:
             models_to_try.insert(0, preferred_model)
 
-        # Step 1: Try Gemini (BYOK user key first if configured, else server round-robin)
+        def _try_server_gemini() -> Optional[str]:
+            now = time.time()
+            gemini_dead = "gemini" in self.keys and "gemini" not in self._active_providers()
+            if gemini_dead:
+                return None
+            if now <= self.gemini_cooldown_until:
+                logger.info("Gemini currently in outage cooldown. Routing directly to fallbacks.")
+                return None
+            gemini_keys = self.keys.get("gemini", [])
+            gemini_attempts = 0
+            for _ in range(min(2, len(gemini_keys) or 1)):
+                key = self._get_next_gemini_key()
+                if not key:
+                    break
+                for model in [m for m in models_to_try if not self._is_disabled("gemini", m)][:2]:
+                    gemini_attempts += 1
+                    try:
+                        try:
+                            result = self._call_gemini(
+                                prompt,
+                                model=model,
+                                key=key,
+                                schema=schema,
+                                response_mime_type=response_mime_type,
+                            )
+                        except TypeError as te:
+                            if "response_mime_type" in str(te):
+                                result = self._call_gemini(prompt, model=model, key=key, schema=schema)
+                            else:
+                                raise
+                        if result:
+                            self.gemini_consecutive_failures = 0
+                            self.last_provider_used = f"gemini ({model})"
+                            self.last_key_origin = "server"
+                            return result
+                    except Exception as e:
+                        errors.append(f"Gemini({model}) error: {str(e)}")
+                        if isinstance(e, urllib.error.HTTPError) and e.code in NON_RETRYABLE_STATUSES:
+                            self._disable_on_fatal_error("gemini", model, e, key=key)
+                        else:
+                            logger.warning(f"Gemini {model} failed: {e}. Trying fallback...")
+                    if gemini_attempts >= 2:
+                        break
+                if gemini_attempts >= 2:
+                    break
+            self.gemini_consecutive_failures += 1
+            if self.gemini_consecutive_failures >= 3:
+                self.gemini_cooldown_until = now + 30
+                logger.warning("Gemini consecutive failure threshold reached (3). Pausing Gemini for 30s; routing directly to fallbacks.")
+            return None
+
+        # Step 1: Try Gemini (BYOK user key first if configured, else server round-robin for writing tasks)
         byok_key, key_origin = resolve_gemini_key(user_id)
         if key_origin == "byok" and byok_key:
             # User BYOK key path: isolated, never touches server gemini pool or circuit breaker
-            byok_attempts = 0
             for model in [m for m in models_to_try][:2]:
-                byok_attempts += 1
                 try:
                     try:
                         result = self._call_gemini(
@@ -356,75 +406,26 @@ class AIRouter:
                     if isinstance(e, urllib.error.HTTPError) and e.code in (400, 401, 403):
                         logger.warning(f"User {user_id} BYOK Gemini key rejected (HTTP {e.code}). Marking key invalid.")
                         self._mark_user_key_invalid(user_id, f"HTTP {e.code}: {e.reason}")
-                        # Strict: Do not retry with another model, do NOT fall back to server Gemini
                         break
                     elif isinstance(e, urllib.error.HTTPError) and e.code == 429:
                         logger.warning(f"User {user_id} BYOK Gemini key rate limited (HTTP 429).")
-                        # Strict: Do not hammer user's quota, do NOT fall back to server Gemini
                         break
                     else:
                         logger.warning(f"Gemini-BYOK {model} failed: {e}. Trying fallback...")
-            # Note: BYOK user key failed; per design §6.3, we do not fall back to server Gemini.
-            # Fall through to Step 2 (Groq) and Step 3 (OpenAI/OpenRouter) using server keys.
-        else:
-            # Server Gemini key path
-            now = time.time()
-            gemini_dead = "gemini" in self.keys and "gemini" not in self._active_providers()
-            if gemini_dead:
-                pass
-            elif now > self.gemini_cooldown_until:
-                gemini_keys = self.keys.get("gemini", [])
-                gemini_attempts = 0
-                for _ in range(min(2, len(gemini_keys) or 1)):
-                    key = self._get_next_gemini_key()
-                    if not key:
-                        break
-                    for model in [m for m in models_to_try if not self._is_disabled("gemini", m)][:2]:
-                        gemini_attempts += 1
-                        try:
-                            try:
-                                result = self._call_gemini(
-                                    prompt,
-                                    model=model,
-                                    key=key,
-                                    schema=schema,
-                                    response_mime_type=response_mime_type,
-                                )
-                            except TypeError as te:
-                                if "response_mime_type" in str(te):
-                                    result = self._call_gemini(prompt, model=model, key=key, schema=schema)
-                                else:
-                                    raise
-                            if result:
-                                self.gemini_consecutive_failures = 0
-                                self.last_provider_used = f"gemini ({model})"
-                                self.last_key_origin = "server"
-                                return result
-                        except Exception as e:
-                            errors.append(f"Gemini({model}) error: {str(e)}")
-                            if isinstance(e, urllib.error.HTTPError) and e.code in NON_RETRYABLE_STATUSES:
-                                self._disable_on_fatal_error("gemini", model, e, key=key)
-                            else:
-                                logger.warning(f"Gemini {model} failed: {e}. Trying fallback...")
-                        if gemini_attempts >= 2:
-                            break
-                    if gemini_attempts >= 2:
-                        break
-                self.gemini_consecutive_failures += 1
-                if self.gemini_consecutive_failures >= 3:
-                    self.gemini_cooldown_until = now + 30
-                    logger.warning("Gemini consecutive failure threshold reached (3). Pausing Gemini for 30s; routing directly to Groq/OpenRouter.")
-            else:
-                logger.info("Gemini currently in outage cooldown. Routing directly to Groq/OpenRouter.")
+        elif task_type != "matching":
+            gem_res = _try_server_gemini()
+            if gem_res:
+                return gem_res
 
-        # Smart fallback order: LaTeX generation prefers high-context/instruction models;
-        # bulk JSON matching prefers high-RPM/ultra-fast free endpoints first.
+        # Smart fallback order: matching prefers high-RPM free providers first to preserve Gemini quota;
+        # LaTeX writing prefers high-context/instruction models.
         is_latex = "latex" in prompt.lower()
-        fallback_order = (
-            ("mistral", "github_models", "openrouter", "groq", "cerebras", "sambanova", "openai")
-            if is_latex
-            else ("groq", "cerebras", "openrouter", "mistral", "sambanova", "github_models", "openai")
-        )
+        if task_type == "matching":
+            fallback_order = ("cerebras", "groq", "openrouter", "sambanova", "github_models", "mistral", "openai")
+        elif is_latex:
+            fallback_order = ("mistral", "github_models", "openrouter", "groq", "cerebras", "sambanova", "openai")
+        else:
+            fallback_order = ("groq", "cerebras", "openrouter", "mistral", "sambanova", "github_models", "openai")
 
         for provider in fallback_order:
             if provider not in self.keys or provider in self.disabled:
@@ -471,6 +472,11 @@ class AIRouter:
                     self._disable_on_fatal_error(provider, None, e)
                 else:
                     logger.warning(f"{provider} failed: {e}")
+
+        if task_type == "matching" and key_origin != "byok":
+            gem_res = _try_server_gemini()
+            if gem_res:
+                return gem_res
 
         raise RuntimeError(f"All AI Router providers failed. Errors: {'; '.join(errors)}")
 
@@ -635,6 +641,7 @@ def route_ai_evaluation(
     user_prompt: str,
     preferred_model: Optional[str] = None,
     user_id: Optional[int] = None,
+    task_type: str = "matching",
 ) -> Optional[Dict[str, Any]]:
     """
     Evaluates a candidate-job match using the Universal AI Router.
@@ -649,6 +656,7 @@ def route_ai_evaluation(
             full_prompt,
             preferred_model=preferred_model,
             user_id=user_id,
+            task_type=task_type,
         )
         if not raw_output:
             return None

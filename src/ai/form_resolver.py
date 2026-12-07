@@ -612,7 +612,7 @@ Output STRICTLY valid JSON conforming to this schema:
     try:
         logger.info("Attempting form field resolution via AI Router fallback...")
         router = get_ai_router()
-        raw_text = router.generate_content(prompt, user_id=user_id)
+        raw_text = router.generate_content(prompt, user_id=user_id, task_type="matching")
         if raw_text:
             result = _parse_and_sanitize_resolutions(raw_text, fields, cand_postal, cand_city, cand_country)
             if result.get("success"):
