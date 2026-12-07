@@ -270,6 +270,23 @@ class AIRouter:
         if cb_val:
             keys["cerebras"] = [cb_val]
 
+        # 6. Mistral
+        mis_val = os.environ.get("MISTRAL_API_KEY", "").strip().strip("'").strip('"')
+        if mis_val:
+            keys["mistral"] = [mis_val]
+
+        # 7. SambaNova
+        sn_val = os.environ.get("SAMBANOVA_API_KEY", "").strip().strip("'").strip('"')
+        if sn_val:
+            keys["sambanova"] = [sn_val]
+
+        # 8. GitHub Models (free via GITHUB_MODELS_TOKEN or GITHUB_TOKEN when enabled)
+        gh_val = os.environ.get("GITHUB_MODELS_TOKEN", "").strip().strip("'").strip('"')
+        if not gh_val and os.environ.get("ENABLE_GITHUB_MODELS", "").strip().lower() in ("1", "true", "yes"):
+            gh_val = os.environ.get("GITHUB_TOKEN", "").strip().strip("'").strip('"')
+        if gh_val:
+            keys["github_models"] = [gh_val]
+
         return keys
 
     def _get_next_gemini_key(self) -> Optional[str]:
@@ -400,56 +417,60 @@ class AIRouter:
             else:
                 logger.info("Gemini currently in outage cooldown. Routing directly to Groq/OpenRouter.")
 
-        # Step 2: Fallback to Groq
-        if "groq" in self.keys and "groq" not in self.disabled:
-            groq_key = self.keys["groq"][0]
-            for model in self.groq_models:
-                if self._is_disabled("groq", model) or "groq" in self.disabled:
-                    continue
-                try:
-                    result = self._call_groq(prompt, model=model, key=groq_key)
-                    if result:
-                        self.last_provider_used = f"groq ({model})"
-                        logger.info(f"Successfully generated response using Groq fallback ({model})")
-                        return result
-                except Exception as e:
-                    errors.append(f"Groq({model}) error: {str(e)}")
-                    if isinstance(e, urllib.error.HTTPError) and e.code in NON_RETRYABLE_STATUSES:
-                        self._disable_on_fatal_error("groq", model, e)
-                    elif isinstance(e, urllib.error.HTTPError) and e.code == 429:
-                        logger.warning(f"Groq {model} rate limited (HTTP 429). Pausing 2s before retry...")
-                        time.sleep(2.0)
-                    else:
-                        logger.warning(f"Groq {model} failed: {e}")
+        # Smart fallback order: LaTeX generation prefers high-context/instruction models;
+        # bulk JSON matching prefers high-RPM/ultra-fast free endpoints first.
+        is_latex = "latex" in prompt.lower()
+        fallback_order = (
+            ("mistral", "github_models", "openrouter", "groq", "cerebras", "sambanova", "openai")
+            if is_latex
+            else ("groq", "cerebras", "openrouter", "mistral", "sambanova", "github_models", "openai")
+        )
 
-        # Step 3: Fallback to OpenAI / 9Router
-        if "openai" in self.keys and "openai" not in self.disabled:
-            openai_key = self.keys["openai"][0]
+        for provider in fallback_order:
+            if provider not in self.keys or provider in self.disabled:
+                continue
+            pkey = self.keys[provider][0]
+            if provider == "groq":
+                for model in self.groq_models:
+                    if self._is_disabled("groq", model) or "groq" in self.disabled:
+                        continue
+                    try:
+                        result = self._call_groq(prompt, model=model, key=pkey)
+                        if result:
+                            self.last_provider_used = f"groq ({model})"
+                            logger.info(f"Successfully generated response using Groq fallback ({model})")
+                            return result
+                    except Exception as e:
+                        errors.append(f"Groq({model}) error: {str(e)}")
+                        if isinstance(e, urllib.error.HTTPError) and e.code in NON_RETRYABLE_STATUSES:
+                            self._disable_on_fatal_error("groq", model, e)
+                        elif isinstance(e, urllib.error.HTTPError) and e.code == 429:
+                            logger.warning(f"Groq {model} rate limited (HTTP 429). Pausing 2s before retry...")
+                            time.sleep(2.0)
+                        else:
+                            logger.warning(f"Groq {model} failed: {e}")
+                continue
+
+            caller = {
+                "cerebras": self._call_cerebras,
+                "mistral": self._call_mistral,
+                "sambanova": self._call_sambanova,
+                "github_models": self._call_github_models,
+                "openrouter": self._call_openrouter,
+                "openai": self._call_openai,
+            }[provider]
             try:
-                result = self._call_openai(prompt, key=openai_key)
+                result = caller(prompt, key=pkey)
                 if result:
-                    self.last_provider_used = "openai"
-                    logger.info("Successfully generated response using OpenAI/9Router fallback")
+                    self.last_provider_used = provider
+                    logger.info(f"Successfully generated response using {provider} fallback")
                     return result
             except Exception as e:
-                errors.append(f"OpenAI/9Router error: {str(e)}")
+                errors.append(f"{provider} error: {str(e)}")
                 if isinstance(e, urllib.error.HTTPError) and e.code in NON_RETRYABLE_STATUSES:
-                    self._disable_on_fatal_error("openai", None, e)
+                    self._disable_on_fatal_error(provider, None, e)
                 else:
-                    logger.warning(f"OpenAI/9Router failed: {e}")
-
-        # Step 4: Fallback to OpenRouter
-        if "openrouter" in self.keys and "openrouter" not in self.disabled:
-            or_key = self.keys["openrouter"][0]
-            try:
-                result = self._call_openrouter(prompt, key=or_key)
-                if result:
-                    self.last_provider_used = "openrouter"
-                    logger.info("Successfully generated response using OpenRouter fallback")
-                    return result
-            except Exception as e:
-                errors.append(f"OpenRouter error: {str(e)}")
-                self._disable_on_fatal_error("openrouter", None, e)
+                    logger.warning(f"{provider} failed: {e}")
 
         raise RuntimeError(f"All AI Router providers failed. Errors: {'; '.join(errors)}")
 
@@ -496,68 +517,44 @@ class AIRouter:
                     return parts[0].get("text", "")
             raise ValueError(f"Empty response from Gemini: {resp_data}")
 
-    def _call_groq(self, prompt: str, model: str, key: str) -> str:
-        url = "https://api.groq.com/openai/v1/chat/completions"
+    def _call_openai_compat(
+        self,
+        base_url: str,
+        model: str,
+        key: str,
+        prompt: str,
+        extra_headers: Optional[Dict[str, str]] = None,
+        allow_json_format: bool = True,
+    ) -> str:
+        url = f"{base_url.rstrip('/')}/chat/completions"
         headers = {
             "Authorization": f"Bearer {key}",
             "Content-Type": "application/json",
-            "User-Agent": "Mozilla/5.0"
+            "User-Agent": "Mozilla/5.0",
         }
+        if extra_headers:
+            headers.update(extra_headers)
+        is_latex = "latex" in prompt.lower()
         sys_msg = (
             "You are an expert LaTeX and career assistant. Follow the prompt instructions strictly."
-            if "latex" in prompt.lower()
+            if is_latex
             else "You are an expert ATS recruiter and career matching assistant. Output valid JSON when requested."
         )
         payload: Dict[str, Any] = {
             "model": model,
             "messages": [
                 {"role": "system", "content": sys_msg},
-                {"role": "user", "content": prompt}
+                {"role": "user", "content": prompt},
             ],
-            "temperature": 0.1
+            "temperature": 0.1,
         }
-        if "json" in prompt.lower():
+        if allow_json_format and "json" in prompt.lower() and not is_latex:
             payload["response_format"] = {"type": "json_object"}
 
+        timeout = 45 if is_latex else 15
         data = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(url, data=data, headers=headers)
-        
-        with urllib.request.urlopen(req, timeout=12, context=_get_ssl_context()) as resp:
-            resp_data = json.loads(resp.read().decode("utf-8"))
-            choices = resp_data.get("choices", [])
-            if choices:
-                return choices[0].get("message", {}).get("content", "")
-            raise ValueError(f"Empty response from Groq: {resp_data}")
-
-    def _call_openai(self, prompt: str, key: str) -> str:
-        base_url = os.environ.get("OPENAI_BASE_URL", "").strip().rstrip("/") or "https://api.openai.com/v1"
-        url = f"{base_url}/chat/completions"
-        model = os.environ.get("OPENAI_MODEL", "").strip()
-        if not model:
-            if "ai-router" in base_url or "20128" in base_url or "9router" in base_url:
-                model = "cf/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-            else:
-                model = "gpt-4o-mini"
-        headers = {
-            "Authorization": f"Bearer {key}",
-            "Content-Type": "application/json",
-        }
-        sys_msg = (
-            "You are an expert LaTeX and career assistant. Follow the prompt instructions strictly."
-            if "latex" in prompt.lower()
-            else "You are an expert ATS recruiter. Return valid JSON only."
-        )
-        payload = {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": sys_msg},
-                {"role": "user", "content": prompt}
-            ],
-            "temperature": 0.1
-        }
-        data = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(url, data=data, headers=headers)
-        with urllib.request.urlopen(req, timeout=20, context=_get_ssl_context()) as resp:
+        with urllib.request.urlopen(req, timeout=timeout, context=_get_ssl_context()) as resp:
             raw_text = resp.read().decode("utf-8")
             if "data: [DONE]" in raw_text:
                 raw_text = raw_text.split("data: [DONE]")[0].strip()
@@ -565,38 +562,50 @@ class AIRouter:
             choices = resp_data.get("choices", [])
             if choices:
                 return choices[0].get("message", {}).get("content", "")
-            raise ValueError(f"Empty response from OpenAI/9Router endpoint: {resp_data}")
+            raise ValueError(f"Empty response from {base_url}: {resp_data}")
+
+    def _call_groq(self, prompt: str, model: str, key: str) -> str:
+        return self._call_openai_compat("https://api.groq.com/openai/v1", model, key, prompt)
+
+    def _call_cerebras(self, prompt: str, key: str) -> str:
+        model = os.environ.get("CEREBRAS_MODEL", "").strip() or "llama-3.3-70b"
+        return self._call_openai_compat("https://api.cerebras.ai/v1", model, key, prompt)
+
+    def _call_mistral(self, prompt: str, key: str) -> str:
+        model = os.environ.get("MISTRAL_MODEL", "").strip() or "mistral-small-latest"
+        return self._call_openai_compat("https://api.mistral.ai/v1", model, key, prompt)
+
+    def _call_sambanova(self, prompt: str, key: str) -> str:
+        model = os.environ.get("SAMBANOVA_MODEL", "").strip() or "Meta-Llama-3.3-70B-Instruct"
+        return self._call_openai_compat("https://api.sambanova.ai/v1", model, key, prompt)
+
+    def _call_github_models(self, prompt: str, key: str) -> str:
+        model = os.environ.get("GITHUB_MODELS_MODEL", "").strip() or "gpt-4o-mini"
+        return self._call_openai_compat("https://models.inference.ai.azure.com", model, key, prompt)
+
+    def _call_openai(self, prompt: str, key: str) -> str:
+        base_url = os.environ.get("OPENAI_BASE_URL", "").strip().rstrip("/") or "https://api.openai.com/v1"
+        model = os.environ.get("OPENAI_MODEL", "").strip()
+        if not model:
+            if "ai-router" in base_url or "20128" in base_url or "9router" in base_url:
+                model = "cf/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+            else:
+                model = "gpt-4o-mini"
+        return self._call_openai_compat(base_url, model, key, prompt, allow_json_format=False)
 
     def _call_openrouter(self, prompt: str, key: str) -> str:
-        url = "https://openrouter.ai/api/v1/chat/completions"
-        headers = {
-            "Authorization": f"Bearer {key}",
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/YOUR_GITHUB_USERNAME/karriere-pipeline",
-            "X-Title": "Karriere Pipeline AI Router"
-        }
-        sys_msg = (
-            "You are an expert LaTeX and career assistant. Follow the prompt instructions strictly."
-            if "latex" in prompt.lower()
-            else "You are an expert ATS recruiter. Return valid JSON only."
+        model = os.environ.get("OPENROUTER_MODEL", "").strip() or "meta-llama/llama-3.3-70b-instruct:free"
+        return self._call_openai_compat(
+            "https://openrouter.ai/api/v1",
+            model,
+            key,
+            prompt,
+            extra_headers={
+                "HTTP-Referer": "https://github.com/Toya62/karriere-pipeline",
+                "X-Title": "Karriere Pipeline AI Router",
+            },
+            allow_json_format=False,
         )
-        payload = {
-            "model": "meta-llama/llama-3.3-70b-instruct",
-            "messages": [
-                {"role": "system", "content": sys_msg},
-                {"role": "user", "content": prompt}
-            ],
-            "temperature": 0.1
-        }
-        data = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(url, data=data, headers=headers)
-        
-        with urllib.request.urlopen(req, timeout=12, context=_get_ssl_context()) as resp:
-            resp_data = json.loads(resp.read().decode("utf-8"))
-            choices = resp_data.get("choices", [])
-            if choices:
-                return choices[0].get("message", {}).get("content", "")
-            raise ValueError(f"Empty response from OpenRouter: {resp_data}")
 
 _router_instance: Optional[AIRouter] = None
 
@@ -611,7 +620,7 @@ def get_router_status() -> Dict[str, Any]:
     return {
         "providers": {
             provider: len(router.keys[provider])
-            for provider in ("gemini", "groq", "openai", "openrouter")
+            for provider in ("gemini", "groq", "cerebras", "mistral", "sambanova", "github_models", "openai", "openrouter")
             if router.keys.get(provider)
         },
         "total_gemini_keys": len(router.keys.get("gemini", [])),
