@@ -36,7 +36,7 @@ def test_router_status_only_reports_usable_providers(monkeypatch):
     from src.ai import router
 
     class ConfiguredRouter:
-        keys = {"cerebras": ["configured-but-not-routed"]}
+        keys = {"unrouted_provider": ["configured-but-not-routed"]}
         preferred_gemini_models = ["model"]
 
     monkeypatch.setattr(router, "get_ai_router", lambda: ConfiguredRouter())

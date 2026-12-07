@@ -580,8 +580,8 @@ class AIRouter:
         return self._call_openai_compat("https://api.sambanova.ai/v1", model, key, prompt)
 
     def _call_github_models(self, prompt: str, key: str) -> str:
-        model = os.environ.get("GITHUB_MODELS_MODEL", "").strip() or "gpt-4o-mini"
-        return self._call_openai_compat("https://models.inference.ai.azure.com", model, key, prompt)
+        model = os.environ.get("GITHUB_MODELS_MODEL", "").strip() or "openai/gpt-4o-mini"
+        return self._call_openai_compat("https://models.github.ai/inference", model, key, prompt)
 
     def _call_openai(self, prompt: str, key: str) -> str:
         base_url = os.environ.get("OPENAI_BASE_URL", "").strip().rstrip("/") or "https://api.openai.com/v1"
