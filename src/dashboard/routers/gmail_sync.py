@@ -218,9 +218,13 @@ def gmail_callback(
                 "grant_type": "authorization_code",
             },
         )
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        logger.error(f"Gmail OAuth token exchange HTTP {exc.code}: {err_body}")
+        raise HTTPException(status_code=502, detail=f"Failed to exchange Google OAuth code: {err_body}")
     except urllib.error.URLError as exc:
         logger.error(f"Gmail OAuth token exchange failed: {exc}")
-        raise HTTPException(status_code=502, detail="Failed to exchange Google OAuth code")
+        raise HTTPException(status_code=502, detail=f"Failed to exchange Google OAuth code: {exc.reason}")
 
     refresh_token = (token_data.get("refresh_token") or "").strip()
     access_token = (token_data.get("access_token") or "").strip()
