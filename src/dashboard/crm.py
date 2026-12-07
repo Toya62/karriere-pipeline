@@ -44,7 +44,7 @@ def _get_applications_columns(conn) -> set[str]:
         return set()
 
 
-def load_tracker_df(user_id: int | None = None) -> pd.DataFrame:
+def load_tracker_df(user_id: int | None = None, include_job_description: bool = False) -> pd.DataFrame:
     """Load the CRM tracker view (applications joined to their job).
 
     The SELECT list is built dynamically from SQLite PRAGMA or PostgreSQL information_schema
@@ -66,6 +66,7 @@ def load_tracker_df(user_id: int | None = None) -> pd.DataFrame:
                     has_user_col = True
 
                 select_extra = ", ".join(f"a.{c}" for c in extra_cols)
+                select_description = ", j.description AS description" if include_job_description else ""
                 where_clause = ""
                 params = []
                 if has_user_col and user_id is not None:
@@ -77,6 +78,7 @@ def load_tracker_df(user_id: int | None = None) -> pd.DataFrame:
                        'AI Generated' as source, j.url as job_url,
                        a.cv_pdf_path, a.cover_pdf_path, a.notes, a.status as status, a.applied_at as updated_at
                        {f", {select_extra}" if select_extra else ""}
+                       {select_description}
                 FROM applications a
                 JOIN jobs j ON a.job_id = j.id
                 {where_clause}
