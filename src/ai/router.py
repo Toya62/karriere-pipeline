@@ -568,7 +568,7 @@ class AIRouter:
         return self._call_openai_compat("https://api.groq.com/openai/v1", model, key, prompt)
 
     def _call_cerebras(self, prompt: str, key: str) -> str:
-        model = os.environ.get("CEREBRAS_MODEL", "").strip() or "llama-3.3-70b"
+        model = os.environ.get("CEREBRAS_MODEL", "").strip() or "gpt-oss-120b"
         return self._call_openai_compat("https://api.cerebras.ai/v1", model, key, prompt)
 
     def _call_mistral(self, prompt: str, key: str) -> str:
