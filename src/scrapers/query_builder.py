@@ -32,8 +32,8 @@ _GERMAN_PORTAL_SYNONYMS: dict[str, list[str]] = {
     "security analyst": ["IT Security Analyst", "IT-Sicherheit"],
     "it security engineer": ["IT Security Engineer", "IT-Sicherheit"],
     "research software engineer": ["Wissenschaftlicher Mitarbeiter Informatik", "Research Software Engineer"],
-    "ai engineer": ["AI Engineer", "Data AI Engineer"],
-    "applied ai engineer": ["Data AI Engineer", "AI Engineer"],
+    "ai engineer": ["AI Engineer", "KI Entwickler", "KI Engineer", "Data AI Engineer"],
+    "applied ai engineer": ["KI Entwickler", "Data AI Engineer", "AI Engineer"],
     "software integration engineer": ["Software Integration Engineer", "Systementwickler"],
     "test automation engineer": ["Test Automation Engineer", "Software Test Engineer"],
 }
