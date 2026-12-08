@@ -1,5 +1,6 @@
 import sqlite3
 import pytest
+from datetime import datetime, timezone
 from unittest.mock import patch, MagicMock
 from src.db.database import (
     setup_db,
@@ -135,7 +136,7 @@ def test_run_gemini_matcher_on_db_with_user_id(test_db):
         "url": "https://indeed.com/job/aecon789",
         "location": "Toronto, ON",
         "description": "Manage on-site civil works, inspections, and subcontractor reports.",
-        "scraped_at": "2026-11-08 12:00:00",
+        "scraped_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
     }])
     save_jobs_to_db(df, db_path=test_db)
 
