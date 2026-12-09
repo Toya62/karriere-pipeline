@@ -18,12 +18,14 @@ from src.dashboard.routers import (
     seeds,
     sync,
     tracker,
+    tracker_contacts,
 )
 
 ALL_ROUTERS = [
     auth.router,
     ai_keys.router,
     jobs.router,
+    tracker_contacts.router,
     tracker.router,
     documents.router,
     application_download.router,
