@@ -39,34 +39,6 @@ router = APIRouter(prefix="/api", tags=["tracker"])
 
 DB_PATH = os.path.join('data', 'karriere.db')
 
-_EMAIL_MAP_CACHE = None
-
-
-def _get_email_map():
-    global _EMAIL_MAP_CACHE
-    if _EMAIL_MAP_CACHE is not None:
-        return _EMAIL_MAP_CACHE
-    try:
-        from src.generators.email import _get_jobs_df, extract_email
-        jobs_df = _get_jobs_df()
-        m = {}
-        if jobs_df is not None and not jobs_df.empty:
-            for _, r in jobs_df.iterrows():
-                em = extract_email(str(r.get('job_url', ''))) or extract_email(str(r.get('description', '')))
-                if em:
-                    u = str(r.get('job_url', '')).strip()
-                    c = re.sub(r'[^a-z0-9]', '', str(r.get('company', '')).lower())
-                    if u:
-                        m[u] = em
-                    if c:
-                        m[c] = em
-        _EMAIL_MAP_CACHE = m
-    except Exception as e:
-        logger.warning(f"Failed to build email map cache: {e}")
-        _EMAIL_MAP_CACHE = {}
-    return _EMAIL_MAP_CACHE
-
-
 @router.get("/tracker")
 @router.get("/crm-data")
 def get_tracker(
@@ -86,24 +58,19 @@ def get_tracker(
         if tracker_cache_key in CACHE and (now - CACHE[tracker_cache_key]["time"]) < CACHE_TTL_SECONDS:
             return page_records(CACHE[tracker_cache_key]["data"], limit, offset)
 
-        df = load_tracker_df(user_id=user_id)
+        df = load_tracker_df(user_id=user_id, include_job_description=True)
         if not df.empty:
             df = df.astype(object).where(pd.notnull(df), None)
             records = df.to_dict(orient='records')
-            email_map = _get_email_map()
             from src.generators.email import extract_email
             for idx, rec in enumerate(records):
                 rec['_csv_index'] = idx
                 job_u = str(rec.get('job_url') or '').strip()
-                comp_c = re.sub(r'[^a-z0-9]', '', str(rec.get('company') or '').lower())
-                if job_u and ('@' in job_u or job_u.lower().startswith('mailto:')):
-                    rec['email_contact'] = extract_email(job_u)
-                elif job_u and job_u in email_map:
-                    rec['email_contact'] = email_map[job_u]
-                elif comp_c and comp_c in email_map:
-                    rec['email_contact'] = email_map[comp_c]
-                elif 'innogpt' in comp_c:
-                    rec['email_contact'] = 'hello@innogpt.de'
+                description = rec.pop('description', None)
+                if job_u:
+                    email = extract_email(job_u) or extract_email(str(description or ''))
+                    if email:
+                        rec['email_contact'] = email
         else:
             records = []
 
