@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch, MagicMock
 from src.scrapers.freehire import scrape_freehire, _resolve_apply_url
 
@@ -13,6 +14,10 @@ def test_resolve_apply_url_strips_utm_and_follows_302():
 
 
 def test_scrape_freehire_filters_country_and_stops_at_date_cutoff():
+    now = datetime.now(timezone.utc)
+    recent_iso = (now - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    recent_earlier_iso = (now - timedelta(days=2, hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    old_iso = (now - timedelta(days=45)).strftime("%Y-%m-%dT%H:%M:%SZ")
     page1 = {
         "data": [
             {
@@ -21,7 +26,7 @@ def test_scrape_freehire_filters_country_and_stops_at_date_cutoff():
                 "location": "Berlin",
                 "countries": ["de"],
                 "source": "ashby",
-                "posted_at": "2026-11-29T10:00:00Z",
+                "posted_at": recent_iso,
                 "apply_url": "https://freehire.me/api/v1/go/clera-1",
                 "description": "<p>Python FastAPI PostgreSQL Docker</p>",
             },
@@ -31,7 +36,7 @@ def test_scrape_freehire_filters_country_and_stops_at_date_cutoff():
                 "location": "Remote",
                 "countries": ["de", "us", "gb"],
                 "source": "ashby",
-                "posted_at": "2026-11-29T09:00:00Z",
+                "posted_at": recent_earlier_iso,
                 "apply_url": "https://freehire.me/api/v1/go/global-1",
                 "description": "<p>Python</p>",
             },
@@ -41,7 +46,7 @@ def test_scrape_freehire_filters_country_and_stops_at_date_cutoff():
                 "location": "Munich",
                 "countries": ["de"],
                 "source": "greenhouse",
-                "posted_at": "2026-10-01T00:00:00Z",
+                "posted_at": old_iso,
                 "apply_url": "https://freehire.me/api/v1/go/old-1",
                 "description": "<p>Old</p>",
             },
