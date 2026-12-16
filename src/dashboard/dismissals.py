@@ -2,7 +2,7 @@
 
 Dismissed jobs live in the database (``evaluations.status = 'USER_DISMISSED'``).
 There is no JSON sync file: nothing is read from or written to git.
-Pure persistence logic — no HTTP concerns.
+Pure persistence logic - no HTTP concerns.
 """
 
 import os

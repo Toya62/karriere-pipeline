@@ -1197,7 +1197,7 @@ def setup_db(db_path: str | os.PathLike[str] = DB_PATH):
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_user_jobs_job_id ON user_jobs(job_id)')
 
     # Seed default user for legacy/offline candidate mode if no users exist
-    # (skipped when ADMIN_EMAIL is not configured — see module header).
+    # (skipped when ADMIN_EMAIL is not configured - see module header).
     admin_email = get_admin_email()
     admin_name = get_admin_name()
     cursor.execute("SELECT id FROM users LIMIT 1")
@@ -1478,7 +1478,7 @@ def save_jobs_to_db(
             loc = clean_text_field(r.get("location", ""))
             if not loc:
                 # Flag, don't reject: the posting is real, only its location
-                # is missing — store it and log the gap for the cleanup.
+                # is missing - store it and log the gap for the cleanup.
                 flagged_no_location += 1
                 logger.warning(
                     "Job row stored with empty location (bug #9): "

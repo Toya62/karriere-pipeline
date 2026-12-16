@@ -1,9 +1,9 @@
-"""matcher.py — AI job-matching engine.
+"""matcher.py - AI job-matching engine.
 
 DB-first workflow (the live path): ``run_gemini_matcher_on_db`` evaluates
 pending jobs straight from the database (PostgreSQL or SQLite) and records
-every verdict in the ``evaluations`` table — or ``user_jobs`` when a
-``user_id`` is given (multi-user mode) — via ``save_evaluations_to_db``.
+every verdict in the ``evaluations`` table - or ``user_jobs`` when a
+``user_id`` is given (multi-user mode) - via ``save_evaluations_to_db``.
 
 Standalone CSV mode: ``run_gemini_matcher`` evaluates the jobs in one
 scraped CSV file (see ``__main__``, default ``data/all_combined.csv``) and
@@ -71,13 +71,13 @@ Use the supplied profile as the only source of candidate facts. Do not assume qu
 
 3. TECHNICAL FIT (TIER 1 & 2 vs 3):
     - Tier 1 Core Fits (High Match, 80-100%): Python Backend, Data Engineering (Flink, PyFlink, Kafka, ETL), C/C++ Systems & Embedded (Qt, CMake, SocketCAN, Linux), DevOps/Cloud (Docker, CI/CD, AWS, Kubernetes, Terraform), IT Security (OWASP, SIEM).
-    - Tier 2 Adjacent Fits (Medium Match, 65-80%): CS/Backend foundation matches and secondary tools are learnable on the job. Phrases like "ideally", "nice to have", "a plus", "von Vorteil", or vendor examples ("e.g. Fortinet, Checkpoint") are NOT mandatory blockers — approve as Tier 2 if core engineering skills match. The following are Tier 2 when paired with a strong Python/C++/CS foundation:
+    - Tier 2 Adjacent Fits (Medium Match, 65-80%): CS/Backend foundation matches and secondary tools are learnable on the job. Phrases like "ideally", "nice to have", "a plus", "von Vorteil", or vendor examples ("e.g. Fortinet, Checkpoint") are NOT mandatory blockers - approve as Tier 2 if core engineering skills match. The following are Tier 2 when paired with a strong Python/C++/CS foundation:
       * Cloud: Azure vs AWS, GCP vs AWS, STACKIT, OpenStack, Kubernetes on any platform.
       * Languages: Kotlin (if general backend), basic TypeScript/Node.js for glue/fullstack.
       * Frameworks: Django, FastAPI, Vue.js/React as UI layer alongside a backend stack.
       * Data: Kafka, Spark, ClickHouse, Redis, MongoDB, PostgreSQL/MySQL, Airflow.
       * Observability & Security: Grafana, Prometheus, ELK/Kibana, Splunk, Ansible, Puppet, NGINX, Apache, Keycloak, Podman, Firewalls/VPNs.
-      * AI/ML: PyTorch, Scikit-Learn, LangChain, RAG, vector databases, prompt engineering, LLM APIs, agentic AI frameworks — these are Tier 2 when paired with a Python/data engineering foundation.
+      * AI/ML: PyTorch, Scikit-Learn, LangChain, RAG, vector databases, prompt engineering, LLM APIs, agentic AI frameworks - these are Tier 2 when paired with a Python/data engineering foundation.
     - REJECT as "REJECTED_TECH_MISMATCH" IF the primary day-to-day work is centered entirely on an unverified platform:
       * Pure Go / Golang backend.
       * Pure Java / Spring Boot enterprise ecosystem without Python/C++ foundation.
@@ -85,7 +85,7 @@ Use the supplied profile as the only source of candidate facts. Do not assume qu
       * Dedicated 100% Snowflake + dbt SaaS analytics platform.
       * Pure PHP, pure Rust, pure SAP ABAP, pure Salesforce CRM, pure mainframe/COBOL.
       * Pure hardware/EE (circuit design, FPGA), mechanical engineering, combustion thermodynamics (INCA/Simulink calibration).
-    - SELF-CORRECTION: If your summary cites a language requirement (German C1/native, "sehr gute Deutschkenntnisse", "fließend Deutsch") as the reason for rejection, you MUST set status to "REJECTED_LANGUAGE" or "REJECTED_NATIVE_EXCLUSIVE" — never "REJECTED_TECH_MISMATCH". Similarly, if the summary cites seniority/years of experience as the reason, use "REJECTED_SENIORITY_EXP".
+    - SELF-CORRECTION: If your summary cites a language requirement (German C1/native, "sehr gute Deutschkenntnisse", "fließend Deutsch") as the reason for rejection, you MUST set status to "REJECTED_LANGUAGE" or "REJECTED_NATIVE_EXCLUSIVE" - never "REJECTED_TECH_MISMATCH". Similarly, if the summary cites seniority/years of experience as the reason, use "REJECTED_SENIORITY_EXP".
 
 4. EMPLOYMENT TYPE GATE:
    - Candidate has COMPLETED Master of Science (M.Sc.) and is seeking FULL-TIME engineering employment.
@@ -466,7 +466,7 @@ Full Description:
 # ── Self-correction: catch mislabeled rejections ──────────────────────────────
 # The AI occasionally files a job as REJECTED_TECH_MISMATCH when its own
 # summary actually cites a language or seniority requirement. These gates are
-# distinct and must not be conflated — a job rejected for language is not a
+# distinct and must not be conflated - a job rejected for language is not a
 # tech mismatch, and a Tier 2 adjacent fit must not be treated as Tier 3.
 _LANGUAGE_HINTS = (
     "fließend", "sehr gute deutsch", "sehr guten deutsch", "muttersprach",
@@ -662,14 +662,14 @@ def run_gemini_matcher(
     client = get_gemini_client()
     configured_providers = get_router_status().get("providers", {})
     if not client and not configured_providers:
-        err_msg = "⚠️ No supported AI provider is configured. Skipping AI matching and aborting push for this batch."
+        err_msg = "No supported AI provider is configured. Skipping AI matching and aborting push for this batch."
         print(err_msg)
         try:
             from src.core.notifier import send_telegram_alert
             msg = (
-                "⚠️ *Karriere Pipeline Alert*\n\n"
-                "🚨 *AI Evaluation Aborted:* No supported provider API key is configured.\n"
-                "🛑 Fresh jobs were *not* evaluated or pushed to approved datasets. Configure Gemini, Groq, or OpenRouter."
+                "*Karriere Pipeline Alert*\n\n"
+                "*AI Evaluation Aborted:* No supported provider API key is configured.\n"
+                "Fresh jobs were *not* evaluated or pushed to approved datasets. Configure Gemini, Groq, or OpenRouter."
             )
             send_telegram_alert(msg)
         except Exception as e:
@@ -725,7 +725,7 @@ def run_gemini_matcher(
 
         res = evaluate_single_job(row.to_dict(), model_name=model_name)
         if not res:
-            print("❌ (API Error)")
+            print("(API Error)")
             continue
 
         is_approved = res.get("is_approved", False) or res.get("status", "").startswith("APPROVED")
@@ -753,10 +753,10 @@ def run_gemini_matcher(
         }
 
         if is_approved:
-            print(f"🟢 APPROVED [{doc_lang}] ({score}% - {chance})")
+            print(f"APPROVED [{doc_lang}] ({score}% - {chance})")
             approved_list.append(enriched_record)
         else:
-            print(f"🔴 REJECTED ({status})")
+            print(f"REJECTED ({status})")
             rejected_list.append(enriched_record)
 
         if idx < total_jobs:
@@ -775,8 +775,8 @@ def run_gemini_matcher(
     print("\n" + "=" * 60)
     print("  Gemini Job Matching Batch Complete")
     print("=" * 60)
-    print(f"  🟢 Approved Jobs: {len(approved_list):4d}  -> Saved to SQLite evaluations in {db_path}")
-    print(f"  🔴 Disqualified : {len(rejected_list):4d}  -> Saved to SQLite evaluations in {db_path}")
+    print(f"  Approved Jobs: {len(approved_list):4d}  -> Saved to SQLite evaluations in {db_path}")
+    print(f"  Disqualified : {len(rejected_list):4d}  -> Saved to SQLite evaluations in {db_path}")
     print(f"{'='*60}\n")
 
     return approved_list
@@ -897,7 +897,7 @@ def run_gemini_matcher_on_db(
     client = get_gemini_client()
     configured_providers = get_router_status().get("providers", {})
     if not client and not configured_providers:
-        print("⚠️ No supported AI provider is configured. Skipping AI matching.")
+        print("No supported AI provider is configured. Skipping AI matching.")
         return []
 
     approved_list = []
@@ -932,7 +932,7 @@ def run_gemini_matcher_on_db(
                 failed_count += 1
             title = str(row_dict.get('title', 'Unknown'))[:40]
             company = str(row_dict.get('company', 'Unknown'))[:25]
-            print(f"[{curr_idx}/{total_jobs}] ⚠️ {company} - {title}: FAILED_AI_EVALUATION")
+            print(f"[{curr_idx}/{total_jobs}] {company} - {title}: FAILED_AI_EVALUATION")
             router_status = get_router_status()
             if router_status.get("all_disabled"):
                 abort_event.set()
@@ -979,10 +979,10 @@ def run_gemini_matcher_on_db(
             title = str(row_dict.get('title', 'Unknown'))[:40]
             company = str(row_dict.get('company', 'Unknown'))[:25]
             if is_approved or status in ("APPROVED", "MANUAL_REVIEW"):
-                print(f"[{curr_idx}/{total_jobs}] 🟢 {company} - {title}: APPROVED ({score}%) [{prov_tag}]")
+                print(f"[{curr_idx}/{total_jobs}] {company} - {title}: APPROVED ({score}%) [{prov_tag}]")
                 approved_list.append(enriched_record)
             else:
-                print(f"[{curr_idx}/{total_jobs}] 🔴 {company} - {title}: {status} [{prov_tag}]")
+                print(f"[{curr_idx}/{total_jobs}] {company} - {title}: {status} [{prov_tag}]")
                 rejected_list.append(enriched_record)
 
         if rate_limit_delay > 0:
@@ -1010,10 +1010,10 @@ def run_gemini_matcher_on_db(
                 msg = (f"All AI providers disabled ({router_status.get('disabled_providers')}). "
                        f"Aborting batch after {processed_count}/{total_jobs} jobs.")
                 logger.error(msg)
-                print(f"⛔ {msg}")
+                print(f"{msg}")
                 try:
                     from src.core.notifier import send_telegram_alert
-                    send_telegram_alert(f"⚠️ *AI Matcher Aborted*\n\n{msg}")
+                    send_telegram_alert(f"*AI Matcher Aborted*\n\n{msg}")
                 except Exception as e:
                     logger.warning(f"Could not send Telegram alert: {e}")
                 executor.shutdown(wait=False, cancel_futures=True)
@@ -1022,27 +1022,27 @@ def run_gemini_matcher_on_db(
     print(f"\n{'='*60}")
     print(f"  AI Job Matching on {db_label} Complete")
     print(f"{'='*60}")
-    print(f"  🟢 Approved Jobs: {len(approved_list):4d}  -> Saved to {db_label}")
-    print(f"  🔴 Disqualified : {len(rejected_list):4d}  -> Saved to {db_label}")
+    print(f"  Approved Jobs: {len(approved_list):4d}  -> Saved to {db_label}")
+    print(f"  Disqualified : {len(rejected_list):4d}  -> Saved to {db_label}")
     print(f"  ------------------------------------------------------------")
-    print(f"  🤖 Routing & Quality Breakdown:")
+    print(f"  Routing & Quality Breakdown:")
     print(f"     • Processed via Gemini      : {gemini_count:4d}")
     print(f"     • Processed via Fallbacks   : {fallback_count:4d}")
     print(f"     • Prefiltered (Rule/Agency) : {prefilter_count:4d}")
     if failed_count > 0:
-        print(f"     • ⚠️ Failed (Not evaluated)  : {failed_count:4d}")
+        print(f"     • Failed (Not evaluated)  : {failed_count:4d}")
     print(f"{'='*60}\n")
 
     if fallback_count > 0 or failed_count > 0:
         alert_msg = (
-            f"⚠️ *AI Matcher Quality Notice*\n\n"
+            f"*AI Matcher Quality Notice*\n\n"
             f"Processed {total_jobs} pending jobs on {db_label}.\n"
             f"• Gemini: {gemini_count}\n"
         )
         if fallback_count > 0:
             alert_msg += f"• Fallback (Groq/OpenRouter): {fallback_count} (Gemini timed out or rate-limited)\n"
         if failed_count > 0:
-            alert_msg += f"• ⚠️ FAILED completely: {failed_count} jobs could not be evaluated\n"
+            alert_msg += f"• FAILED completely: {failed_count} jobs could not be evaluated\n"
         logger.warning(alert_msg)
         try:
             from src.core.notifier import send_telegram_alert

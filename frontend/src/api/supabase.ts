@@ -9,7 +9,7 @@ export const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_eSDJ8VP4vFIYWoLBz5OX7g_c
 
 /**
  * Google OAuth client ID ("Karriere Web" client under pandey.ramu62@gmail.com).
- * Read from the build-time environment — never hardcode a client ID here.
+ * Read from the build-time environment - never hardcode a client ID here.
  * Set VITE_GOOGLE_CLIENT_ID in the frontend build environment (.env for local
  * dev, build arg / secret in CI). Empty means Google sign-in is disabled.
  */
@@ -17,7 +17,7 @@ export const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 
 if (!GOOGLE_CLIENT_ID && typeof window !== "undefined") {
-  console.warn("VITE_GOOGLE_CLIENT_ID is not set — Google sign-in is disabled.");
+  console.warn("VITE_GOOGLE_CLIENT_ID is not set - Google sign-in is disabled.");
 }
 
 if (typeof window !== "undefined") {

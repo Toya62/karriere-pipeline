@@ -63,7 +63,7 @@ export function openWelcomeModal(user: UserSession): void {
       <div style="padding: 22px 24px; border-bottom: 1px solid rgba(148, 163, 184, 0.15); display: flex; align-items: flex-start; justify-content: space-between;">
         <div>
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span style="font-size: 1.4rem;">🚀</span>
+            <span style="font-size: 1.4rem;"></span>
             <h2 style="margin: 0; font-size: 1.3rem; font-weight: 700; color: #f8fafc;">
               Welcome to Karriere Pipeline
             </h2>
@@ -88,21 +88,21 @@ export function openWelcomeModal(user: UserSession): void {
         <!-- 3 Feature Pillars -->
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px;">
           <div style="background: rgba(15, 23, 42, 0.6); padding: 14px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.12);">
-            <div style="font-size: 1.2rem; margin-bottom: 6px;">🔍</div>
+            <div style="font-size: 1.2rem; margin-bottom: 6px;"></div>
             <div style="font-weight: 600; font-size: 0.88rem; color: #f8fafc;">Portal Scraper</div>
             <div style="font-size: 0.76rem; color: #94a3b8; margin-top: 4px; line-height: 1.4;">
               Autonomous job ingestion across LinkedIn, Indeed & top job boards.
             </div>
           </div>
           <div style="background: rgba(15, 23, 42, 0.6); padding: 14px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.12);">
-            <div style="font-size: 1.2rem; margin-bottom: 6px;">🧠</div>
+            <div style="font-size: 1.2rem; margin-bottom: 6px;"></div>
             <div style="font-weight: 600; font-size: 0.88rem; color: #f8fafc;">AI Match Engine</div>
             <div style="font-size: 0.76rem; color: #94a3b8; margin-top: 4px; line-height: 1.4;">
               Gemini AI scoring directly mapped to your verified profile.
             </div>
           </div>
           <div style="background: rgba(15, 23, 42, 0.6); padding: 14px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.12);">
-            <div style="font-size: 1.2rem; margin-bottom: 6px;">📄</div>
+            <div style="font-size: 1.2rem; margin-bottom: 6px;"></div>
             <div style="font-weight: 600; font-size: 0.88rem; color: #f8fafc;">ATS Tailoring</div>
             <div style="font-size: 0.76rem; color: #94a3b8; margin-top: 4px; line-height: 1.4;">
               Automated 1-click tailored German & English PDF applications.
@@ -113,7 +113,7 @@ export function openWelcomeModal(user: UserSession): void {
         <!-- Extension Callout Banner -->
         <div style="background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span style="font-size: 1.1rem;">🧩</span>
+            <span style="font-size: 1.1rem;"></span>
             <div>
               <div style="font-size: 0.82rem; font-weight: 600; color: #f8fafc;">Sarathi ATS Auto-Fill Extension</div>
               <div style="font-size: 0.74rem; color: #94a3b8;">Fill forms & attach PDFs on Workday, Lever & Personio in 1 click.</div>
@@ -146,7 +146,7 @@ export function openWelcomeModal(user: UserSession): void {
 
           <div style="background: linear-gradient(135deg, rgba(251, 191, 36, 0.08), rgba(245, 158, 11, 0.04)); border: 1px dashed rgba(251, 191, 36, 0.3); border-radius: 8px; padding: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
             <div>
-              <div style="font-size: 0.85rem; font-weight: 700; color: #fbbf24;">⚡ Unlock PRO Tier</div>
+              <div style="font-size: 0.85rem; font-weight: 700; color: #fbbf24;">Unlock PRO Tier</div>
               <div style="font-size: 0.76rem; color: #94a3b8; margin-top: 2px;">
                 All 9 job portals, unlimited scraping, deep AI analysis & unlimited ATS PDF packages.
               </div>

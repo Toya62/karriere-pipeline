@@ -122,7 +122,7 @@ def auto_generate_approved_applications(
     failed_count = 0
 
     print(f"\n{'='*60}")
-    print(f"  ⚡ Auto-Generating {len(to_process)} Application Packages (Score >= {min_score}%)")
+    print(f"  Auto-Generating {len(to_process)} Application Packages (Score >= {min_score}%)")
     print(f"{'='*60}\n")
 
     from src.generators.paths import format_ats_notes
@@ -195,11 +195,11 @@ def auto_generate_approved_applications(
                 print(f"  ✓ Successfully compiled: {cv_p}")
             else:
                 failed_count += 1
-                logger.error(f"  ✗ Failed generation for {title} @ {company}: {res.get('error')}")
+                logger.error(f"  Failed generation for {title} @ {company}: {res.get('error')}")
 
         except Exception as gen_err:
             failed_count += 1
-            logger.error(f"  ✗ Exception generating {title} @ {company}: {gen_err}")
+            logger.error(f"  Exception generating {title} @ {company}: {gen_err}")
 
         if idx < len(to_process) and pace_seconds > 0:
             time.sleep(pace_seconds)
@@ -216,13 +216,13 @@ def auto_generate_approved_applications(
         try:
             gen_count = len(generated_jobs)
             lines = [
-                "🎯 *Auto-Generation Pipeline Complete*",
+                "*Auto-Generation Pipeline Complete*",
                 "",
-                f"✅ *Generated Packages:* {gen_count} (CV + Anschreiben)",
+                f"*Generated Packages:* {gen_count} (CV + Anschreiben)",
                 f"⏳ *Remaining in Queue (85%+):* {remaining_count}",
             ]
             if failed_count > 0:
-                lines.append(f"⚠️ *Failed:* {failed_count}")
+                lines.append(f"*Failed:* {failed_count}")
 
             if generated_jobs:
                 lines.append("\n*Generated Applications:*")

@@ -1,5 +1,5 @@
 """
-config.py  —  All constants for karriere-pipeline
+config.py  -  All constants for karriere-pipeline
 
 Import from here (``src.core.config``) for any config value.
 """

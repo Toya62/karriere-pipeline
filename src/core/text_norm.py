@@ -139,7 +139,7 @@ def fix_known_typos(text: str) -> str:
 
     Only used by the one-off cleanup script: the typo comes from the
     source postings, not from our templates, so there is nothing to fix
-    on ingest — and a general typo-corrector on ingest could corrupt
+    on ingest - and a general typo-corrector on ingest could corrupt
     legitimate words.
     """
     if not text:

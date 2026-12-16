@@ -1,5 +1,5 @@
 """
-src/scrapers/arbeitnow.py — Arbeitnow API Job Scraper for Germany
+src/scrapers/arbeitnow.py - Arbeitnow API Job Scraper for Germany
 
 Pulls fresh tech, engineering, and remote jobs in Germany from Arbeitnow's public API:
   https://www.arbeitnow.com/api/job-board-api?page={n}

@@ -1,5 +1,5 @@
 """
-filters.py  —  All regex patterns and filter functions
+filters.py  -  All regex patterns and filter functions
 
 All keyword lists are loaded from filter_config.yml (falls back to
 filter_config.example.yml). The Python code is a pure regex-builder —
@@ -41,10 +41,10 @@ def _kw_pat(*keyword_lists, word_boundary: bool = True) -> re.Pattern:
         if not word_boundary:
             parts.append(esc)
         elif not kw[0].isalnum() and kw[0] != "_":
-            # starts with special char (e.g. '.net') — use negative lookbehind
+            # starts with special char (e.g. '.net') - use negative lookbehind
             parts.append(rf"(?<![a-zA-Z0-9]){esc}(?![a-zA-Z0-9])")
         elif not kw[-1].isalnum() and kw[-1] != "_":
-            # ends with special char (e.g. 'c#') — use negative lookahead
+            # ends with special char (e.g. 'c#') - use negative lookahead
             parts.append(rf"\b{esc}(?![a-zA-Z0-9])")
         else:
             parts.append(rf"\b{esc}\b")
@@ -56,14 +56,14 @@ def _kw_pat(*keyword_lists, word_boundary: bool = True) -> re.Pattern:
 # ── Seniority patterns (built from filter_config.yml) ────────────────────────
 SENIOR_TITLE_PAT = _kw_pat(SENIOR_TITLE_KEYWORDS)
 
-# SENIOR_DESC_PAT anchors to explicit hiring verbs — structural regex, stays as code.
+# SENIOR_DESC_PAT anchors to explicit hiring verbs - structural regex, stays as code.
 
 # ── SENIOR_DESC_PAT: only fires when the description is *actively seeking*
 #    a senior person for THIS role.  Does NOT fire on:
-#      - "unser Senior-Team freut sich …"           (describing existing team)
-#      - "Sie arbeiten neben Senior Engineers …"    (describing colleagues)
+#      - "unser Senior-Team freut sich ..."           (describing existing team)
+#      - "Sie arbeiten neben Senior Engineers ..."    (describing colleagues)
 #      - "requires strong experience"               (too generic, fires on all DE JDs)
-#      - "senior (engineer|developer|…)" bare noun  (any mention of the word)
+#      - "senior (engineer|developer|...)" bare noun  (any mention of the word)
 #
 #    Anchored to explicit hiring verbs in both DE and EN.
 SENIOR_DESC_PAT = re.compile(
@@ -204,7 +204,7 @@ if _hard_terms:
         rf"({_c1c2_terms}).{{0,20}}german" if _c1c2_terms else r"(?!x)x",
     ]
 else:
-    # User has native level — no German level is too high to reject
+    # User has native level - no German level is too high to reject
     GERMAN_HARD_PATTERNS = []
 
 # ── Noise title gate (built from filter_config.yml) ─────────────────────────
@@ -256,7 +256,7 @@ def should_reject_language(text: str, is_research: bool = False) -> bool:
     """Reject only when the job requires German ABOVE the candidate's level.
 
     Two corrections over the naive hard-German check:
-    1. ENGLISH_OK_PATTERNS is honoured — a role that explicitly accepts
+    1. ENGLISH_OK_PATTERNS is honoured - a role that explicitly accepts
        English (or lists English as a working language) is not rejected
        even if it also mentions a high German level.
     2. A C1/C2 requirement is only a rejection when it applies to GERMAN.
@@ -464,7 +464,7 @@ def _log_removed(df: pd.DataFrame, mask: pd.Series, filter_name: str, portal: st
             title = str(row.get("title", ""))[:65]
             company = str(row.get("company", ""))[:40]
             url = str(row.get("job_url", ""))
-            logger.debug(f"    ❌ [{filter_name}] Filtered out: '{title}' @ {company}")
+            logger.debug(f"    [{filter_name}] Filtered out: '{title}' @ {company}")
             if url and url.lower() not in ("nan", "none", ""):
                 logger.debug(f"       Link: {url}")
     except Exception as exc:
@@ -578,7 +578,7 @@ def filter_job_type(df: pd.DataFrame) -> pd.DataFrame:
             return False
         if ZEITARBEIT_PAT.search(d_str) or ZEITARBEIT_PAT.search(t_str):
             return False
-        # Catch "… in Arbeitnehmerüberlassung" suffixes and temp/interim
+        # Catch "... in Arbeitnehmerüberlassung" suffixes and temp/interim
         # agencies that REJECT_EMPLOYMENT_TYPES does not list verbatim.
         if ZEITARBEIT_SUFFIX_PAT.search(d_str) or ZEITARBEIT_SUFFIX_PAT.search(t_str):
             return False
@@ -601,7 +601,7 @@ def filter_applicants(df: pd.DataFrame) -> pd.DataFrame:
             break
             
     if app_col is None:
-        logger.info(f"  Applicant filter (<= {MAX_APPLICANTS}): {len(df):4d} / {len(df)} kept  (no applicant column — skipped)")
+        logger.info(f"  Applicant filter (<= {MAX_APPLICANTS}): {len(df):4d} / {len(df)} kept  (no applicant column - skipped)")
         return df.copy()
 
     def keep(val) -> bool:
@@ -732,7 +732,7 @@ def filter_cs_relevance(df: pd.DataFrame) -> pd.DataFrame:
         if CS_CORE_TITLE_PAT.search(t):
             return False
         # Fall back to the description for roles whose title is generic
-        # (Solution Owner / Requirements Engineer / Application Support …)
+        # (Solution Owner / Requirements Engineer / Application Support ...)
         # but whose domain is clearly CS.
         if _has_desc(desc) and CS_KEYWORD_PAT.search(str(desc)):
             return False

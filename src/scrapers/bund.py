@@ -1,5 +1,5 @@
 """
-scrapers/bund.py — Service.bund.de & Interamt Job Scraper 
+scrapers/bund.py - Service.bund.de & Interamt Job Scraper 
 Fetches official German public sector, research institutes (DLR, Fraunhofer, Max-Planck, FZ Jülich),
 and state IT providers (TV-L / TVöD / TV-H).
 """
@@ -47,7 +47,7 @@ def _clean_text(html_text: str) -> str:
     for s in soup(["script", "style", "nav", "footer", "header"]):
         s.extract()
     text = soup.get_text(separator="\n")
-    # Soft hyphens (\xad / &shy;) are presentational — service.bund.de
+    # Soft hyphens (\xad / &shy;) are presentational - service.bund.de
     # breaks compound words with them (e.g. "Soft\xadwa\xadre\xadent").
     # Downstream regex in filters.py does not account for \xad, so every
     # keyword match silently fails. Strip them before normalising whitespace.
@@ -71,7 +71,7 @@ def fetch_bund_job_detail(url: str) -> dict:
 
         # Extract employer and location if present in header table or <p> labels.
         # The site has moved some postings away from <tr><th>/<td> tables
-        # to plain <p>Arbeitgeber: …</p> paragraphs — checking only the
+        # to plain <p>Arbeitgeber: ...</p> paragraphs - checking only the
         # table form silently left company and location empty for those.
         company = ""
         location = ""

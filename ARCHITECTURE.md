@@ -28,7 +28,7 @@ main.py scrape  ──>  src/scrapers/ (LinkedIn, Indeed, BA, Bund, XING,
                     |
                     v
   Cloudflare R2 backups (boto3)  +  Sarathi browser extension /
-  Playwright autofill on ATS boards (Greenhouse, Workday, Lever, …)
+  Playwright autofill on ATS boards (Greenhouse, Workday, Lever, ...)
 ```
 
 Note: `src/scraper.py` is only a 575-byte compatibility shim that re-exports
@@ -110,7 +110,7 @@ names (`dashboard`, `insights`, `jobs`, `crm`, `scraper`, `profile`)
 mapped to the new workspaces. Live views are
 `frontend/src/views/{common, crm, jobs, overview, profile, scraper, system}`;
 `views/dashboard/` holds only a leftover `dashboard.css` and
-`views/insights/` is gone — neither is a live view.
+`views/insights/` is gone; neither is a live view.
 
 **Hybrid date model.** A global date range (topbar control, persisted in
 localStorage, synced between controls) filters the Overview: the client

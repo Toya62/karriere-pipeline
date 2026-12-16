@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-src/profile_matcher.py — Archetype Classifier & Profile Context Router.
+src/profile_matcher.py - Archetype Classifier & Profile Context Router.
 
 Classifies incoming job postings into one of the 4 target archetypes:
 1. data_engineering

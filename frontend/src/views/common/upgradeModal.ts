@@ -50,7 +50,7 @@ export function openUpgradeModal(): void {
       <div style="padding: 20px 24px; border-bottom: 1px solid rgba(148, 163, 184, 0.15); display: flex; align-items: flex-start; justify-content: space-between; flex-shrink: 0;">
         <div>
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span style="font-size: 1.3rem;">⚡</span>
+            <span style="font-size: 1.3rem;"></span>
             <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #f8fafc;">
               Upgrade to <span style="background: linear-gradient(135deg, #fbbf24, #f59e0b); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">PRO Tier</span>
             </h2>
@@ -152,7 +152,7 @@ export function openUpgradeModal(): void {
             align-items: center;
             gap: 6px;
             box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
-          ">⚡ Upgrade to PRO</a>
+          ">Upgrade to PRO</a>
         </div>
       </div>
     </div>

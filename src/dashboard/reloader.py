@@ -93,7 +93,7 @@ def run_with_reload(port: int, host: str, project_root: str | None = None) -> No
         return subprocess.Popen(child_cmd, cwd=root, env=env, start_new_session=True)
 
     proc = spawn()
-    print(f"[reload] watching {WATCH_DIRS} (ext: {sorted(WATCH_EXTENSIONS)}) — Ctrl+C to stop")
+    print(f"[reload] watching {WATCH_DIRS} (ext: {sorted(WATCH_EXTENSIONS)}) - Ctrl+C to stop")
     last = _snapshot(root)
     try:
         while True:
@@ -109,18 +109,18 @@ def run_with_reload(port: int, host: str, project_root: str | None = None) -> No
                 last = current
                 shown = ", ".join(os.path.relpath(p, root) for p in changed[:4])
                 print(f"[reload] change detected ({len(changed)}): {shown}"
-                      + (" …" if len(changed) > 4 else ""))
+                      + (" ..." if len(changed) > 4 else ""))
                 _stop_process(proc)
                 proc = spawn()
                 continue
 
             # Child died on its own (crash) → bring it back up.
             if proc.poll() is not None:
-                print("[reload] server exited; restarting…")
+                print("[reload] server exited; restarting...")
                 _stop_process(proc)
                 proc = spawn()
                 last = _snapshot(root)
     except KeyboardInterrupt:
-        print("\n[reload] stopping…")
+        print("\n[reload] stopping...")
     finally:
         _stop_process(proc)

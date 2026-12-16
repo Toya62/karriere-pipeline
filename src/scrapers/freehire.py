@@ -1,5 +1,5 @@
 """
-scrapers/freehire.py — Supplemental German ATS, BA, and EURES scraper via Freehire REST API.
+scrapers/freehire.py - Supplemental German ATS, BA, and EURES scraper via Freehire REST API.
 
 Targets unmapped German ATS boards (softgarden, dvinci, teamtailor, workable,
 bamboohr, successfactors), wider ashby/greenhouse/personio coverage, eures, and

@@ -1,5 +1,5 @@
 """
-src/scrapers/ashby.py — High-performance AshbyHQ ATS Direct JSON Scraper
+src/scrapers/ashby.py - High-performance AshbyHQ ATS Direct JSON Scraper
 
 Directly queries public job-board API of modern AI labs, tech scaleups, and engineering companies:
   https://api.ashbyhq.com/posting-api/job-board/{company_slug}

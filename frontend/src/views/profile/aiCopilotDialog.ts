@@ -63,7 +63,7 @@ export function mountAiCopilotDialog(
     <div class="kjc-copilot-card">
       <div class="kjc-copilot-header">
         <span class="kjc-copilot-badge">
-          <span>✨</span> AI Career Copilot
+          <span></span> AI Career Copilot
         </span>
         <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 500;">
           Profile Match Active
@@ -144,7 +144,7 @@ export function mountAiCopilotDialog(
         </div>
 
         <button type="button" id="kjc-copilot-scrape-btn" class="kjc-copilot-cta">
-          <span>🚀 Find Matching Opportunities</span>
+          <span>Find Matching Opportunities</span>
         </button>
 
         <div id="kjc-copilot-status" style="display: none; font-size: 0.82rem; text-align: center; margin-top: 0.25rem;"></div>
@@ -201,7 +201,7 @@ export function mountAiCopilotDialog(
     if (statusEl) {
       statusEl.style.display = "block";
       statusEl.style.color = "var(--text-muted)";
-      statusEl.textContent = "Saving search preferences and discovering jobs…";
+      statusEl.textContent = "Saving search preferences and discovering jobs...";
     }
 
     const titlesRaw = titlesInput?.value || "";
@@ -230,7 +230,7 @@ export function mountAiCopilotDialog(
       await api.saveProfilePreferences(prefs);
       if (statusEl) {
         statusEl.style.color = "var(--accent-success)";
-        statusEl.textContent = "✓ Preferences saved! Redirecting to Opportunities…";
+        statusEl.textContent = "✓ Preferences saved! Redirecting to Opportunities...";
       }
 
       setTimeout(() => {

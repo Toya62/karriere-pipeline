@@ -48,7 +48,7 @@ export function mountGmailReviewPanel(
 ): void {
   container.innerHTML = `
     <div id="kjc-gmail-bar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 14px;border-bottom:1px solid var(--border, #2a2f3a);font-size:0.82rem;">
-      <div id="kjc-gmail-status-text" style="opacity:0.85;">Gmail Sync: checking…</div>
+      <div id="kjc-gmail-status-text" style="opacity:0.85;">Gmail Sync: checking...</div>
       <div id="kjc-gmail-actions" style="display:flex;gap:8px;align-items:center;"></div>
     </div>
     <div id="kjc-email-review-list" style="display:none;padding:8px 14px;border-bottom:1px solid var(--border, #2a2f3a);gap:8px;flex-direction:column;"></div>
@@ -77,7 +77,7 @@ export function mountGmailReviewPanel(
         syncBtn.textContent = "Sync Gmail";
         syncBtn.onclick = async () => {
           syncBtn.disabled = true;
-          syncBtn.textContent = "Syncing…";
+          syncBtn.textContent = "Syncing...";
           try {
             await apiJson("/api/integrations/gmail/sync?days=7", { method: "POST" });
             await refreshPanel();

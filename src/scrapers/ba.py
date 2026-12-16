@@ -1,5 +1,5 @@
 """
-scrapers/ba.py  —  Bundesagentur für Arbeit scraper 
+scrapers/ba.py  -  Bundesagentur für Arbeit scraper 
 
 Public API:
     scrape_arbeitsagentur(query, max_results) -> list[dict]
@@ -15,7 +15,7 @@ from src.config import MAX_DAYS
 from src.core.logger import get_logger
 logger = get_logger(__name__)
 
-# v6 was tested but returns empty stellenangebote — reverted to v4/jobs which is
+# v6 was tested but returns empty stellenangebote - reverted to v4/jobs which is
 # confirmed working. v4/app/jobs is the alternative mobile endpoint but also untested.
 # Revisit v6 if BA deprecates v4.
 _SEARCH_URL    = "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v6/jobs"
@@ -138,10 +138,10 @@ def scrape_arbeitsagentur(query: str, max_results: int = 25) -> list[dict]:
       3. Search-result text fields via _ba_search_fallback()
 
     NOTE on intentionally omitted params:
-      - `ct` (Vertragsart): omitted — ct=zeitarbeit restricts to temp-agency
+      - `ct` (Vertragsart): omitted - ct=zeitarbeit restricts to temp-agency
         contracts only, filtering out Festanstellung / direct-hire positions.
-      - `umkreis`: omitted — meaningless for a country-wide wo=Deutschland search.
-      - `arbeitszeit`: omitted — vz (Vollzeit only) was silently dropping jobs posted
+      - `umkreis`: omitted - meaningless for a country-wide wo=Deutschland search.
+      - `arbeitszeit`: omitted - vz (Vollzeit only) was silently dropping jobs posted
         as flexible (vz,tz) or with no arbeitszeit set, common at startups and
         research institutions. Post-filter in filters.py handles part-time if needed.
     """
@@ -230,7 +230,7 @@ def scrape_arbeitsagentur(query: str, max_results: int = 25) -> list[dict]:
 
                             ext_url = d_json.get("externeURL")
                             if ext_url and (not description or len(description) < 200):
-                                logger.info(f"    [BA detail] Description short — fetching externeURL: {ext_url}")
+                                logger.info(f"    [BA detail] Description short - fetching externeURL: {ext_url}")
                                 ext_desc = _fetch_external_job_description(ext_url)
                                 if ext_desc:
                                     description = ext_desc

@@ -158,7 +158,7 @@ def get_current_user(
             else:
                 return user
 
-    # Anonymous guest visitor — zero private data access
+    # Anonymous guest visitor - zero private data access
     return {
         "id": 0,
         "email": "",

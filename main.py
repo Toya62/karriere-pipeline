@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-main.py  —  Unified CLI command center for Karriere Pipeline.
+main.py  -  Unified CLI command center for Karriere Pipeline.
 Allows running scrapers with automatic AI matching, or starting the dashboard.
 
 Usage:
@@ -195,7 +195,7 @@ def _invoke_scraper(scrape_func, scrape_kwargs: dict) -> None:
         in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
     ]
     # If a required argument is missing, the resulting TypeError is a real bug
-    # and must surface — do not retry with a different call shape.
+    # and must surface - do not retry with a different call shape.
     scrape_func(**accepted)
 
 
@@ -249,7 +249,7 @@ def _run_portal_and_ai(
 ) -> dict:
     """Executes a scraper for a portal, runs AI matching directly via SQLite, and returns run stats."""
     print(f"\n{'='*60}")
-    print(f"  [1/2] 🌐 Scraping Portal: {portal_name.upper()}")
+    print(f"  [1/2] Scraping Portal: {portal_name.upper()}")
     print(f"{'='*60}\n")
     
     scraped_count = 0
@@ -283,7 +283,7 @@ def _run_portal_and_ai(
     except Exception as e:
         print(f"[ERROR] Failed scraping {portal_name}: {e}", file=sys.stderr)
         _alert_telegram(
-            f"⚠️ *Scraper Error on {portal_name}*\n\nError: {e}\nCheck GitHub Actions run logs for details."
+            f"*Scraper Error on {portal_name}*\n\nError: {e}\nCheck GitHub Actions run logs for details."
         )
         return {"scraped": 0, "approved": 0, "error": str(e)}
 
@@ -359,13 +359,13 @@ def _run_portal_and_ai(
                     file=sys.stderr,
                 )
                 _alert_telegram(
-                    f"⚠️ *AI Quota Exhausted on {portal_name}*\n\n"
+                    f"*AI Quota Exhausted on {portal_name}*\n\n"
                     f"Monthly AI evaluations quota reached. AI matcher skipped for this portal."
                 )
                 return {"scraped": scraped_count, "approved": 0, "quota_skipped": True}
 
             print(f"\n{'='*60}")
-            print(f"  [2/2] 🤖 Evaluating {pending_count} Pending Jobs for {portal_name} via {db_label}")
+            print(f"  [2/2] Evaluating {pending_count} Pending Jobs for {portal_name} via {db_label}")
             print(f"{'='*60}\n")
             try:
                 from src.ai.matcher import run_gemini_matcher_on_db
@@ -384,7 +384,7 @@ def _run_portal_and_ai(
                     record_usage(int(user_id), "ai_evaluations", 1)
             except Exception as e:
                 print(f"[ERROR] Matcher failed for {portal_name}: {e}", file=sys.stderr)
-                _alert_telegram(f"⚠️ *AI Matcher Error on {portal_name}*\n\nError: {e}")
+                _alert_telegram(f"*AI Matcher Error on {portal_name}*\n\nError: {e}")
         else:
             print(f"\n[Info] All jobs for {portal_name} already evaluated; nothing pending.")
 
@@ -401,7 +401,7 @@ def _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=None, user_
     from src.core.utils import GERMAN_TZ
 
     print(f"\n{'='*60}")
-    print(f"  ⚡ Concurrent Pipelined Execution: Scrapers + AI Matcher")
+    print(f"  Concurrent Pipelined Execution: Scrapers + AI Matcher")
     print(f"{'='*60}\n")
 
     portal_breakdown = {}
@@ -409,7 +409,7 @@ def _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=None, user_
     stop_event = threading.Event()
     newly_approved_jobs = []
 
-    # F17: record failures instead of silently returning 0 — a DB outage
+    # F17: record failures instead of silently returning 0 - a DB outage
     # used to look like "nothing pending". Surfaced after the join below.
     count_errors = []
 
@@ -457,12 +457,12 @@ def _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=None, user_
                         file=sys.stderr,
                     )
                     _alert_telegram(
-                        "⚠️ *AI Quota Exhausted*\n\n"
+                        "*AI Quota Exhausted*\n\n"
                         "Monthly AI evaluations quota reached mid-run. "
                         "Remaining pending jobs were not evaluated."
                     )
                     break
-                print(f"\n[AI Pipeline] 🚀 {pending} pending jobs detected in DB. Evaluating concurrently...")
+                print(f"\n[AI Pipeline] {pending} pending jobs detected in DB. Evaluating concurrently...")
                 try:
                     approved = run_gemini_matcher_on_db(
                         db_path=db_path,
@@ -489,12 +489,12 @@ def _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=None, user_
                     file=sys.stderr,
                 )
                 _alert_telegram(
-                    "⚠️ *AI Quota Exhausted*\n\n"
+                    "*AI Quota Exhausted*\n\n"
                     "Monthly AI evaluations quota reached before the final sweep. "
                     "Remaining pending jobs were not evaluated."
                 )
             else:
-                print(f"\n[AI Pipeline] 🏁 Final sweep: evaluating remaining {pending} pending jobs...")
+                print(f"\n[AI Pipeline] Final sweep: evaluating remaining {pending} pending jobs...")
                 try:
                     approved = run_gemini_matcher_on_db(
                         db_path=db_path,
@@ -520,7 +520,7 @@ def _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=None, user_
                 file=sys.stderr,
             )
             _alert_telegram(
-                f"⚠️ *AI Quota Exhausted*\n\n"
+                f"*AI Quota Exhausted*\n\n"
                 f"Monthly AI evaluations quota reached for user {user_id}. "
                 "Skipping AI matching in pipelined run."
             )
@@ -545,7 +545,7 @@ def _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=None, user_
                     print(f"[Warning] Failed to fetch prev_max_id: {e}", file=sys.stderr)
 
             print(f"\n{'='*60}")
-            print(f"  🌐 [Scraping Portal] {p_name}")
+            print(f"  [Scraping Portal] {p_name}")
             print(f"{'='*60}\n")
 
             scraped_count = 0
@@ -571,7 +571,7 @@ def _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=None, user_
                 print(f"[ERROR] Failed scraping {p_name}: {e}", file=sys.stderr)
                 err = str(e)
                 _alert_telegram(
-                    f"⚠️ *Scraper Error on {p_name}*\n\nError: {e}\nCheck run logs for details."
+                    f"*Scraper Error on {p_name}*\n\nError: {e}\nCheck run logs for details."
                 )
 
             if is_postgres() or os.path.exists(db_path):
@@ -604,7 +604,7 @@ def _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=None, user_
                     file=sys.stderr,
                 )
                 _alert_telegram(
-                    "⚠️ *AI Matcher timeout*\n\nThe matcher thread did not finish within "
+                    "*AI Matcher timeout*\n\nThe matcher thread did not finish within "
                     "30 minutes; the run summary may undercount approvals."
                 )
             # F17: surface pending-count failures recorded by the consumer loop.
@@ -616,7 +616,7 @@ def _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=None, user_
                     file=sys.stderr,
                 )
                 _alert_telegram(
-                    "⚠️ *Pending-count failures*\n\n_count_pending_jobs failed "
+                    "*Pending-count failures*\n\n_count_pending_jobs failed "
                     f"{len(count_errors)} time(s) during this scrape run; AI matching "
                     f"may have missed jobs. Last error: {count_errors[-1]}"
                 )
@@ -799,7 +799,7 @@ def handle_scrape(args):
         portal_breakdown["Greenhouse"] = stats
     elif portal == "all":
         print(f"\n{'='*60}")
-        print(f"  Job Scraper — All Portals Orchestrator (with Instant AI Processing)")
+        print(f"  Job Scraper - All Portals Orchestrator (with Instant AI Processing)")
         print(f"  Window : {get_window_tag()}")
         print(f"{'='*60}\n")
 
@@ -868,7 +868,7 @@ def handle_scrape(args):
                 portal_breakdown[p_name] = stats
 
         print(f"\n{'='*60}")
-        print("  🎉 All portals scraped and evaluated successfully!")
+        print("  All portals scraped and evaluated successfully!")
         print(f"{'='*60}\n")
     else:
         print(f"[ERROR] Unknown portal '{portal}'. Valid options: linkedin, indeed, ba, bund, xing, personio, ashby, greenhouse, arbeitnow, all", file=sys.stderr)
@@ -923,7 +923,7 @@ def handle_scrape(args):
             )
             if total_run_scraped == 0 and total_run_approved == 0:
                 if summary_delivered:
-                    print("⚠️ 0 fresh jobs and 0 approved jobs — Telegram summary sent as a zero-yield warning.")
+                    print("0 fresh jobs and 0 approved jobs - Telegram summary sent as a zero-yield warning.")
                 else:
                     print(
                         "[Warning] Telegram zero-yield summary was NOT delivered; "
@@ -956,7 +956,7 @@ def handle_scrape(args):
 def handle_match(args):
     """Run AI evaluation directly on SQLite or any CSV."""
     print(f"\n{'='*60}")
-    print(f"  Karriere Pipeline — AI Matcher")
+    print(f"  Karriere Pipeline - AI Matcher")
     print(f"{'='*60}\n")
     if args.file and args.file != "db" and os.path.exists(args.file) and args.file.endswith(".csv"):
         from src.ai.matcher import run_gemini_matcher
@@ -1014,7 +1014,7 @@ def handle_match(args):
 def handle_generate_approved(args):
     """Auto-generate tailored ATS packages for approved jobs scoring >= min-score."""
     print(f"\n{'='*60}")
-    print(f"  Karriere Pipeline — Auto-Generate Approved Applications")
+    print(f"  Karriere Pipeline - Auto-Generate Approved Applications")
     print(f"{'='*60}\n")
     from src.generators.auto_generate import auto_generate_approved_applications
     res = auto_generate_approved_applications(
@@ -1038,7 +1038,7 @@ def handle_dashboard(args):
 def handle_pull(args):
     """Pull the latest repository data and application files from Git or Oracle server."""
     print(f"\n{'='*60}")
-    print(f"  Karriere Pipeline — Sync (Pull)")
+    print(f"  Karriere Pipeline - Sync (Pull)")
     print(f"{'='*60}\n")
     try:
         import subprocess
@@ -1082,7 +1082,7 @@ def handle_sync_db(args):
     the scrapers themselves, so there is nothing to sync.
     """
     print(f"\n{'='*60}")
-    print(f"  Karriere Pipeline — Sync CSVs to SQLite (no-op)")
+    print(f"  Karriere Pipeline - Sync CSVs to SQLite (no-op)")
     print(f"{'='*60}\n")
     print("Nothing to sync: scrapers write directly to data/karriere.db.")
 
@@ -1090,7 +1090,7 @@ def handle_sync_db(args):
 def handle_dedup_db(args):
     """Run 5-tier canonical deduplication on active database."""
     print(f"\n{'='*60}")
-    print(f"  Karriere Pipeline — Database 5-Tier Canonical Deduplication")
+    print(f"  Karriere Pipeline - Database 5-Tier Canonical Deduplication")
     print(f"{'='*60}\n")
     from src.db.database import dedup_database
     res = dedup_database()
@@ -1100,7 +1100,7 @@ def handle_dedup_db(args):
 def handle_compile(args):
     """Compile .tex files locally, update metadata and CRM, and optionally push to GitHub."""
     print(f"\n{'='*60}")
-    print(f"  Karriere Pipeline — Local LaTeX Compiler & Git Sync")
+    print(f"  Karriere Pipeline - Local LaTeX Compiler & Git Sync")
     print(f"{'='*60}\n")
     from src.generators.compiler import compile_all_applications
     success = compile_all_applications(clean_tex=not args.keep_tex, push_git=not args.no_push)

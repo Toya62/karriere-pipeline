@@ -1,5 +1,5 @@
 """
-src/ai/prompt_trimmer.py — Strip legal/EEO/privacy boilerplate and cap description length
+src/ai/prompt_trimmer.py - Strip legal/EEO/privacy boilerplate and cap description length
 while preserving Requirements / Qualifications / Tasks sections for LLM prompts.
 """
 

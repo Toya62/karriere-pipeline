@@ -1,5 +1,5 @@
 """
-scrapers/pipeline.py — Unified scrape filter, deduplication, and persistence pipeline.
+scrapers/pipeline.py - Unified scrape filter, deduplication, and persistence pipeline.
 
 Collapses the duplicated 9-stage filter + save_jobs_to_db logic shared across
 portal scrapers (bund, xing, freehire, etc.) behind one testable interface.

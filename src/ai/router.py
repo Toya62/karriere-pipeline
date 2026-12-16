@@ -1,4 +1,4 @@
-"""router.py — OmniRoute: multi-provider AI router with fallback.
+"""router.py - OmniRoute: multi-provider AI router with fallback.
 
 Routes each AI evaluation through the first healthy provider, in order:
 Gemini → Groq → OpenAI-compatible (9Router) → OpenRouter. Gemini keys

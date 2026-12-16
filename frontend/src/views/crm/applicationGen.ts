@@ -36,8 +36,8 @@ export function createGenerationDrawer(): GenerationDrawer {
         <button type="button" class="kjc-icon-btn" data-role="close" aria-label="Close">✕</button>
       </div>
       <div class="kjc-drawer-tabs" data-role="tabs">
-        <button type="button" class="kjc-tab active" data-tab="application" aria-selected="true">📄 Application</button>
-        <button type="button" class="kjc-tab" data-tab="email" aria-selected="false">✉️ Email</button>
+        <button type="button" class="kjc-tab active" data-tab="application" aria-selected="true">Application</button>
+        <button type="button" class="kjc-tab" data-tab="email" aria-selected="false">Email</button>
       </div>
       <div class="kjc-drawer-body" data-role="body"></div>
     </div>`;
@@ -106,7 +106,7 @@ export function createGenerationDrawer(): GenerationDrawer {
   const renderGenerating = (taskKey: string): string => `
       <div class="kjc-gen-generating">
         <div class="kjc-gen-spinner"></div>
-        <p>Generating ATS-tailored application…</p>
+        <p>Generating ATS-tailored application...</p>
         <p class="kjc-gen-task-key">Task: ${escapeHtml(taskKey)}</p>
         <div class="kjc-gen-progress" data-gen-progress></div>
       </div>`;
@@ -228,7 +228,7 @@ export function createGenerationDrawer(): GenerationDrawer {
     stopPolling();
     currentRecord = record;
     if (!titleEl || !bodyEl) return;
-    titleEl.textContent = `Generate: ${record.company} — ${record.position}`;
+    titleEl.textContent = `Generate: ${record.company} - ${record.position}`;
     bodyEl.innerHTML = renderForm(record);
 
     const submitBtn = bodyEl.querySelector<HTMLButtonElement>("[data-gen-submit]");

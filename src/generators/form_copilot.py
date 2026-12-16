@@ -1,5 +1,5 @@
 """
-src/generators/form_copilot.py — Application Form Question Copilot.
+src/generators/form_copilot.py - Application Form Question Copilot.
 
 Answers portal application form questions (Workday, Greenhouse, Personio, etc.)
 grounded strictly in Toyanath Pandey's verified candidate profile and the target job description.
@@ -97,7 +97,7 @@ def generate_form_answer(
 
     prompt = f"""You are drafting a concise, high-impact answer to an application form question for candidate {name}.
 
-=== ABSOLUTE TRUTH RULES (FROM AGENTS.MD — NEVER VIOLATE) ===
+=== ABSOLUTE TRUTH RULES (FROM AGENTS.MD - NEVER VIOLATE) ===
 {agents_rules}
 
 === VERIFIED CANDIDATE PROFILE ===
@@ -143,7 +143,7 @@ Job Description Excerpt:
                 # Clean any accidental wrapping quotes or fences
                 raw_answer = re.sub(r'^```[\w]*\n?', '', raw_answer)
                 raw_answer = re.sub(r'\n?```$', '', raw_answer).strip()
-                if (raw_answer.startswith('"') and raw_answer.endswith('"')) or (raw_answer.startswith('„') and raw_answer.endswith('“')):
+                if (raw_answer.startswith('"') and raw_answer.endswith('"')) or (raw_answer.startswith('„') and raw_answer.endswith('"')):
                     raw_answer = raw_answer[1:-1].strip()
 
                 if raw_answer:
@@ -171,7 +171,7 @@ Job Description Excerpt:
         if raw_answer:
             raw_answer = re.sub(r'^```[\w]*\n?', '', raw_answer.strip())
             raw_answer = re.sub(r'\n?```$', '', raw_answer).strip()
-            if (raw_answer.startswith('"') and raw_answer.endswith('"')) or (raw_answer.startswith('„') and raw_answer.endswith('“')):
+            if (raw_answer.startswith('"') and raw_answer.endswith('"')) or (raw_answer.startswith('„') and raw_answer.endswith('"')):
                 raw_answer = raw_answer[1:-1].strip()
             if raw_answer:
                 return {

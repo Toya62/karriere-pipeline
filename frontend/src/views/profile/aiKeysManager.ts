@@ -16,7 +16,7 @@ export async function renderAiKeysManager(container: HTMLElement): Promise<void>
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
         <div>
           <h3 style="margin: 0; font-size: 1.1rem; font-weight: 600; display: inline-flex; align-items: center; gap: 8px;">
-            <span>🔑</span> AI API Keys (Bring Your Own Key)
+            <span></span> AI API Keys (Bring Your Own Key)
           </h3>
           <p style="margin: 0.35rem 0 0; font-size: 0.85rem; color: var(--text-secondary);">
             Add your own Gemini API key for unlimited evaluations. Your key is stored encrypted at rest and never leaves your tenant.
@@ -31,7 +31,7 @@ export async function renderAiKeysManager(container: HTMLElement): Promise<void>
       <div id="kjc-byok-usage-slot" style="margin-bottom: 1.25rem;"></div>
       <div id="kjc-byok-cards-slot">
         <div style="padding: 1rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">
-          Loading AI key status…
+          Loading AI key status...
         </div>
       </div>
     </div>
@@ -90,8 +90,8 @@ async function refreshAiKeysView(container: HTMLElement): Promise<void> {
           <div style="font-size: 0.75rem; color: var(--text-muted);">
             Active mode: <strong>${
               currentPref === "platform"
-                ? "✨ Platform Server Pool (Fast & included in Pro)"
-                : "🔑 Personal Gemini Key (Your quota & rate limits)"
+                ? "Platform Server Pool (Fast & included in Pro)"
+                : "Personal Gemini Key (Your quota & rate limits)"
             }</strong>
           </div>
         </div>
@@ -131,7 +131,7 @@ async function refreshAiKeysView(container: HTMLElement): Promise<void> {
         <div class="kjc-byok-card" style="border: 1px solid var(--border-color); border-radius: 6px; padding: 1rem; background: var(--bg-surface, var(--bg-elevated));">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
             <div style="display: flex; align-items: center; gap: 8px;">
-              <span style="font-size: 1.2rem;">✨</span>
+              <span style="font-size: 1.2rem;"></span>
               <strong>Google Gemini</strong>
               <span style="font-size: 0.75rem; background: rgba(59, 130, 246, 0.15); color: #3b82f6; padding: 2px 6px; border-radius: 4px; font-weight: 500;">Default Provider</span>
             </div>
@@ -165,7 +165,7 @@ async function refreshAiKeysView(container: HTMLElement): Promise<void> {
             ${
               geminiKey.last_error
                 ? `<div style="margin-top: 0.5rem; font-size: 0.78rem; color: var(--accent-danger, #ef4444);">
-                    ⚠️ ${escapeHtml(geminiKey.last_error)}
+                    ${escapeHtml(geminiKey.last_error)}
                   </div>`
                 : ""
             }
@@ -192,7 +192,7 @@ async function refreshAiKeysView(container: HTMLElement): Promise<void> {
         <!-- Coming Soon Providers -->
         <div style="opacity: 0.6; border: 1px dashed var(--border-color); border-radius: 6px; padding: 0.75rem 1rem; display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem;">
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span>⚡</span>
+            <span></span>
             <span>Groq Cloud, OpenAI & OpenRouter</span>
           </div>
           <span style="font-size: 0.75rem; background: var(--bg-elevated); padding: 2px 8px; border-radius: 4px; color: var(--text-muted);">Coming Soon</span>
@@ -249,7 +249,7 @@ async function refreshAiKeysView(container: HTMLElement): Promise<void> {
         }
 
         saveBtn.disabled = true;
-        saveBtn.textContent = "Verifying with Google…";
+        saveBtn.textContent = "Verifying with Google...";
 
         try {
           const res = await api.aiKeys.add("gemini", key);
@@ -269,7 +269,7 @@ async function refreshAiKeysView(container: HTMLElement): Promise<void> {
     if (testBtn) {
       testBtn.addEventListener("click", async () => {
         testBtn.disabled = true;
-        testBtn.textContent = "Testing…";
+        testBtn.textContent = "Testing...";
         try {
           const res = await api.aiKeys.validate("gemini");
           if (res.valid) {

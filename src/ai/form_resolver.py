@@ -1,5 +1,5 @@
 """
-src/ai/form_resolver.py — AI-Powered Application Form Field Resolver.
+src/ai/form_resolver.py - AI-Powered Application Form Field Resolver.
 
 Inspects form fields, semantically classifies their intent, and resolves
 grounded values from verified candidate profile facts and target job context.

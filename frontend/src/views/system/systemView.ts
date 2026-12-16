@@ -55,7 +55,7 @@ export async function mountSystemView(root: HTMLElement): Promise<void> {
     root.innerHTML = `
       <div class="kjc-system-shell" style="padding: 3rem 1.5rem; text-align: center;">
         <div class="kjc-card" style="max-width: 520px; margin: 0 auto; padding: 2.5rem 2rem;">
-          <span style="font-size: 2.5rem; display: block; margin-bottom: 1rem;">🔒</span>
+          <span style="font-size: 2.5rem; display: block; margin-bottom: 1rem;"></span>
           <h2 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem; color: #f8fafc;">Admin Operations Only</h2>
           <p style="color: var(--text-muted, #94a3b8); font-size: 0.88rem; line-height: 1.5; margin-bottom: 1.5rem;">
             Scraper runs and ingestion source configurations are restricted to system administrators. Automated job discovery runs continuously in the background for all users.
@@ -103,7 +103,7 @@ export async function mountSystemView(root: HTMLElement): Promise<void> {
           <div class="kjc-card">
             <h2 class="kjc-card-title">Configured Ingestion Sources</h2>
             <p class="kjc-card-desc">Active portals connected to automated multi-source scrapers and current database ingestion stats</p>
-            <div style="padding: 1.5rem; text-align: center; color: var(--text-muted);">Loading sources…</div>
+            <div style="padding: 1.5rem; text-align: center; color: var(--text-muted);">Loading sources...</div>
           </div>
         </div>
       `;

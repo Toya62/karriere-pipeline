@@ -1,5 +1,5 @@
 """
-file_io.py  —  File system operations, CSV saving, and cross-portal deduplication log tracking.
+file_io.py  -  File system operations, CSV saving, and cross-portal deduplication log tracking.
 """
 
 import os
@@ -61,7 +61,7 @@ def rebuild_all_time_combined() -> None:
             logger.warning(f"  [combined] Could not read {f}: {exc}")
 
     if not frames:
-        logger.info("  [combined] No all-time files found — skipping rebuild.")
+        logger.info("  [combined] No all-time files found - skipping rebuild.")
         return
 
     combined = pd.concat(frames, ignore_index=True)

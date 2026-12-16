@@ -36,7 +36,7 @@ def get_extension_info():
             pass
     return {
         "version": manifest.get("version", "1.4.1"),
-        "manifest_name": manifest.get("name", "Sarathi — AI Career & ATS Auto-Fill"),
+        "manifest_name": manifest.get("name", "Sarathi - AI Career & ATS Auto-Fill"),
         "download_url": "/api/extension/download",
     }
 

@@ -137,6 +137,6 @@ describe("profileView", () => {
     expect(container.textContent).toContain("AutoCAD");
     expect(container.textContent).toContain("Maler");
     expect(container.textContent).toContain("Gerüstbau");
-    expect(container.textContent).toContain("⚡ AI Auto-Tuned from Resume");
+    expect(container.textContent).toContain("AI Auto-Tuned from Resume");
   });
 });

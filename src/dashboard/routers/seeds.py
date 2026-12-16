@@ -1,5 +1,5 @@
 """
-src/dashboard/routers/seeds.py — Real-time ATS Seed Harvester & Prober Router.
+src/dashboard/routers/seeds.py - Real-time ATS Seed Harvester & Prober Router.
 Accepts dynamically discovered company slugs and portal URLs from the Sarathi extension
 or scraping pipeline, and registers them into active crawler seed files.
 """

@@ -113,7 +113,7 @@ export async function moveCardOptimistic(
     rec.status = prevStatus;
     onRender();
     showToast({
-      message: `Couldn't move ${rec.company} to ${nextStatus} — reverted.`,
+      message: `Couldn't move ${rec.company} to ${nextStatus} - reverted.`,
       variant: "error",
       actionLabel: "Retry",
       onAction: () => {
@@ -177,7 +177,7 @@ export function renderKanbanCard(options: RenderKanbanCardOptions): HTMLElement 
 
   const key = crmJobKey(record);
   card.addEventListener("dragstart", (e) => {
-    // Bug #6: never start a card drag from an interactive control — a drag
+    // Bug #6: never start a card drag from an interactive control - a drag
     // originating on the stage <select> can swallow the click/keyboard
     // interaction that should open the dropdown instead.
     const target = e.target as HTMLElement | null;

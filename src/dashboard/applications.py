@@ -34,9 +34,9 @@ def register_application_in_crm(company: str, position: str, job_url: str,
         )
         if ok:
             clear_data_caches()
-            logger.info(f"  ✓ Registered {company} — {position} in CRM tracker")
+            logger.info(f"  ✓ Registered {company} - {position} in CRM tracker")
         else:
-            logger.warning(f"  CRM registration skipped (unresolved): {company} — {position}")
+            logger.warning(f"  CRM registration skipped (unresolved): {company} - {position}")
     except Exception as crm_err:
         logger.warning(f"  CRM registration failed: {crm_err}")
 
@@ -237,7 +237,7 @@ def _worker_loop() -> None:
             candidate_profile = extra[1] if len(extra) > 1 else None
 
             _CURRENT_TASK_KEY = task_key
-            logger.info(f"▶ [Queue Worker] Starting generation for {company} — {position} (user={user_id}, {task_key})")
+            logger.info(f"▶ [Queue Worker] Starting generation for {company} - {position} (user={user_id}, {task_key})")
             set_gen_status(task_key, {
                 "status": "running",
                 "message": f"Analyzing ATS keywords & generating tailored application for {company}...",

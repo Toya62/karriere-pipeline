@@ -1,5 +1,5 @@
 """
-src/generators/compiler.py — Compile all .tex application files to PDF, auto-sanitize LaTeX, update CRM tracking, and push to GitHub.
+src/generators/compiler.py - Compile all .tex application files to PDF, auto-sanitize LaTeX, update CRM tracking, and push to GitHub.
 """
 
 import glob
@@ -83,7 +83,7 @@ def _proofread_german_cover(content_or_path: str) -> tuple[str, int]:
         content, count = re.subn(bp, '', content)
         if count > 0:
             fixes_count += count
-            logger.warning(f"  ⚠️ Stripped {count} banned generic opening(s) from cover letter.")
+            logger.warning(f"  Stripped {count} banned generic opening(s) from cover letter.")
 
     # 2. Fix verb-subject agreement errors (infinitive/plural conjugated with 'ich')
     # Explicit mapping to strictly prevent false positives
@@ -176,7 +176,7 @@ def _sanitize_tex_file(tex_path: str) -> None:
         content = content.replace(r'\|', ' | ')
         # 7. Replace babel quote commands \glqq / \grqq and illegal escaped unicode quotes with universal quotes
         content = content.replace(r'\glqq', '"').replace(r'\grqq', '"')
-        content = content.replace(r'\„', '"').replace(r'\“', '"').replace(r'\”', '"')
+        content = content.replace(r'\„', '"').replace(r'\"', '"').replace(r'\"', '"')
         content = re.sub(r'\\enquote\{([^}]+)\}', r'"\1"', content)
         # 8. Escape unescaped underscores (not \_) to prevent math mode errors
         content = re.sub(r'(?<!\\)_', r'\_', content)
@@ -466,7 +466,7 @@ def compile_single_tex(
                     with pdfplumber.open(pdf_path) as p:
                         page_count = len(p.pages)
                     if page_count > max_pages:
-                        logger.warning(f"  ⚠️ {pdf_path} has {page_count} pages (max {max_pages}). Tightening layout...")
+                        logger.warning(f"  {pdf_path} has {page_count} pages (max {max_pages}). Tightening layout...")
                         for lvl in (1, 2):
                             if _tighten_tex_layout(tex_path, level=lvl):
                                 retry_res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -477,7 +477,7 @@ def compile_single_tex(
                                         logger.info(f"  ✓ Layout tightening (level {lvl}) fixed page count to {page_count} pages: {pdf_path}")
                                         break
                         if page_count > max_pages:
-                            logger.warning(f"  ⚠️ {pdf_path} still has {page_count} pages after layout tightening (max {max_pages}).")
+                            logger.warning(f"  {pdf_path} still has {page_count} pages after layout tightening (max {max_pages}).")
                 except Exception as pe:
                     logger.debug(f"Page count check skipped: {pe}")
 
@@ -488,7 +488,7 @@ def compile_single_tex(
                     full_txt = " ".join(page.extract_text() or "" for page in p.pages)
                     bad_words = [w for w in ['GrüSSen', 'groSS', 'straSSe', 'auSSer'] if w.lower() in full_txt.lower() and w in full_txt]
                     if bad_words:
-                        logger.error(f"  ⚠️ DETECTED ILLEGAL 'SS' IN {pdf_path}: {bad_words}")
+                        logger.error(f"  DETECTED ILLEGAL 'SS' IN {pdf_path}: {bad_words}")
                     else:
                         logger.info(f"  ✓ Verified German typography (ß) clean in: {pdf_path}")
 
@@ -505,7 +505,7 @@ def compile_single_tex(
                         if w.lower() not in KNOWN_VALID_COMPOUNDS
                     ]
                     if glued_words:
-                        logger.warning(f"  ⚠️ DETECTED SUSPICIOUS GLUED WORDS IN {pdf_path}: {glued_words[:5]}")
+                        logger.warning(f"  DETECTED SUSPICIOUS GLUED WORDS IN {pdf_path}: {glued_words[:5]}")
                     else:
                         logger.info(f"  ✓ Verified PDF text layer ATS-clean (no glued words) in: {pdf_path}")
             except Exception as ve:
@@ -515,12 +515,12 @@ def compile_single_tex(
 
             # If auto-healed after initial failure, notify Telegram
             if attempt > 0:
-                logger.info(f"  🔧 [Auto-Heal] Successfully recovered {tex_path} on attempt {attempt + 1}")
+                logger.info(f"  [Auto-Heal] Successfully recovered {tex_path} on attempt {attempt + 1}")
                 send_telegram_alert(
-                    f"🔧 *[LaTeX Auto-Heal Succeeded]*\n\n"
-                    f"📄 *File:* `{os.path.basename(tex_path)}`\n"
-                    f"🔄 *Attempt:* {attempt + 1}/{max_ai_retries + 1}\n"
-                    f"✅ *Status:* LaTeX compilation error auto-repaired by AI & PDF generated successfully."
+                    f"*[LaTeX Auto-Heal Succeeded]*\n\n"
+                    f"*File:* `{os.path.basename(tex_path)}`\n"
+                    f"*Attempt:* {attempt + 1}/{max_ai_retries + 1}\n"
+                    f"*Status:* LaTeX compilation error auto-repaired by AI & PDF generated successfully."
                 )
 
             # Clean up .tex source and intermediate artifacts if requested
@@ -541,11 +541,11 @@ def compile_single_tex(
         raw_err = res.stderr or res.stdout or "Unknown compiler failure"
         last_error_log = raw_err
         err_first_line = raw_err.strip().splitlines()[-1] if raw_err.strip().splitlines() else raw_err
-        logger.error(f"  ❌ Compilation failed for {tex_path} (attempt {attempt + 1}/{max_ai_retries + 1}): {err_first_line}")
+        logger.error(f"  Compilation failed for {tex_path} (attempt {attempt + 1}/{max_ai_retries + 1}): {err_first_line}")
 
         # If retries remain, attempt AI repair
         if attempt < max_ai_retries:
-            logger.info(f"  ⚠️ Triggering AI auto-repair loop for {tex_path} (attempt {attempt + 1}/{max_ai_retries})...")
+            logger.info(f"  Triggering AI auto-repair loop for {tex_path} (attempt {attempt + 1}/{max_ai_retries})...")
             try:
                 with open(tex_path, 'r', encoding='utf-8') as f:
                     current_tex = f.read()
@@ -564,18 +564,18 @@ def compile_single_tex(
                     logger.error(f"Could not write repaired LaTeX to {tex_path}: {write_exc}")
                     break
             else:
-                logger.warning(f"  ⚠️ AI repair did not produce modified LaTeX for {tex_path}.")
+                logger.warning(f"  AI repair did not produce modified LaTeX for {tex_path}.")
 
     # If all attempts failed, send Telegram alert
     err_lines = [l for l in last_error_log.strip().splitlines() if l.strip()]
     err_snippet = "\n".join(err_lines[-10:]) if len(err_lines) > 10 else "\n".join(err_lines)
-    logger.error(f"  ❌ All compilation attempts failed for {tex_path}. Dispatching Telegram alert...")
+    logger.error(f"  All compilation attempts failed for {tex_path}. Dispatching Telegram alert...")
     send_telegram_alert(
-        f"🚨 *[LaTeX Compilation Error]*\n\n"
-        f"📄 *File:* `{os.path.basename(tex_path)}`\n"
-        f"⚠️ *Status:* Compilation failed after {max_ai_retries + 1} attempt(s) (including AI repair).\n"
-        f"❌ *Compiler Error:*\n```\n{err_snippet}\n```\n"
-        f"👉 *Action:* Manual review required."
+        f"*[LaTeX Compilation Error]*\n\n"
+        f"*File:* `{os.path.basename(tex_path)}`\n"
+        f"*Status:* Compilation failed after {max_ai_retries + 1} attempt(s) (including AI repair).\n"
+        f"*Compiler Error:*\n```\n{err_snippet}\n```\n"
+        f"*Action:* Manual review required."
     )
     if raise_on_error:
         raise RuntimeError(f"LaTeX compilation failed for {tex_path}: {err_snippet}")
@@ -610,7 +610,7 @@ def compile_all_applications(clean_tex: bool = True, push_git: bool = True, targ
     if tex_files:
         logger.info(f"Found {len(tex_files)} .tex file(s) to compile.")
     else:
-        logger.info("No .tex files found under applications/ — checking for pending metadata sync.")
+        logger.info("No .tex files found under applications/ - checking for pending metadata sync.")
     
     for tex in tex_files:
         real_tex = os.path.realpath(tex)
@@ -677,7 +677,7 @@ def compile_all_applications(clean_tex: bool = True, push_git: bool = True, targ
             logger.error(f"Failed pushing to Git: {e}")
 
     if failed_tex:
-        logger.error(f"❌ Completed with {len(failed_tex)} compilation failures: {failed_tex}")
+        logger.error(f"Completed with {len(failed_tex)} compilation failures: {failed_tex}")
         return False
     return True
 
@@ -958,7 +958,7 @@ def generate_application_package(
     with open(meta_json_path, "w", encoding="utf-8") as f:
         json.dump(meta_data, f, indent=2)
 
-    logger.info(f"Generated TeX files for {company} — {title} in {app_dir}")
+    logger.info(f"Generated TeX files for {company} - {title} in {app_dir}")
 
     # 5. Compile to PDF with Tectonic
     compile_all_applications(clean_tex=True, target_date=target_date, push_git=False)

@@ -1,5 +1,5 @@
 """
-src/core/telegram_bot.py — Interactive two-way Telegram Bot for Karriere Pipeline.
+src/core/telegram_bot.py - Interactive two-way Telegram Bot for Karriere Pipeline.
 Allows controlling and monitoring pipeline from phone:
   /status  - PostgreSQL database stats, pending jobs, and container health
   /top     - Top 5 approved job matches with match score and links
@@ -180,10 +180,10 @@ def handle_help() -> str:
     return (
         "🤖 *Karriere Pipeline Interactive Assistant*\n\n"
         "Available commands:\n"
-        "• `/status` — View PostgreSQL stats & pending queue\n"
-        "• `/top` — Top 5 highest matching approved jobs\n"
-        "• `/scrape` — Trigger an immediate scrape & AI matching batch\n"
-        "• `/help` — Show this message\n"
+        "• `/status` - View PostgreSQL stats & pending queue\n"
+        "• `/top` - Top 5 highest matching approved jobs\n"
+        "• `/scrape` - Trigger an immediate scrape & AI matching batch\n"
+        "• `/help` - Show this message\n"
     )
 
 

@@ -114,10 +114,10 @@ function element<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-/** Jobs that survive the current date filter — batches and counts are built from this
+/** Jobs that survive the current date filter - batches and counts are built from this
  *  so "Today Only" never reports a stale run count from an older scrape. */
 function dateFilteredJobs(allJobs: JobRecord[], state: JobsUrlState): JobRecord[] {
-  // Bug #3: date window ONLY — q/loc/score/remote filters are applied later
+  // Bug #3: date window ONLY - q/loc/score/remote filters are applied later
   // by selectJobs. This used to apply every filter, so the "of Y" count in
   // the header was the filtered count, not the window total ("27 of 79"
   // actually meant 27 portal-matching of 79 search-matching).
@@ -142,7 +142,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
   let allJobs: JobRecord[] = [];
   let currentRows: JobRecord[] = [];
   // chunkSize / chunkIndex are URL-backed so they survive a mode switch
-  // (Portals <-> Batches) and a page refresh — they are no longer throwaway
+  // (Portals <-> Batches) and a page refresh - they are no longer throwaway
   // locals that reset on every paint().
   let chunkIndex = state.chunkIndex;
   let chunkSize = state.chunkSize;
@@ -150,7 +150,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
   const isGuest = !getAuthToken();
-  const datasetPlaceholder = isGuest ? "Sign in to load feeds" : "Loading feeds…";
+  const datasetPlaceholder = isGuest ? "Sign in to load feeds" : "Loading feeds...";
 
   root.innerHTML = `
     <div class="kjc-view-shell" id="jobs-panel">
@@ -326,15 +326,15 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
       case "rate_limited":
         return "Rate limited, retry in a few minutes";
       case "provider_unavailable":
-        return "AI is unavailable right now — try again";
+        return "AI is unavailable right now - try again";
       case "all_providers_failed":
-        return "All AI providers failed — try again";
+        return "All AI providers failed - try again";
       default:
         // Older cached statuses carry no reason; sniff the message instead.
         if (message && /429|rate limit/i.test(message)) return "Rate limited, retry in a few minutes";
         if (message && /no full job description/i.test(message)) return "No full job description found";
-        if (message && /503|overloaded|unavailable/i.test(message)) return "AI is unavailable right now — try again";
-        return "Generation failed — try again";
+        if (message && /503|overloaded|unavailable/i.test(message)) return "AI is unavailable right now - try again";
+        return "Generation failed - try again";
     }
   }
 
@@ -350,7 +350,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
           };
         }
       } catch {
-        /* not JSON — fall through to the raw message */
+        /* not JSON - fall through to the raw message */
       }
       return { message: err.message };
     }
@@ -407,7 +407,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
         if (res.status === "running") {
           setJobGenState(key, {
             status: "running",
-            label: "Generating…",
+            label: "Generating...",
             taskKey,
             message: res.message,
           });
@@ -415,7 +415,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
           const pos = (res as any).queue_position;
           setJobGenState(key, {
             status: "queued",
-            label: pos ? `Queued (#${pos})` : "Queued…",
+            label: pos ? `Queued (#${pos})` : "Queued...",
             taskKey,
             message: res.message,
           });
@@ -453,7 +453,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
           // Bug #1: the error state used to be deleted after 6s, silently
           // resetting the button to "Queue CV". It now persists until the
           // user retries, and the reason + last provider error stay visible.
-          statusEl.textContent = `AI generation failed for ${res.company || "this job"}: ${genErrorShortText(reason, message)} — ${message}`;
+          statusEl.textContent = `AI generation failed for ${res.company || "this job"}: ${genErrorShortText(reason, message)} - ${message}`;
         }
       } catch {
         // transient network error, keep polling
@@ -462,7 +462,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
   }
 
   async function triggerDirectGeneration(job: JobRecord, key: string): Promise<void> {
-    setJobGenState(key, { status: "preparing", label: "Preparing…" });
+    setJobGenState(key, { status: "preparing", label: "Preparing..." });
 
     try {
       const description = await ensureDescription(job);
@@ -506,7 +506,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
       if (resp.status === "queued") {
         setJobGenState(key, {
           status: "queued",
-          label: `Queued (#${(resp as any).queue_position ?? "…"})`,
+          label: `Queued (#${(resp as any).queue_position ?? "..."})`,
           taskKey: resp.task_key,
           message: resp.message,
         });
@@ -514,7 +514,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
       } else {
         setJobGenState(key, {
           status: "running",
-          label: "Generating…",
+          label: "Generating...",
           taskKey: resp.task_key,
           message: resp.message,
         });
@@ -531,7 +531,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
         reason: failure.reason,
         message: failure.message,
       });
-      statusEl.textContent = `AI generation failed for ${job.company || "this job"}: ${genErrorShortText(failure.reason, failure.message)} — ${failure.message}`;
+      statusEl.textContent = `AI generation failed for ${job.company || "this job"}: ${genErrorShortText(failure.reason, failure.message)} - ${failure.message}`;
     }
   }
 
@@ -739,7 +739,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
     const pool = dateFilteredJobs(allJobs, state);
     const viewPool = state.portal ? filterByPortal(pool, state.portal) : pool;
     currentRows = selectJobs(viewPool, state);
-    // Bug #3: name the numbers — the first is the filtered (matching) count,
+    // Bug #3: name the numbers - the first is the filtered (matching) count,
     // the second is the total in the current date window. The old label read
     // as if only the first number of rows were shown at all; every matching
     // row is reachable by scrolling (virtualised list).
@@ -776,7 +776,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
   function updateDateControls(): void {
     const hasExact = Boolean(state.exact);
     dateSelect.disabled = hasExact;
-    dateSelect.title = hasExact ? "Exact date active — range selector disabled" : "";
+    dateSelect.title = hasExact ? "Exact date active - range selector disabled" : "";
     dateWindowEl.textContent = resolveDateWindow(state.date, state.exact);
 
     if (hasExact) {
@@ -972,7 +972,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
     syncUrl(state);
     // Bug #6: only commit the new feed once its jobs actually loaded.
     // A failed load leaves an empty grid under the new value, which reads
-    // as "the dropdown does nothing" — revert to the previous feed instead.
+    // as "the dropdown does nothing" - revert to the previous feed instead.
     const ok = await loadJobs();
     if (!ok) {
       state.dataset = prevDataset;
@@ -995,7 +995,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
       return true;
     }
 
-    statusEl.textContent = "Loading…";
+    statusEl.textContent = "Loading...";
     if (allJobs.length === 0) {
       rowsEl.replaceChildren();
       spacer.style.height = "0px";
@@ -1106,7 +1106,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
               const pos = task.queue_position;
               setJobGenState(key, {
                 status: "queued",
-                label: pos ? `Queued (#${pos})` : "Queued…",
+                label: pos ? `Queued (#${pos})` : "Queued...",
                 taskKey: tKey,
                 message: task.message,
               });
@@ -1114,7 +1114,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
             } else if (task.status === "running") {
               setJobGenState(key, {
                 status: "running",
-                label: "Generating…",
+                label: "Generating...",
                 taskKey: tKey,
                 message: task.message,
               });
@@ -1147,13 +1147,13 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
       case "ungenerated_approved":
         return "⭐ Top Matches (≥80%)";
       case "ai_approved":
-        return "✨ Evaluated Matches";
+        return "Evaluated Matches";
       case "best_jobs":
-        return "💼 All Opportunities";
+        return "All Opportunities";
       case "all_combined":
-        return "🌐 All Ingested (All Sources)";
+        return "All Ingested (All Sources)";
       case "filtered_out":
-        return "📦 Archived / Filtered Out";
+        return "Archived / Filtered Out";
       case "pre_ai":
         return "Inbox (Pending AI Match)";
       default:

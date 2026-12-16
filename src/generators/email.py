@@ -1,5 +1,5 @@
 """
-src/email_generator.py  —  Smart email composer for job applications.
+src/email_generator.py  -  Smart email composer for job applications.
 Detects email addresses, finds compiled PDF attachments, and generates
 tailored application emails using Gemini AI (with robust deterministic fallback).
 """

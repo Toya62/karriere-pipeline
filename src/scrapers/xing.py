@@ -1,5 +1,5 @@
 """
-scrapers/xing.py — XING Germany Job Scraper 
+scrapers/xing.py - XING Germany Job Scraper 
 Extracts direct job listings from XING (xing.com/jobs) with JSON-LD structured data extraction.
 """
 
@@ -65,7 +65,7 @@ def fetch_xing_job_detail(relative_or_full_url: str, max_days: int = 1) -> dict:
                         loc_obj = item.get("jobLocation", {})
                         location = ""
                         # JSON-LD allows jobLocation to be a single dict OR a
-                        # list of Place objects — checking only
+                        # list of Place objects - checking only
                         # isinstance(loc_obj, dict) silently left the location
                         # blank whenever XING returned a list.
                         locs = loc_obj if isinstance(loc_obj, list) else [loc_obj]
@@ -92,7 +92,7 @@ def fetch_xing_job_detail(relative_or_full_url: str, max_days: int = 1) -> dict:
                         if not date_posted:
                             date_posted = datetime.now(GERMAN_TZ).strftime("%Y-%m-%d")
 
-                        # Early cutoff — skip old jobs before parsing description
+                        # Early cutoff - skip old jobs before parsing description
                         try:
                             cutoff = (datetime.now(tz=timezone.utc) - timedelta(days=max_days)).replace(
                                 hour=0, minute=0, second=0, microsecond=0

@@ -89,7 +89,7 @@ function statusKey(status: string | null | undefined): string {
  *  Normalise the verb form so the status tally and filter match either spelling. */
 export function normalizeStatusKey(key: string): string {
   // "Interview" (upcoming) and "Interviewed" (already done) are distinct
-  // states, so no normalisation is applied — the tally and filter must
+  // states, so no normalisation is applied - the tally and filter must
   // treat each spelling as its own status.
   return key;
 }
@@ -114,7 +114,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
   let allRecords: TrackerRecord[] = [];
   let currentRecords: TrackerRecord[] = [];
   const selected = new Set<string>();
-  // Bug #3: per-column "Show more" limits for the Kanban board — the board
+  // Bug #3: per-column "Show more" limits for the Kanban board - the board
   // used to hard-cap every column at 40 cards with no way to reach the rest
   // in the board itself.
   const KANBAN_PAGE_SIZE = 40;
@@ -378,7 +378,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     if (records.length === 0) return;
     const label =
       records.length === 1
-        ? `${records[0].company} — ${records[0].position}`
+        ? `${records[0].company} - ${records[0].position}`
         : `${records.length} applications`;
 
     const confirmed = await confirmDeleteModal(
@@ -399,7 +399,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     paint(true);
     refreshStatusFilter();
 
-    statusEl.textContent = `Deleting ${label}…`;
+    statusEl.textContent = `Deleting ${label}...`;
 
     try {
       const ids = records
@@ -434,7 +434,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
       currentRecords = previousCurrent;
       paint(true);
       refreshStatusFilter();
-      statusEl.textContent = `⚠️ Delete failed: ${err instanceof Error ? err.message : String(err)}`;
+      statusEl.textContent = `Delete failed: ${err instanceof Error ? err.message : String(err)}`;
     }
   }
 
@@ -453,7 +453,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
           }
         }
       } else if (action.action === "copy") {
-        const prompt = selectedRecords.map(r => `${r.company} — ${r.position} (${r.status || "—"})`).join("\n");
+        const prompt = selectedRecords.map(r => `${r.company} - ${r.position} (${r.status || "—"})`).join("\n");
         await navigator.clipboard.writeText(prompt);
         statusEl.textContent = `Copied ${selectedRecords.length} record(s) to clipboard.`;
       } else if (action.action === "dismiss") {
@@ -552,7 +552,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     const checkbox = element("input");
     checkbox.type = "checkbox";
     checkbox.checked = selected.has(key);
-    checkbox.setAttribute("aria-label", `Select ${record.company} — ${record.position}`);
+    checkbox.setAttribute("aria-label", `Select ${record.company} - ${record.position}`);
     checkbox.addEventListener("change", () => {
       if (checkbox.checked) selected.add(key);
       else selected.delete(key);
@@ -578,7 +578,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     const statusCell = element("div", "kjc-cell kjc-col-status kjc-status-cell");
     const current = String(record.status || "").trim();
     const statusSelect = element("select", "kjc-status-select");
-    statusSelect.setAttribute("aria-label", `Status for ${record.company} — ${record.position}`);
+    statusSelect.setAttribute("aria-label", `Status for ${record.company} - ${record.position}`);
     const options: string[] = [...STATUS_OPTIONS];
     if (current && !options.some((o) => o.toLowerCase() === current.toLowerCase())) options.unshift(current);
     if (!current) {
@@ -594,7 +594,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     statusSelect.value = options.find((o) => o.toLowerCase() === current.toLowerCase()) ?? "";
     statusSelect.style.cssText = getStatusStyle(current);
     statusSelect.addEventListener("change", () => {
-      // Bug #6: same optimistic path as the Kanban card select — the change
+      // Bug #6: same optimistic path as the Kanban card select - the change
       // is visible immediately and persists via one PATCH; on failure the
       // value rolls back and a toast explains why. The old handler disabled
       // the control for the whole round-trip and only re-enabled it via a
@@ -673,7 +673,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
           statusEl.textContent = `✓ Downloaded package for ${record.company}`;
           setTimeout(() => { if (statusEl.textContent.startsWith("✓")) statusEl.textContent = ""; }, 4000);
         } catch (err) {
-          statusEl.textContent = `⚠️ Download failed: ${err instanceof Error ? err.message : String(err)}`;
+          statusEl.textContent = `Download failed: ${err instanceof Error ? err.message : String(err)}`;
         }
       });
       filesCell.appendChild(zipLink);
@@ -682,7 +682,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     deleteRowButton.innerHTML = renderIcon("Trash2", { size: 15 });
     deleteRowButton.type = "button";
     deleteRowButton.title = "Delete application and files";
-    deleteRowButton.setAttribute("aria-label", `Delete ${record.company} — ${record.position}`);
+    deleteRowButton.setAttribute("aria-label", `Delete ${record.company} - ${record.position}`);
     deleteRowButton.addEventListener("click", () => {
       void deleteRecords([record]);
     });
@@ -853,7 +853,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
                 statusEl.textContent = `✓ Downloaded package for ${r.company}`;
                 setTimeout(() => { if (statusEl.textContent.startsWith("✓")) statusEl.textContent = ""; }, 4000);
               } catch (err) {
-                statusEl.textContent = `⚠️ Download failed: ${err instanceof Error ? err.message : String(err)}`;
+                statusEl.textContent = `Download failed: ${err instanceof Error ? err.message : String(err)}`;
               }
             },
           });
@@ -886,7 +886,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
       filtered = filtered.filter((r) => statusKey(r.status) === statusFilter);
     }
     currentRecords = sortRecords(filtered, state.sort, state.dir);
-    // Bug #3: name the numbers — the first is the filtered (matching) count,
+    // Bug #3: name the numbers - the first is the filtered (matching) count,
     // the second is the total in the tracker. The old label read as if only
     // the first number of rows were shown at all.
     const hasActiveFilters = Boolean(state.q || state.loc || state.exact || (statusFilter && statusFilter !== "all"));
@@ -1175,7 +1175,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
       statusEl.textContent = `✓ Downloaded ${filename}`;
       setTimeout(() => { if (statusEl.textContent.startsWith("✓")) statusEl.textContent = ""; }, 4000);
     } catch (err) {
-      statusEl.textContent = `⚠️ Export failed: ${err instanceof Error ? err.message : String(err)}`;
+      statusEl.textContent = `Export failed: ${err instanceof Error ? err.message : String(err)}`;
     } finally {
       exportBatchBtn.disabled = false;
       exportBatchBtn.innerHTML = origHtml;
@@ -1184,11 +1184,11 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
 
   async function loadRecords(silent = false): Promise<void> {
     if (!silent && allRecords.length === 0) {
-      statusEl.textContent = "Loading…";
+      statusEl.textContent = "Loading...";
       rowsEl.replaceChildren();
       spacer.style.height = "0px";
     } else if (!silent) {
-      statusEl.textContent = "Updating…";
+      statusEl.textContent = "Updating...";
     }
     try {
       allRecords = await api.tracker();

@@ -1,4 +1,4 @@
-"""prompt_armor.py — Defense-in-depth sanitization for untrusted LLM inputs and outputs."""
+"""prompt_armor.py - Defense-in-depth sanitization for untrusted LLM inputs and outputs."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 """
-src/scrapers/personio.py — High-performance Personio XML ATS Scraper
+src/scrapers/personio.py - High-performance Personio XML ATS Scraper
 
 Directly queries public XML feeds of German companies hosted on Personio:
   https://{company}.jobs.personio.de/xml  OR  https://{company}.jobs.personio.com/xml
@@ -199,7 +199,7 @@ def fetch_company_xml(company_slug: str) -> list[dict]:
                 emp_type = (pos.findtext("employmentType") or "").strip()
 
                 # Personio feeds expose <subcompany> for groups with multiple
-                # subsidiaries — the slug-derived name is wrong for those
+                # subsidiaries - the slug-derived name is wrong for those
                 # (e.g. "Acme Holding" slug would be "Acme Holding" but the
                 # actual employer is the subsidiary listed in subcompany).
                 subcompany = (pos.findtext("subcompany") or "").strip()
@@ -251,7 +251,7 @@ def fetch_company_xml(company_slug: str) -> list[dict]:
                 # months before the position was posted publicly. Using it as
                 # `date_posted` causes the 1-day date filter to drop every
                 # position from companies that created their listings long
-                # ago — which is exactly what was happening (554 raw jobs,
+                # ago - which is exactly what was happening (554 raw jobs,
                 # 0 kept). The feed has no real posting date, so default to
                 # today; filter_date falls back to scraped_at (also today)
                 # when date_posted is absent, so this is safe.

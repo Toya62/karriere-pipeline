@@ -148,7 +148,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const isGoogle = u.auth_provider === "google" || Boolean(u.google_id);
         const displayName = u.full_name || u.email || "Active User";
         userEmailEl.innerHTML = isGoogle
-          ? `<span title="Connected via Google OAuth (Synced with Cloud Dashboard)">🌐 ${escapeHtml(displayName)}</span>`
+          ? `<span title="Connected via Google OAuth (Synced with Cloud Dashboard)">${escapeHtml(displayName)}</span>`
           : escapeHtml(displayName);
         const tier = (u.tier || "PRO").toUpperCase();
         userTierEl.textContent = tier;
@@ -175,7 +175,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // 1-Click Sync Session from Open Tab
   btnSyncSession.addEventListener("click", async () => {
     btnSyncSession.disabled = true;
-    btnSyncSession.textContent = "⏳ Syncing…";
+    btnSyncSession.textContent = "⏳ Syncing...";
     try {
       const resp = await chrome.runtime.sendMessage({ action: "sync_session" });
       if (resp && resp.success && resp.token) {
@@ -194,7 +194,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       showBanner("error", `Sync failed: ${err.message}`);
     } finally {
       btnSyncSession.disabled = false;
-      btnSyncSession.textContent = "⚡ Sync";
+      btnSyncSession.textContent = "Sync";
     }
   });
 
@@ -236,7 +236,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     btnSubmitAuth.disabled = true;
-    btnSubmitAuth.textContent = "Connecting…";
+    btnSubmitAuth.textContent = "Connecting...";
     authErrorEl.classList.add("hidden");
 
     try {
@@ -496,7 +496,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   btnMarkApplied?.addEventListener("click", async () => {
     if (!currentMatchedApp) return;
     btnMarkApplied.disabled = true;
-    btnMarkApplied.textContent = "⏳ Updating…";
+    btnMarkApplied.textContent = "⏳ Updating...";
     try {
       const resp = await chrome.runtime.sendMessage({
         action: "mark_application_status",
@@ -527,7 +527,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (resp && resp.success && resp.fields) {
         const count = Object.keys(resp.fields).length;
         learnedCountEl.className = count > 0 ? "badge success" : "badge badge-subtle";
-        learnedCountEl.textContent = `🧠 ${count} Saved`;
+        learnedCountEl.textContent = `${count} Saved`;
       } else {
         learnedCountEl.textContent = "0 Saved";
       }
@@ -590,7 +590,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   btnFillAll.addEventListener("click", async () => {
     btnFillAll.disabled = true;
-    btnFillAll.innerHTML = `<span class="btn-icon">⏳</span><span class="btn-label">${aiOnlyMode ? "AI Autofilling…" : "Autofilling Application…"}</span>`;
+    btnFillAll.innerHTML = `<span class="btn-icon">⏳</span><span class="btn-label">${aiOnlyMode ? "AI Autofilling..." : "Autofilling Application..."}</span>`;
     resultBanner.classList.add("hidden");
 
     try {
@@ -602,7 +602,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (response && response.success) {
         const fileList = response.attachedFiles && response.attachedFiles.length > 0
-          ? `<br><small style="opacity:0.9;font-size:11px;display:block;margin-top:4px;">📎 <b>Attached:</b> ${response.attachedFiles.join(", ")}</small>`
+          ? `<br><small style="opacity:0.9;font-size:11px;display:block;margin-top:4px;"><b>Attached:</b> ${response.attachedFiles.join(", ")}</small>`
           : "";
         const aiInfo = response.aiFilledCount ? ` (including <b>${response.aiFilledCount}</b> resolved by AI)` : "";
         showBanner(
@@ -626,7 +626,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       showBanner("error", `Could not connect to active page: ${err.message}. Refresh tab and retry.`);
     } finally {
       btnFillAll.disabled = false;
-      btnFillAll.innerHTML = `<span class="btn-icon">⚡</span><span class="btn-label" id="btn-fill-label">Autofill This Page</span>`;
+      btnFillAll.innerHTML = `<span class="btn-icon"></span><span class="btn-label" id="btn-fill-label">Autofill This Page</span>`;
     }
   });
 
@@ -638,7 +638,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   btnAttachFiles.addEventListener("click", async () => {
     btnAttachFiles.disabled = true;
-    btnAttachFiles.innerHTML = `<span>⏳ Attaching…</span>`;
+    btnAttachFiles.innerHTML = `<span>⏳ Attaching...</span>`;
     resultBanner.classList.add("hidden");
 
     try {
@@ -649,7 +649,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (response && response.success) {
         const fileList = response.attachedFiles && response.attachedFiles.length > 0
-          ? `<br><small style="opacity:0.9;font-size:11px;display:block;margin-top:4px;">📎 <b>Attached:</b> ${response.attachedFiles.join(", ")}</small>`
+          ? `<br><small style="opacity:0.9;font-size:11px;display:block;margin-top:4px;"><b>Attached:</b> ${response.attachedFiles.join(", ")}</small>`
           : "";
         showBanner("success", `<strong>✓ Files Attached!</strong> Uploaded ${response.attachedCount} document(s).${fileList}`);
       } else {
@@ -659,14 +659,14 @@ document.addEventListener("DOMContentLoaded", async () => {
       showBanner("error", `Failed: ${err.message}`);
     } finally {
       btnAttachFiles.disabled = false;
-      btnAttachFiles.innerHTML = `<span class="btn-icon">📎</span><span class="btn-label">Attach Documents</span>`;
+      btnAttachFiles.innerHTML = `<span class="btn-icon"></span><span class="btn-label">Attach Documents</span>`;
     }
   });
 
   if (btnRememberForm) {
     btnRememberForm.addEventListener("click", async () => {
       btnRememberForm.disabled = true;
-      btnRememberForm.innerHTML = `<span>⏳ Saving…</span>`;
+      btnRememberForm.innerHTML = `<span>⏳ Saving...</span>`;
       resultBanner.classList.add("hidden");
 
       try {
@@ -684,7 +684,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         showBanner("error", `Failed: ${err.message}`);
       } finally {
         btnRememberForm.disabled = false;
-        btnRememberForm.innerHTML = `<span class="btn-icon">💾</span><span class="btn-label">Remember This Form</span>`;
+        btnRememberForm.innerHTML = `<span class="btn-icon"></span><span class="btn-label">Remember This Form</span>`;
       }
     });
   }
@@ -697,7 +697,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     if (inspectDrawer.classList.contains("hidden")) return;
 
-    inspectContent.innerHTML = `<div style="padding:10px;text-align:center;color:#94a3b8;">Scanning active webpage…</div>`;
+    inspectContent.innerHTML = `<div style="padding:10px;text-align:center;color:#94a3b8;">Scanning active webpage...</div>`;
 
     try {
       const resp = await sendTabMessageWithRetry(tab.id, { action: "inspect_fields" });
@@ -742,7 +742,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     if (memoryDrawer.classList.contains("hidden")) return;
 
-    memoryContent.innerHTML = `<div style="padding:10px;text-align:center;color:#94a3b8;">Loading saved answers…</div>`;
+    memoryContent.innerHTML = `<div style="padding:10px;text-align:center;color:#94a3b8;">Loading saved answers...</div>`;
 
     try {
       const resp = await chrome.runtime.sendMessage({ action: "get_learned_fields" });
@@ -751,7 +751,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (entries.length === 0) {
           memoryContent.innerHTML = `
             <div style="padding:10px;text-align:center;color:#94a3b8;">
-              No custom answers saved yet. Click <b>"💾 Remember"</b> on any filled job form to save answers for future applications.
+              No custom answers saved yet. Click <b>"Remember"</b> on any filled job form to save answers for future applications.
             </div>
           `;
           return;

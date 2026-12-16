@@ -62,7 +62,7 @@ describe("filterRulesEditor", () => {
       exclusion_keywords: [],
     };
     renderFilterRulesEditor(container, rules, { isAutoTuned: true });
-    expect(container.textContent).toContain("⚡ AI Auto-Tuned from Resume");
+    expect(container.textContent).toContain("AI Auto-Tuned from Resume");
   });
 
   it("activates auto-tuned badge and updates tags when updateRules is invoked", () => {
@@ -74,7 +74,7 @@ describe("filterRulesEditor", () => {
       exclusion_keywords: [],
     };
     const editor = renderFilterRulesEditor(container, initialRules);
-    expect(container.textContent).not.toContain("⚡ AI Auto-Tuned from Resume");
+    expect(container.textContent).not.toContain("AI Auto-Tuned from Resume");
 
     editor.updateRules({
       discipline: "DevSecOps",
@@ -83,7 +83,7 @@ describe("filterRulesEditor", () => {
       exclusion_keywords: ["PHP"],
     });
 
-    expect(container.textContent).toContain("⚡ AI Auto-Tuned from Resume");
+    expect(container.textContent).toContain("AI Auto-Tuned from Resume");
     expect(container.textContent).toContain("DevSecOps Engineer");
     expect(container.textContent).toContain("Cloud Security Engineer");
     expect(container.textContent).toContain("Kubernetes");

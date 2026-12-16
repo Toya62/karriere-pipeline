@@ -1,4 +1,4 @@
-# scrapers/linkedin.py  —  High-speed Two-Phase LinkedIn Scraper with Exact Timestamps 
+# scrapers/linkedin.py  -  High-speed Two-Phase LinkedIn Scraper with Exact Timestamps 
 
 import os
 import re

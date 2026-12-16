@@ -32,7 +32,7 @@ export function createCommandPalette(getItems: () => PaletteItem[]): CommandPale
       <input
         id="kjc-palette-input"
         type="text"
-        placeholder="Jump to a view, job, or action…"
+        placeholder="Jump to a view, job, or action..."
         autocomplete="off"
         aria-label="Search commands"
       />

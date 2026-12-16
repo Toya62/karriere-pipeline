@@ -94,7 +94,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
                 ? "Enterprise scraping across 9 German & international job networks"
                 : candidateTitle
                 ? `Active target queries: ${escapeHtml(candidateTitle)}`
-                : "No target titles set yet — upload resume in Candidate Profile"
+                : "No target titles set yet - upload resume in Candidate Profile"
             }
           </div>
         </div>
@@ -195,8 +195,8 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;font-size:0.8rem;color:var(--text-muted);border-top:1px solid var(--border-color);padding-top:0.75rem;">
           <div style="display:flex;gap:1.25rem;">
-            <span class="kjs-state"><span id="kjs-scraper-dot" class="kjs-dot unknown"></span><span id="kjs-scraper-state">Scraper: …</span></span>
-            <span class="kjs-state"><span id="kjs-matcher-dot" class="kjs-dot unknown"></span><span id="kjs-matcher-state">AI Matcher: …</span></span>
+            <span class="kjs-state"><span id="kjs-scraper-dot" class="kjs-dot unknown"></span><span id="kjs-scraper-state">Scraper: ...</span></span>
+            <span class="kjs-state"><span id="kjs-matcher-dot" class="kjs-dot unknown"></span><span id="kjs-matcher-state">AI Matcher: ...</span></span>
           </div>
           <div id="kjs-message" class="kjs-message" role="status" aria-live="polite"></div>
         </div>
@@ -208,7 +208,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
           <div>
             <div style="font-size: 1.05rem; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
               <span>⏰ Automated Job Discovery &amp; Regular Scraping (Cron)</span>
-              <span id="kjs-cron-badge" style="font-size: 0.72rem; padding: 2px 8px; border-radius: 12px; font-weight: 600; background: rgba(156, 163, 175, 0.15); color: #9ca3af; border: 1px solid rgba(156, 163, 175, 0.3);">⏳ Cron status…</span>
+              <span id="kjs-cron-badge" style="font-size: 0.72rem; padding: 2px 8px; border-radius: 12px; font-weight: 600; background: rgba(156, 163, 175, 0.15); color: #9ca3af; border: 1px solid rgba(156, 163, 175, 0.3);">⏳ Cron status...</span>
             </div>
             <div style="font-size: 0.82rem; color: var(--text-muted); margin-top: 4px;">
               Recurring background scraper runs daily on Oracle Cloud server. Zero browser uptime needed.
@@ -307,7 +307,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
           </div>
         </div>
         <div id="kjs-console-container">
-          <pre id="kjs-log" class="kjs-console-body" role="log" aria-label="Process log" tabindex="0">Connecting to pipeline log stream…</pre>
+          <pre id="kjs-log" class="kjs-console-body" role="log" aria-label="Process log" tabindex="0">Connecting to pipeline log stream...</pre>
         </div>
       </div>
     </div>
@@ -447,13 +447,13 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
   });
 
   const paintState = (): void => {
-    const sLabel = scraperRunning === true ? "Scraper: Running" : scraperRunning === false ? "Scraper: Idle" : "Scraper: …";
+    const sLabel = scraperRunning === true ? "Scraper: Running" : scraperRunning === false ? "Scraper: Idle" : "Scraper: ...";
     scraperLabel.textContent = sLabel;
     scraperDot.className = `kjs-dot ${scraperRunning === true ? "running" : scraperRunning === false ? "idle" : "unknown"}`;
     startButton.disabled = scraperRunning === true;
     stopScraperButton.disabled = scraperRunning === false;
 
-    const mLabel = matcherRunning === true ? "AI: Running" : matcherRunning === false ? "AI: Idle" : "AI: …";
+    const mLabel = matcherRunning === true ? "AI: Running" : matcherRunning === false ? "AI: Idle" : "AI: ...";
     matcherLabel.textContent = mLabel;
     matcherDot.className = `kjs-dot ${matcherRunning === true ? "running" : matcherRunning === false ? "idle" : "unknown"}`;
     matchButton.disabled = matcherRunning === true;
@@ -709,7 +709,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
       return;
     }
     btnSaveSchedule.disabled = true;
-    cronStatusMsg.textContent = "Saving schedule settings…";
+    cronStatusMsg.textContent = "Saving schedule settings...";
     try {
       const selectedPortals: string[] = [];
       cronPortalChips.forEach((c) => {
@@ -865,7 +865,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
 
   syncButton.addEventListener("click", async () => {
     syncButton.disabled = true;
-    setMessage("Pulling and syncing upstream database…");
+    setMessage("Pulling and syncing upstream database...");
     try {
       const result = await api.sync();
       await api.refreshTracker().catch(() => undefined);

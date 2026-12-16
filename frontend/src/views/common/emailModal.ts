@@ -63,7 +63,7 @@ export function openEmailModal(job: EmailModalJob): void {
         border-bottom: 1px solid var(--border-color, rgba(255,255,255,0.1));
       ">
         <h3 style="margin:0; font-size:1rem; font-weight:600; color:var(--text-primary, #fff);">
-          ✉️ Draft Email — ${escapeHtml(company)}
+          Draft Email - ${escapeHtml(company)}
         </h3>
         <button type="button" class="kjc-modal-close" style="
           background: none;
@@ -78,7 +78,7 @@ export function openEmailModal(job: EmailModalJob): void {
       <div class="kjc-email-modal-body" style="padding:20px; overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:14px;">
         <div class="kjc-gen-generating" style="padding:32px 16px; text-align:center;">
           <div class="kjc-gen-spinner" style="margin:0 auto 12px;"></div>
-          <p style="font-weight:500; color:var(--text-primary, #fff); margin-bottom:4px;">Drafting tailored application email with AI…</p>
+          <p style="font-weight:500; color:var(--text-primary, #fff); margin-bottom:4px;">Drafting tailored application email with AI...</p>
           <p style="font-size:0.82rem; color:var(--text-muted, #8b949e);">Analyzing job details &amp; extracting contact info</p>
         </div>
       </div>
@@ -180,13 +180,13 @@ export function openEmailModal(job: EmailModalJob): void {
             ">
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button type="button" id="kjc-m-submit" class="kjc-btn kjc-btn-primary" style="font-weight:600; cursor:pointer; background:var(--accent-success, #10b981);">
-                  🚀 Submit & Mark Applied
+                  Submit & Mark Applied
                 </button>
                 <button type="button" id="kjc-m-mailto" class="kjc-btn" style="font-weight:600; cursor:pointer;">
-                  📬 Open in Mail App
+                  Open in Mail App
                 </button>
                 <button type="button" id="kjc-m-copy" class="kjc-btn" style="cursor:pointer;">
-                  📋 Copy Text
+                  Copy Text
                 </button>
               </div>
               <button type="button" id="kjc-m-cancel" class="kjc-btn" style="cursor:pointer;">Close</button>
@@ -244,7 +244,7 @@ export function openEmailModal(job: EmailModalJob): void {
           } catch (e) {
             alert("Failed submitting application: " + String(e));
             submitBtn.disabled = false;
-            submitBtn.textContent = "🚀 Submit & Mark Applied";
+            submitBtn.textContent = "Submit & Mark Applied";
           }
         });
       } else {

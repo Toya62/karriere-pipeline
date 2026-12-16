@@ -1664,7 +1664,7 @@
     }
   };
 
-  // Mount floating "⚡ Auto-Fill" button at bottom right (Compact, Draggable & Minimizable)
+  // Mount floating "Auto-Fill" button at bottom right (Compact, Draggable & Minimizable)
 function mountFloatingWidget() {
     // Only mount floating UI in top-level window (prevent duplicate buttons inside iframes)
     if (window.self !== window.top) return;
@@ -1701,15 +1701,15 @@ function mountFloatingWidget() {
       <div class="sarathi-pill-content">
         <span class="sarathi-pulse-indicator" title="Active on application form"></span>
         <button type="button" class="sarathi-pill-btn sarathi-pill-unified" id="sarathi-quick-fill" title="1-Click Auto-Fill Application with AI">
-          <span class="bolt">⚡</span>
+          <span class="bolt"></span>
         </button>
         <button type="button" class="sarathi-pill-btn sarathi-pill-remember" id="sarathi-remember-btn" title="Snapshot and save filled answers to learned memory">
-          <span class="bolt">💾</span>
+          <span class="bolt"></span>
         </button>
         <button type="button" class="sarathi-pill-action sarathi-pill-minimize" id="sarathi-minimize-pill" title="Collapse to edge orb">—</button>
         <button type="button" class="sarathi-pill-action sarathi-pill-close" id="sarathi-close-pill" title="Dismiss">✕</button>
       </div>
-      <div class="sarathi-minimized-icon" title="Click to expand Auto-Fill">⚡</div>
+      <div class="sarathi-minimized-icon" title="Click to expand Auto-Fill"></div>
     `;
 
     document.body.appendChild(pill);
@@ -1786,7 +1786,7 @@ function mountFloatingWidget() {
       if (btn) {
         btn.disabled = true;
         btn.innerHTML = `<span class="bolt">⏳</span>`;
-        btn.title = "Filling application with AI…";
+        btn.title = "Filling application with AI...";
       }
       const isAiOnly = pill.classList.contains("ai-only");
       const res = isAiOnly ? await executeAiAutoFill() : await executeAutoFill("full");
@@ -1800,7 +1800,7 @@ function mountFloatingWidget() {
         const aiInfo = res.aiFilledCount ? ` (${res.aiFilledCount} with AI)` : "";
         showToast(`✓ Auto-Fill Complete: ${res.filledCount} fields filled${aiInfo}, ${res.attachedCount} documents uploaded!${fileNames}`, "success");
       } else {
-        showToast(`⚠️ ${res.error || "Fill failed"}`, "error");
+        showToast(`${res.error || "Fill failed"}`, "error");
       }
     });
 
@@ -1812,17 +1812,17 @@ function mountFloatingWidget() {
       if (remBtn) {
         remBtn.disabled = true;
         remBtn.innerHTML = `<span class="bolt">⏳</span>`;
-        remBtn.title = "Saving answers to learned memory…";
+        remBtn.title = "Saving answers to learned memory...";
       }
       try {
         const res = await snapshotManualAnswers();
         if (res && res.success) {
-          showToast(`💾 Remembered ${res.count} custom form answer(s)!`, "success");
+          showToast(`Remembered ${res.count} custom form answer(s)!`, "success");
         } else {
           showToast(`ℹ️ ${res?.message || "No custom answers found to save."}`, "info");
         }
       } catch (err) {
-        showToast(`❌ Failed to save answers: ${err.message}`, "error");
+        showToast(`Failed to save answers: ${err.message}`, "error");
       } finally {
         if (remBtn) {
           remBtn.disabled = false;
@@ -1851,7 +1851,7 @@ function mountFloatingWidget() {
     const copilotBtn = document.createElement("button");
     copilotBtn.type = "button";
     copilotBtn.className = "sarathi-copilot-trigger";
-    copilotBtn.innerHTML = `<span>✨ AI Copilot</span>`;
+    copilotBtn.innerHTML = `<span>AI Copilot</span>`;
     copilotBtn.title = "Generate tailored answer with Gemini grounded in your verified experience";
 
     copilotContainer.appendChild(copilotBtn);
@@ -1878,7 +1878,7 @@ function mountFloatingWidget() {
       }
 
       copilotBtn.disabled = true;
-      copilotBtn.innerHTML = `<span>⏳ Thinking…</span>`;
+      copilotBtn.innerHTML = `<span>⏳ Thinking...</span>`;
 
       try {
         const resp = await chrome.runtime.sendMessage({
@@ -1892,19 +1892,19 @@ function mountFloatingWidget() {
         if (resp && resp.success && resp.answer) {
           setNativeValue(el, resp.answer);
           copilotBtn.innerHTML = `<span>✓ Generated!</span>`;
-          showToast("✨ AI answer generated & filled!", "success");
+          showToast("AI answer generated & filled!", "success");
           setTimeout(() => {
-            copilotBtn.innerHTML = `<span>✨ AI Copilot</span>`;
+            copilotBtn.innerHTML = `<span>AI Copilot</span>`;
             copilotBtn.disabled = false;
           }, 3000);
         } else {
           throw new Error(resp?.error || "AI could not generate answer");
         }
       } catch (err) {
-        copilotBtn.innerHTML = `<span>⚠️ Error</span>`;
+        copilotBtn.innerHTML = `<span>Error</span>`;
         showToast(`Copilot Error: ${err.message}`, "error");
         setTimeout(() => {
-          copilotBtn.innerHTML = `<span>✨ AI Copilot</span>`;
+          copilotBtn.innerHTML = `<span>AI Copilot</span>`;
           copilotBtn.disabled = false;
         }, 3000);
       }
@@ -2075,7 +2075,7 @@ function mountFloatingWidget() {
 
     const extraDocs = appData.extra_documents || {};
     // STRICT: only the tailored, per-job CV/cover letter from the CRM row.
-    // Never fall back to the generic master_cv — that is not the real CV
+    // Never fall back to the generic master_cv - that is not the real CV
     // for this application and must not be uploaded in its place.
     const cvPath = appData.cv_path || "";
     const cvFilename = appData.cv_filename || (cvPath ? cvPath.split("/").pop() : "");
@@ -2136,7 +2136,7 @@ function mountFloatingWidget() {
       return { success: false };
     }
 
-    // B. CV / Resume / Lebenslauf (tailored CV only — no master fallback)
+    // B. CV / Resume / Lebenslauf (tailored CV only - no master fallback)
     if (/\b(resume|cv|lebenslauf)\b/i.test(combined) && !/\b(cover|urkunde|zeugnis|reference|transcript)\b/i.test(combined)) {
       if (isFileAlreadyUploadedInDom(cvFilename, fileInput)) {
         attachedDocKeys.add("cv");
@@ -2371,11 +2371,11 @@ function mountFloatingWidget() {
     // Fail safely if unauthenticated or profile missing (strict multi-user isolation)
     if (!profile || !profile.name) {
       if (fetchErrorType === "UNAUTHORIZED") {
-        showToast("⚠️ Authentication required: Please log in to Sarathi to sync your profile.", "warning");
+        showToast("Authentication required: Please log in to Sarathi to sync your profile.", "warning");
       } else if (fetchErrorType === "PROFILE_EMPTY") {
-        showToast("⚠️ Profile not configured: Please complete your profile in Sarathi dashboard.", "warning");
+        showToast("Profile not configured: Please complete your profile in Sarathi dashboard.", "warning");
       } else {
-        showToast("⚠️ Connection error: Sarathi server unreachable. Please check connection.", "warning");
+        showToast("Connection error: Sarathi server unreachable. Please check connection.", "warning");
       }
       return { success: false, filledCount: 0, attachedCount: 0, error: "Profile missing or unauthenticated" };
     }
@@ -2921,7 +2921,7 @@ function mountFloatingWidget() {
       try {
         const remainingFields = inspectApplicationFormForAI(true);
         if (remainingFields && remainingFields.length > 0) {
-          showToast(`✨ AI resolving ${remainingFields.length} remaining fields & questions…`, "info");
+          showToast(`AI resolving ${remainingFields.length} remaining fields & questions...`, "info");
           const aiRes = await executeAiAutoFill(remainingFields, appData, attachedDocKeys, preparedFiles);
           if (aiRes && aiRes.success) {
             aiFilledCount = aiRes.filledCount || 0;
@@ -3034,12 +3034,12 @@ function mountFloatingWidget() {
       if (res && res.success && res.data) {
         if (res.data.added) {
           showToast(
-            `🌱 New ATS Seed Discovered: "${res.data.slug}" (${res.data.ats_type.toUpperCase()}) saved to Supabase!`,
+            `New ATS Seed Discovered: "${res.data.slug}" (${res.data.ats_type.toUpperCase()}) saved to Supabase!`,
             "success"
           );
         } else if (res.data.already_known) {
           showToast(
-            `🌱 ATS Seed Active: "${res.data.slug}" (${res.data.ats_type.toUpperCase()}) in crawler pool`,
+            `ATS Seed Active: "${res.data.slug}" (${res.data.ats_type.toUpperCase()}) in crawler pool`,
             "info"
           );
         }
@@ -3115,9 +3115,9 @@ function mountFloatingWidget() {
           }).then((res) => {
             if (res && res.success && res.data) {
               if (res.data.added) {
-                showToast(`🌱 Discovered new seed: "${res.data.slug}" (${res.data.ats_type.toUpperCase()}) saved to Supabase!`, "success");
+                showToast(`Discovered new seed: "${res.data.slug}" (${res.data.ats_type.toUpperCase()}) saved to Supabase!`, "success");
               } else if (res.data.already_known) {
-                showToast(`🌱 ATS Seed Active: "${res.data.slug}" (${res.data.ats_type.toUpperCase()}) in crawler pool`, "info");
+                showToast(`ATS Seed Active: "${res.data.slug}" (${res.data.ats_type.toUpperCase()}) in crawler pool`, "info");
               }
             }
           }).catch(() => { });
@@ -3135,12 +3135,12 @@ function mountFloatingWidget() {
         if (res && res.success && res.data) {
           if (res.data.added) {
             showToast(
-              `🌱 New Seed Discovered: "${res.data.slug}" (${res.data.ats_type.toUpperCase()}) saved to Supabase!`,
+              `New Seed Discovered: "${res.data.slug}" (${res.data.ats_type.toUpperCase()}) saved to Supabase!`,
               "success"
             );
           } else if (res.data.already_known) {
             showToast(
-              `🌱 ATS Seed Active: "${res.data.slug}" (${res.data.ats_type.toUpperCase()}) in crawler pool`,
+              `ATS Seed Active: "${res.data.slug}" (${res.data.ats_type.toUpperCase()}) in crawler pool`,
               "info"
             );
           }
@@ -3302,12 +3302,12 @@ function mountFloatingWidget() {
   async function executeAiAutoFill(presetFields = null, presetAppData = null, attachedDocKeys = new Set(), preparedFiles = {}) {
     const fields = presetFields || inspectApplicationFormForAI(false);
     if (!fields || fields.length === 0) {
-      if (!presetFields) showToast("⚠️ No visible form fields found to resolve.", "error");
+      if (!presetFields) showToast("No visible form fields found to resolve.", "error");
       return { success: true, filledCount: 0, attachedCount: 0, resolvedCount: 0 };
     }
 
     if (!presetFields) {
-      showToast(`⏳ AI inspecting and resolving ${fields.length} form fields…`, "info");
+      showToast(`⏳ AI inspecting and resolving ${fields.length} form fields...`, "info");
     }
 
     let company = extractCompanyFromPage();
@@ -3344,7 +3344,7 @@ function mountFloatingWidget() {
 
     if (!resp || !resp.success || !resp.resolutions) {
       const err = resp?.error || "Failed to resolve form fields with AI.";
-      if (!presetFields) showToast(`⚠️ ${err}`, "error");
+      if (!presetFields) showToast(`${err}`, "error");
       return { success: false, error: err };
     }
 
@@ -3380,7 +3380,7 @@ function mountFloatingWidget() {
             el.dispatchEvent(new Event("input", { bubbles: true }));
             el.dispatchEvent(new Event("change", { bubbles: true }));
             el.classList.add("sarathi-ai-filled");
-            el.title = `✨ AI Resolved (${Math.round((res.confidence || 1) * 100)}%): ${res.reasoning || res.semantic_intent}`;
+            el.title = `AI Resolved (${Math.round((res.confidence || 1) * 100)}%): ${res.reasoning || res.semantic_intent}`;
             filledCount++;
           } else if (["no", "nein", "false", "0"].includes(valLower) && el.name) {
             const groupRadios = Array.from(document.querySelectorAll(`input[type='radio'][name="${CSS.escape(el.name)}"]`));
@@ -3394,7 +3394,7 @@ function mountFloatingWidget() {
               noRadio.dispatchEvent(new Event("input", { bubbles: true }));
               noRadio.dispatchEvent(new Event("change", { bubbles: true }));
               noRadio.classList.add("sarathi-ai-filled");
-              noRadio.title = `✨ AI Resolved (${Math.round((res.confidence || 1) * 100)}%): ${res.reasoning || res.semantic_intent}`;
+              noRadio.title = `AI Resolved (${Math.round((res.confidence || 1) * 100)}%): ${res.reasoning || res.semantic_intent}`;
               filledCount++;
             }
           }
@@ -3407,7 +3407,7 @@ function mountFloatingWidget() {
             el.dispatchEvent(new Event("input", { bubbles: true }));
             el.dispatchEvent(new Event("change", { bubbles: true }));
             el.classList.add("sarathi-ai-filled");
-            el.title = `✨ AI Checked: ${res.reasoning || res.semantic_intent}`;
+            el.title = `AI Checked: ${res.reasoning || res.semantic_intent}`;
             filledCount++;
           }
         } else if (isSelect || res.action === "select_option") {
@@ -3416,7 +3416,7 @@ function mountFloatingWidget() {
             setNativeValue(el, res.value);
           }
           el.classList.add("sarathi-ai-filled");
-          el.title = `✨ AI Selected Option: ${res.value}`;
+          el.title = `AI Selected Option: ${res.value}`;
           filledCount++;
         } else if (res.action === "click") {
           el.click();
@@ -3425,7 +3425,7 @@ function mountFloatingWidget() {
         } else if (res.action === "set_value") {
           setNativeValue(el, res.value);
           el.classList.add("sarathi-ai-filled");
-          el.title = `✨ AI Resolved (${Math.round((res.confidence || 1) * 100)}%): ${res.reasoning || res.semantic_intent}`;
+          el.title = `AI Resolved (${Math.round((res.confidence || 1) * 100)}%): ${res.reasoning || res.semantic_intent}`;
           filledCount++;
         } else if (res.action === "attach_document" && appData) {
           const attachRes = await resolveAndAttachDocument({
@@ -3438,7 +3438,7 @@ function mountFloatingWidget() {
           if (attachRes.success) {
             attachedCount++;
             el.classList.add("sarathi-ai-filled");
-            el.title = `✨ AI Attached: ${attachRes.key}`;
+            el.title = `AI Attached: ${attachRes.key}`;
           }
         }
       } catch (err) {
@@ -3504,7 +3504,7 @@ function mountFloatingWidget() {
       }
 
     if (!presetFields) {
-      showToast(`✨ AI Auto-Fill Complete: ${filledCount} fields populated, ${attachedCount} documents attached!`, "success");
+      showToast(`AI Auto-Fill Complete: ${filledCount} fields populated, ${attachedCount} documents attached!`, "success");
     }
     return {
       success: true,

@@ -131,14 +131,14 @@ export function createDrawer(): Drawer {
       bodyEl.innerHTML = `
         <div class="kjc-modal-action-bar">
           <button type="button" id="kjc-drawer-compile-btn" class="kjc-btn kjc-btn-primary kjc-btn-radiant" data-role="generate">
-            ⚡ 1-Click Generate Application
+            1-Click Generate Application
           </button>
           <button type="button" class="kjc-btn" data-role="draft-email" style="font-weight:600;">
-            ✉️ Draft Recruiter Email
+            Draft Recruiter Email
           </button>
           ${portalLink}
           <button type="button" class="kjc-btn" data-role="copy-desc" ${existing ? "" : "disabled"}>
-            📋 ${existing ? "Copy Description" : "Loading…"}
+            ${existing ? "Copy Description" : "Loading..."}
           </button>
         </div>
 
@@ -166,7 +166,7 @@ export function createDrawer(): Drawer {
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
             Job Description
           </div>
-          <pre class="kjc-drawer-desc" data-role="desc">${existing ? escapeHtml(existing) : "Loading description…"
+          <pre class="kjc-drawer-desc" data-role="desc">${existing ? escapeHtml(existing) : "Loading description..."
         }</pre>
         </div>`;
 
@@ -210,7 +210,7 @@ export function createDrawer(): Drawer {
         const directFn = (window as any).__triggerDirectGeneration;
         if (directFn) {
           void directFn(job, key);
-          generateBtn.textContent = "Generating in background…";
+          generateBtn.textContent = "Generating in background...";
           generateBtn.disabled = true;
         } else {
           requestGeneration({ job, tab: "application" });
@@ -219,7 +219,7 @@ export function createDrawer(): Drawer {
 
       emailBtn?.addEventListener("click", async () => {
         let desc = descEl?.textContent?.trim() || "";
-        if (!desc || desc === "Loading description…" || desc === "No description available.") {
+        if (!desc || desc === "Loading description..." || desc === "No description available.") {
           desc = await ensureDescription(job);
         }
         openEmailModal({

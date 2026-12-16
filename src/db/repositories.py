@@ -1,5 +1,5 @@
 """
-src/db/repositories.py — Deep dual-dialect storage helpers and domain repositories.
+src/db/repositories.py - Deep dual-dialect storage helpers and domain repositories.
 
 Hides SQLite vs PostgreSQL dialect probing (information_schema vs PRAGMA),
 DB availability checks, and raw SQL queries behind domain-level interfaces.

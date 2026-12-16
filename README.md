@@ -1,4 +1,4 @@
-# Karriere Pipeline 🚀
+# Karriere Pipeline
 
 [![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](https://www.python.org)
 [![Database](https://img.shields.io/badge/Database-PostgreSQL%20%7C%20SQLite%20fallback-336791.svg)](https://www.postgresql.org)
@@ -8,27 +8,27 @@
 [![Security & Privacy](https://img.shields.io/badge/Privacy-Multi--User%20SaaS%20%7C%20Tenant%20Isolation-success.svg)](#privacy-and-network-data-flow)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-An autonomous, multi-user SaaS career intelligence engine and end-to-end job application pipeline built for the German software and engineering job market. It continuously scrapes jobs across 9 major portals (plus ATS boards discovered via the browser extension), normalizes and deduplicates listings in PostgreSQL (SQLite fallback for local dev), evaluates role fit against your private candidate profile using multi-provider LLMs, and automatically synthesizes tailored, ATS-compliant LaTeX CVs and DIN 5008 cover letters — tracked in a cloud dashboard at https://karriere-pipeline.duckdns.org.
+An autonomous, multi-user SaaS career intelligence engine and end-to-end job application pipeline built for the German software and engineering job market. It continuously scrapes jobs across 9 major portals (plus ATS boards discovered via the browser extension), normalizes and deduplicates listings in PostgreSQL (SQLite fallback for local dev), evaluates role fit against your private candidate profile using multi-provider LLMs, and automatically synthesizes tailored, ATS-compliant LaTeX CVs and DIN 5008 cover letters, tracked in a cloud dashboard at https://karriere-pipeline.duckdns.org.
 
 ---
 
-## 🏛️ Current Architecture (November 2026)
+## Current Architecture (November 2026)
 
 > This is now a **multi-user SaaS**, not the single-user local tool the rest of this README originally described. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full picture.
 
-- **Hosting:** Oracle Cloud (ARM Ampere) behind Caddy with automatic SSL — `https://karriere-pipeline.duckdns.org`
+- **Hosting:** Oracle Cloud (ARM Ampere) behind Caddy with automatic SSL (`https://karriere-pipeline.duckdns.org`)
 - **Auth:** JWT (JWKS) + Google OAuth; tiers and quotas with per-user tenant isolation (Postgres RLS)
 - **Database:** PostgreSQL primary via `DATABASE_URL` (`karriere-postgres` container on the `web-proxy` network); SQLite (`data/karriere.db`) is only the local-dev fallback
 - **Deduplication:** 5-tier unified cross-portal dedup engine (`src/core/dedup.py`) resolving tracking parameters, ATS requisition IDs, normalized entities, location keys, and fuzzy title matching
 - **AI Auto-Tune:** Grounded resume parsing and automated filter rule generation with keyword exclusion guardrails (`src/ai/resume_parser.py`)
-- **Alerts:** Telegram (scrape summaries, zero-yield warnings, quota notices) — replaces the earlier WhatsApp plan
+- **Alerts:** Telegram (scrape summaries, zero-yield warnings, quota notices), replacing the earlier WhatsApp plan
 - **Browser extension:** "Sarathi" (Chrome MV3, `extension/`) autofills ATS application forms (Greenhouse, Workday, Lever, Personio, Ashby, SmartRecruiters) with a Playwright autofill engine and learns new ATS seeds from visited job pages
 - **Backups:** scheduled backups to Cloudflare R2 (`src/core/r2_storage.py`)
-- **Deploy & CI/CD:** Dual-branch automation — automated DEV deployment on `dev` push, multi-arch Docker build (`ghcr.io`) and zero-downtime production deployment on `main` push (with graceful secret check fallback)
+- **Deploy & CI/CD:** Dual-branch automation: automated DEV deployment on `dev` push, multi-arch Docker build (`ghcr.io`), and zero-downtime production deployment on `main` push (with graceful secret check fallback)
 
 ---
 
-## 🏗️ End-to-End System Architecture
+## End-to-End System Architecture
 
 ```mermaid
 flowchart TD
@@ -82,7 +82,7 @@ flowchart TD
 
 ---
 
-## 🌟 Key Technical Highlights
+## Key Technical Highlights
 
 ### 1. Resilient Multi-Portal Scraping with 5-Tier Deduplication
 Job search platforms enforce strict anti-bot measures and IP reputation filters. Karriere Pipeline leverages:
@@ -112,18 +112,18 @@ Job search platforms enforce strict anti-bot measures and IP reputation filters.
 
 ---
 
-## 🔒 Privacy and Network Data Flow
+## Privacy and Network Data Flow
 
 Karriere Pipeline is a **multi-user SaaS**: the same pipeline runs in two modes, and where your data lives depends on which one you use.
 
 - **Local mode (single user, your machine):** your personal contact details, address, phone number, work history, and custom LaTeX templates live in gitignored files (`user_profile.yml`, `templates/`, `data/`, `applications/`, `.env`) and never leave your machine except for the LLM API calls below. The SQLite fallback (`data/karriere.db`) is used when `DATABASE_URL` is unset.
-- **Cloud mode (production, Oracle Cloud):** the deployment bind-mounts those same files into the container (`docker-compose.yml` mounts `./data`, `./applications`, `./templates`, `user_profile.yml`, `filter_config.yml`), and candidate data lives in cloud Postgres (`karriere-postgres` via `DATABASE_URL`) under per-user tenant isolation (Postgres RLS). Your profile and applications are therefore stored on a server you operate — do not deploy cloud mode with data you would not put on that server.
+- **Cloud mode (production, Oracle Cloud):** the deployment bind-mounts those same files into the container (`docker-compose.yml` mounts `./data`, `./applications`, `./templates`, `user_profile.yml`, `filter_config.yml`), and candidate data lives in cloud Postgres (`karriere-postgres` via `DATABASE_URL`) under per-user tenant isolation (Postgres RLS). Your profile and applications are therefore stored on a server you operate; do not deploy cloud mode with data you would not put on that server.
 - **AI Requests**: During matching and document generation, only the relevant candidate profile text and job description are transmitted to your configured LLM API (Google Gemini, Groq, or OpenRouter). No third-party servers store your data.
 - **Git Synchronization Security**: Automatic Git push routines can be disabled via `compile --no-push` or setting `KARRIERE_GIT_SYNC=false`. Always keep private tracking repositories strictly **Private** on GitHub.
 
 ---
 
-## 📁 Repository Structure
+## Repository Structure
 
 ```text
 karriere-pipeline/
@@ -207,15 +207,15 @@ karriere-pipeline/
 ├── templates_example/         # Sanitized LaTeX templates (CV & Cover Letter)
 ├── filter_config.example.yml  # Example search keywords & portal settings
 ├── user_profile.example.yml   # Template for your private candidate profile
-├── tests/                     # Comprehensive test suite (pytest)
+├── tests/                     # Test suite (pytest)
 ├── main.py                    # Unified CLI command interface
 ├── pyproject.toml             # Packaging metadata & CLI tool registration
-└── README.md                  # Comprehensive documentation
+└── README.md                  # Project documentation
 ```
 
 ---
 
-## 🛠️ Getting Started
+## Getting Started
 
 ### 1. Prerequisites
 - **Python 3.10+** (3.11 or 3.12 recommended)
@@ -264,7 +264,7 @@ Open `user_profile.yml` and enter your verified background, technical skills, de
 # omit it locally to use the SQLite fallback)
 DATABASE_URL=postgresql://karriere:CHANGE_ME@karriere-postgres:5432/karriere
 
-# JWT signing secret — generate a fresh one, never reuse an example value:
+# JWT signing secret (generate a fresh one, never reuse an example value):
 python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 # → paste the output as JWT_SECRET_KEY in .env
 ```
@@ -273,7 +273,7 @@ For a multi-user deployment also set `MULTI_USER_MODE=true` (the default in `.en
 
 ---
 
-## 💻 CLI Command Reference
+## CLI Command Reference
 
 Karriere Pipeline provides a unified CLI tool:
 
@@ -305,7 +305,7 @@ Karriere Pipeline provides a unified CLI tool:
 Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)** (or `/app/`) to:
 - Review AI-scored and categorized job matches.
 - Click **Generate CV** on any row to directly trigger Gemini synthesis (automatically queued sequentially to prevent rate limits).
-- Click **✓ Generated** once ready to open tailored CV and cover letter PDFs directly.
+- Click **Generated** once ready to open tailored CV and cover letter PDFs directly.
 - Track application status (Prepared, Applied, Interviewed, Rejected).
 
 ### 4. Compile LaTeX to PDFs
@@ -359,7 +359,7 @@ Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)** (or `/app/`) to:
 
 ---
 
-## 🐳 Docker Deployment
+## Docker Deployment
 
 The production deployment runs on Oracle Cloud via Docker Compose (see [ARCHITECTURE.md](ARCHITECTURE.md)). The `karriere` service connects to the external `karriere-postgres` container on the `web-proxy` network through `DATABASE_URL`:
 
@@ -376,7 +376,7 @@ The image (`ghcr.io/toya62/karriere-pipeline:latest`) is built by `.github/workf
 
 ---
 
-## 🧪 Test Suite
+## Test Suite
 
 Run the automated test suite covering scrapers hygiene, config loading, matching fallbacks, security gates, and frontend UI:
 
@@ -393,5 +393,5 @@ cd ..
 
 ---
 
-## 📄 License
+## License
 This project is open-source and licensed under the [MIT License](LICENSE).

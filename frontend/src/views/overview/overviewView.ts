@@ -247,7 +247,7 @@ export async function mountOverviewView(root: HTMLElement): Promise<() => void> 
     } catch (error) {
       contentEl.innerHTML = `
         <div class="kjc-dash-error">
-          <div>Couldn’t load overview metrics (${escapeHtml(String(error))}).</div>
+          <div>Couldn't load overview metrics (${escapeHtml(String(error))}).</div>
           <button type="button" class="kjc-dash-refresh-btn" id="kjc-overview-retry">Retry</button>
         </div>
       `;

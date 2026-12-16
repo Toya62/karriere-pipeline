@@ -1,5 +1,5 @@
 """
-utils.py  —  Low-level text utilities 
+utils.py  -  Low-level text utilities 
 
 Import from here for any text cleaning or URL normalisation.
 """

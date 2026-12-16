@@ -1,5 +1,5 @@
 """
-src/generators/application.py — ATS-Tailored Application Generator
+src/generators/application.py - ATS-Tailored Application Generator
 
 Generates deeply tailored CV and Cover Letter LaTeX files for a specific job,
 using the full job description for ATS keyword optimization.
@@ -234,7 +234,7 @@ def _build_generation_prompt(
 - For language proficiencies: use `Englisch: C1 (Fließend) | Deutsch: B2 (aktiv in Entwicklung)`."""
 
     if user_id > 1:
-        step2_experience = """  - **Work Experience Depth & Bullets (EXPAND on Page 1 — MANDATORY)**:
+        step2_experience = """  - **Work Experience Depth & Bullets (EXPAND on Page 1 - MANDATORY)**:
     * Include all verified roles from the Candidate Profile on PAGE 1 with substantive bullet points.
     * Provide 2 to 3 substantive bullet points per role, highlighting achievements relevant to the target job.
     * Format each bullet with a bold keyword prefix (e.g. `\\item \\textbf{Skill}: ...`).
@@ -249,7 +249,7 @@ def _build_generation_prompt(
 - EXACTLY ONE \\clearpage in CV, placed immediately before \\section{Ausgewählte Projekte} (or Selected Projects).
 - Cover Letter: Strictly 1 page."""
     else:
-        step2_experience = """  - **Work Experience Depth & Bullets (EXPAND on Page 1 — MANDATORY)**:
+        step2_experience = """  - **Work Experience Depth & Bullets (EXPAND on Page 1 - MANDATORY)**:
     * Include ALL 5 verified roles on PAGE 1: Hochschule Koblenz, Bosch Werkstudent, Bosch Praktikant, RE DEPOSIT Solutions GmbH, CloudSewa. NEVER omit or push roles onto Page 2!
     * MUST provide 13 to 14 total bullet points across all 5 roles:
       - Hochschule Koblenz: exactly 3 substantive bullets (APIs + ETL/Pipelines + CI/CD/QA).
@@ -263,7 +263,7 @@ def _build_generation_prompt(
   - **Page Break Contract**: Put `\\clearpage` immediately after the 5th role (CloudSewa) and directly BEFORE `\\section{Ausgewählte Projekte}` (or `Selected Projects`).
   - **Page 2 Content**:
     * **Project Selection**: Highlight 3 key projects matching the job's domain from the verified profile (with clickable GitHub links and `\\needspace{3\\baselineskip}` before each project). Provide a substantive 2-3 line description per project.
-    * **Education & Coursework**: Degrees MUST be exactly `M.Sc. Computer Science` (TU Ilmenau) and `B.Sc. Computer Science` (Lovely Professional University). Include Master thesis title: „Metamorphosis -- A seamless mapping of stream processing pipelines between development and execution frameworks“ (PyFlink, Apache Flink). Include Vertiefungsfächer / Coursework Highlights: Software Architectures (1,0), CMake Internals (1,0), Advanced Database Systems (2,0), PyFlink Research (2,0), Software Safety (2,0).
+    * **Education & Coursework**: Degrees MUST be exactly `M.Sc. Computer Science` (TU Ilmenau) and `B.Sc. Computer Science` (Lovely Professional University). Include Master thesis title: „Metamorphosis -- A seamless mapping of stream processing pipelines between development and execution frameworks" (PyFlink, Apache Flink). Include Vertiefungsfächer / Coursework Highlights: Software Architectures (1,0), CMake Internals (1,0), Advanced Database Systems (2,0), PyFlink Research (2,0), Software Safety (2,0).
     * **Technical Skills**: Structured categories + Languages.
   - **Page Budget**: Ensure the CV fills strictly 2 pages (Page 1 = Header + Profil + 5 Roles; Page 2 = Projects + Education + Skills). Never 1 page, never 3 pages."""
         extra_rules = """- CV: Strictly 2 pages. Page 1 = Header + Profil + all 5 jobs. Page 2 = Projects + Education + Skills.
@@ -273,7 +273,7 @@ def _build_generation_prompt(
 
     return f"""You create accurate, ATS-readable application documents. Candidate facts may only come from the verified profile below; never infer or invent employers, degrees, dates, achievements, skills, language levels, authorization, availability, or relocation preferences.
 
-=== ABSOLUTE RULES (FROM AGENTS.MD — NEVER VIOLATE) ===
+=== ABSOLUTE RULES (FROM AGENTS.MD - NEVER VIOLATE) ===
 {agents_rules}
 
     === VERIFIED CANDIDATE PROFILE (ONLY SOURCE OF CANDIDATE FACTS) ===
@@ -289,22 +289,22 @@ Today's Date: {today_str}
 
 {lang_contract}
 
-=== FULL JOB DESCRIPTION (READ EVERY WORD — THIS IS YOUR ATS KEYWORD SOURCE) ===
+=== FULL JOB DESCRIPTION (READ EVERY WORD - THIS IS YOUR ATS KEYWORD SOURCE) ===
 {description}
 
 === ATS OPTIMIZATION STRATEGY (CRITICAL FOR INTERVIEW CONVERSION) ===
 
-**Step 1 — ATS Keyword Extraction**: Before writing, mentally extract the Top 10-15 hard skill keywords and
+**Step 1 - ATS Keyword Extraction**: Before writing, mentally extract the Top 10-15 hard skill keywords and
 the Top 5 soft skill phrases from the job description above. These MUST appear naturally in both documents.
 
-**Step 2 — CV Tailoring & Strict 2-Page Layout Architecture**:
+**Step 2 - CV Tailoring & Strict 2-Page Layout Architecture**:
   - **Kurzprofil/Summary (REWRITE)**: Write a 2-3 sentence summary that directly addresses the job's #1 requirement
     using only verified facts from the profile. Mirror relevant JD terminology without claiming unverified experience.
   - **Skills Matrix (REORDER)**: Place the employer's requested tools FIRST in each skill category line.
     Example: If JD says "Kubernetes, Docker, Terraform" → list them first under DevOps & Cloud.
 {step2_experience}
 
-**Step 3 — Cover Letter Tailoring ("Bridge & Convince" Architecture)**:
+**Step 3 - Cover Letter Tailoring ("Bridge & Convince" Architecture)**:
   - **Ban list (strictly forbidden openings)**:
     * `"Mit großem Interesse"`, `"mit großem Interesse"`, `"I am writing to express"`, `"Sehr geehrte Damen und Herren, ich bewerbe mich hiermit"`, `"I would like to apply for"`, `"Hiermit bewerbe ich mich"`. If model emits any, regenerate.
   - **Paragraph 1 (The Technical Hook, mandatory)**:
@@ -312,10 +312,10 @@ the Top 5 soft skill phrases from the job description above. These MUST appear n
     * For English: Open immediately with: `For your {{JD-specific pipeline/product/system}} at {company}, I bring two core strengths: {{verified strength A}} and {{verified strength B}}.` No preamble, no conversational fluff.
   - **Paragraph 2-3 (Technical Anchor Evidence)**:
     * Connect verified achievements directly to the JD's technical challenges. Focus on 1-2 major accomplishments based on profile. Use only profile-supported details.
-  - **Paragraph 4 (Proactive Gap-Bridging — Zero Apologies)**:
+  - **Paragraph 4 (Proactive Gap-Bridging - Zero Apologies)**:
     * When secondary/adjacent tools are mentioned in JD (e.g. Azure vs AWS, Celonis vs Nextflow), frame as foundational mastery enabling rapid onboarding (per AGENTS.md Rule 3).
   - **Close**: Confident closing stating immediate availability, 100% Germany-wide relocation readiness, and eagerness for technical interview.
-  - **Grammar & Verb Agreement**: Subject-verb agreement must be strictly correct. First-person singular verbs in German end in `-e` or stem, NEVER `-en` (`ich verfolge`, `ich arbeite`, `ich entwickle`, `ich bringe` — NEVER `verfolgen ich`, `bringen ich`, `haben ich`).
+  - **Grammar & Verb Agreement**: Subject-verb agreement must be strictly correct. First-person singular verbs in German end in `-e` or stem, NEVER `-en` (`ich verfolge`, `ich arbeite`, `ich entwickle`, `ich bringe` - NEVER `verfolgen ich`, `bringen ich`, `haben ich`).
   - If a required tool is not in the profile, do not imply experience with it; describe adjacent experience only when verified.
   - State availability or relocation flexibility only if present in the profile.
   - **MUST fit on exactly 1 page**.
@@ -338,7 +338,7 @@ Return EXACTLY this JSON structure (no markdown fences, no extra text):
 
 CRITICAL LATEX RULES:
 - Escape ALL special characters: \\_ for underscore, \\& for ampersand, \\% for percent, \\# for hash, \\$ for dollar
-- NEVER use raw Unicode guillemets (» «) — use „..." or \\glqq ...\\grqq for German quotes
+- NEVER use raw Unicode guillemets (» «) - use „..." or \\glqq ...\\grqq for German quotes
 - Use \\usepackage{{fontspec}} (NEVER fontenc T1 or inputenc)
 - ALL bullet points MUST be inside \\begin{{itemize}}...\\end{{itemize}} environments
 - German ß MUST be preserved (never SS)
@@ -526,7 +526,7 @@ def generate_application(
         # 1. Detect language
         if not language:
             language = _detect_language(position, description)
-        logger.info(f"Generating application: {company} — {position} [lang={language}]")
+        logger.info(f"Generating application: {company} - {position} [lang={language}]")
 
         # 2. Select template archetype
         archetype = _select_template_archetype(position, description)

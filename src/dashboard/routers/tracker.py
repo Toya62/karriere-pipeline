@@ -782,7 +782,7 @@ def get_funnel_stats(
                 return True
             df = full_df[full_df.apply(_in_date_range, axis=1)].copy()
 
-        # Bug #2: one counting function for both windows — the windowed stages
+        # Bug #2: one counting function for both windows - the windowed stages
         # (df) and the all-time stages (full_df) come from the same snapshot,
         # so the windowed figure can never exceed the all-time figure.
         def _stage_counts(frame) -> dict:
@@ -928,8 +928,8 @@ def get_funnel_stats(
                 else:
                     total_jobs = 0
 
-            # Bug #2: all-time twin of the query above — same table, same
-            # scope, no date window — so both numbers come from one snapshot.
+            # Bug #2: all-time twin of the query above - same table, same
+            # scope, no date window - so both numbers come from one snapshot.
             if is_admin:
                 cur.execute("SELECT COUNT(*) FROM jobs j")
                 row = cur.fetchone()

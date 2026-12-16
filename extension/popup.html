@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <title>Sarathi — ATS Form Assistant</title>
+  <title>Sarathi - ATS Form Assistant</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 
@@ -12,7 +12,7 @@
     <!-- Header -->
     <header class="sarathi-header">
       <div class="sarathi-brand">
-        <div class="sarathi-logo">⚡</div>
+        <div class="sarathi-logo"></div>
         <div class="sarathi-title-group">
           <h1>Sarathi</h1>
           <span class="sarathi-subtitle">ATS Auto-Fill & AI Copilot</span>
@@ -20,14 +20,14 @@
       </div>
       <div class="sarathi-status" id="server-status" title="Connecting to dashboard...">
         <span class="status-dot"></span>
-        <span class="status-text" id="status-text">Checking…</span>
+        <span class="status-text" id="status-text">Checking...</span>
       </div>
     </header>
 
     <!-- Cloud Dashboard Connection Bar -->
     <div class="dashboard-banner" id="dashboard-banner">
       <div class="dash-info">
-        <span class="dash-icon">☁️</span>
+        <span class="dash-icon"></span>
         <div class="dash-details">
           <span class="dash-title">Karriere Cloud Dashboard</span>
           <span class="dash-host">karriere-pipeline.duckdns.org</span>
@@ -40,11 +40,11 @@
     <div class="sarathi-user-bar" id="user-bar">
       <div class="user-info" id="user-info">
         <span class="user-badge" id="user-tier">PRO</span>
-        <span class="user-email" id="user-email">Checking session…</span>
+        <span class="user-email" id="user-email">Checking session...</span>
       </div>
       <div class="user-bar-actions">
         <button type="button" class="btn btn-xs btn-ghost" id="btn-sync-session"
-          title="Auto-sync authentication from any open dashboard tab">⚡ Sync</button>
+          title="Auto-sync authentication from any open dashboard tab">Sync</button>
         <button type="button" class="btn btn-xs btn-outline" id="btn-auth-toggle">Login</button>
       </div>
     </div>
@@ -55,7 +55,7 @@
         <h3 id="auth-title">Sign In to Karriere</h3>
         <button type="button" class="btn-close-drawer" id="btn-close-auth">✕</button>
       </div>
-      <p class="auth-tip">Tip: If you're already logged in to Karriere in your browser, click <strong>"⚡ Sync"</strong>
+      <p class="auth-tip">Tip: If you're already logged in to Karriere in your browser, click <strong>"Sync"</strong>
         above for 1-click login without typing password.</p>
       <div class="auth-form">
         <input type="email" id="auth-email" placeholder="Email" autocomplete="username">
@@ -71,18 +71,18 @@
     <!-- Active Tab & Job Card (Simplify-style) -->
     <div class="job-card" id="job-card">
       <div class="job-card-top">
-        <div class="job-avatar" id="job-avatar">🏢</div>
+        <div class="job-avatar" id="job-avatar"></div>
         <div class="job-info">
-          <h2 class="job-position" id="job-position">Scanning job…</h2>
+          <h2 class="job-position" id="job-position">Scanning job...</h2>
           <div class="job-meta">
-            <span class="job-company" id="job-company">Detecting portal…</span>
+            <span class="job-company" id="job-company">Detecting portal...</span>
             <span class="job-meta-dot">·</span>
-            <span class="badge badge-portal" id="detected-portal">Detecting…</span>
+            <span class="badge badge-portal" id="detected-portal">Detecting...</span>
           </div>
         </div>
       </div>
       <div class="job-card-footer">
-        <span class="badge badge-subtle" id="app-status">Checking CRM…</span>
+        <span class="badge badge-subtle" id="app-status">Checking CRM...</span>
         <button type="button" class="btn btn-xs btn-outline hidden" id="btn-mark-applied" title="Mark this application as Applied in CRM">✓ Mark Applied</button>
       </div>
     </div>
@@ -90,7 +90,7 @@
     <!-- Hero Autofill Button (Simplify-style) -->
     <div class="hero-autofill-section">
       <button class="btn btn-hero" id="btn-fill-all" title="Unified 1-click auto-fill: Verified profile facts + ATS attachments + AI screening questions">
-        <span class="btn-icon">⚡</span>
+        <span class="btn-icon"></span>
         <span class="btn-label" id="btn-fill-label">Autofill This Page</span>
       </button>
       <div class="autofill-notice" id="autofill-notice">
@@ -104,10 +104,10 @@
       <div class="doc-card" id="doc-card-resume">
         <div class="doc-card-header">
           <div class="doc-card-title">
-            <span class="doc-card-icon">📄</span>
+            <span class="doc-card-icon"></span>
             <span class="doc-card-label">Resume</span>
           </div>
-          <span class="badge badge-subtle" id="cv-type-badge">Checking…</span>
+          <span class="badge badge-subtle" id="cv-type-badge">Checking...</span>
         </div>
         <div class="doc-card-body">
           <div class="doc-pill">
@@ -121,10 +121,10 @@
       <div class="doc-card" id="doc-card-cover">
         <div class="doc-card-header">
           <div class="doc-card-title">
-            <span class="doc-card-icon">✍️</span>
+            <span class="doc-card-icon"></span>
             <span class="doc-card-label">Cover Letter</span>
           </div>
-          <span class="badge badge-subtle" id="cover-type-badge">Checking…</span>
+          <span class="badge badge-subtle" id="cover-type-badge">Checking...</span>
         </div>
         <div class="doc-card-body">
           <div class="doc-pill">
@@ -148,12 +148,12 @@
       <div class="action-sub-grid">
         <button class="btn btn-secondary" id="btn-attach-files"
           title="Upload tailored CV & Cover Letter PDFs into file inputs">
-          <span class="btn-icon">📎</span>
+          <span class="btn-icon"></span>
           <span class="btn-label">Attach Docs</span>
         </button>
         <button class="btn btn-secondary" id="btn-inspect-fields"
           title="Scan current webpage and preview fillable inputs">
-          <span class="btn-icon">🔍</span>
+          <span class="btn-icon"></span>
           <span class="btn-label">Inspect Form</span>
         </button>
       </div>
@@ -163,29 +163,29 @@
         <span class="badge badge-subtle" id="learned-count">0</span>
         <button type="button" class="btn-link" id="btn-view-memory" title="View remembered questions">Manage</button>
         <button type="button" class="btn btn-xs btn-ghost" id="btn-remember-form" style="margin-left:auto;"
-          title="Snapshot and save filled form answers to learned memory">💾 Save Answers</button>
+          title="Snapshot and save filled form answers to learned memory">Save Answers</button>
       </div>
     </div>
 
     <!-- Form Inspection Drawer (Hidden by default) -->
     <div class="inspect-drawer hidden" id="inspect-drawer">
       <div class="drawer-header">
-        <h4>🔍 Detected Form Fields</h4>
+        <h4>Detected Form Fields</h4>
         <button type="button" class="btn-close-drawer" id="btn-close-inspect">✕</button>
       </div>
       <div class="inspect-body" id="inspect-content">
-        Scanning active webpage…
+        Scanning active webpage...
       </div>
     </div>
 
     <!-- Learned Memory Drawer (Hidden by default) -->
     <div class="memory-drawer hidden" id="memory-drawer">
       <div class="drawer-header">
-        <h4>🧠 Saved Field Memory</h4>
+        <h4>Saved Field Memory</h4>
         <button type="button" class="btn-close-drawer" id="btn-close-memory">✕</button>
       </div>
       <div class="memory-body" id="memory-content">
-        Loading saved answers…
+        Loading saved answers...
       </div>
       <div class="drawer-footer">
         <button type="button" class="btn btn-xs btn-danger" id="btn-clear-memory">Clear All Memory</button>
@@ -197,7 +197,7 @@
 
     <!-- Settings Accordion -->
     <details class="sarathi-settings">
-      <summary>⚙️ Custom Server Settings</summary>
+      <summary>Custom Server Settings</summary>
       <div class="settings-body">
         <label for="input-dashboard-url">Dashboard API Endpoint</label>
         <div class="url-input-group">

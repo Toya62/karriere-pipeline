@@ -1,5 +1,5 @@
 """
-src/dashboard/lookup_service.py — Tenant-scoped document & ATS slug lookup helpers.
+src/dashboard/lookup_service.py - Tenant-scoped document & ATS slug lookup helpers.
 """
 
 import os

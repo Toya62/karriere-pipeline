@@ -1,4 +1,4 @@
-/** Generation drawer for the Jobs view — supports both CV/Cover Letter and Email drafting. */
+/** Generation drawer for the Jobs view - supports both CV/Cover Letter and Email drafting. */
 
 import type { JobRecord } from "../../api/types";
 import { api } from "../../api/client";
@@ -102,7 +102,7 @@ export function createJobGenDrawer(): JobGenDrawer {
   const renderGenerating = (taskKey: string, status?: string, queuePos?: number): string => `
     <div class="kjc-gen-generating">
       <div class="kjc-gen-spinner"></div>
-      <p>${status === "queued" ? `Waiting in queue (position #${queuePos || 1})…` : "Generating ATS-tailored application…"}</p>
+      <p>${status === "queued" ? `Waiting in queue (position #${queuePos || 1})...` : "Generating ATS-tailored application..."}</p>
       <p class="kjc-gen-task-key">Task: ${escapeHtml(taskKey)}</p>
       <div class="kjc-gen-progress" data-gen-progress>${status === "queued" ? "Waiting for turn..." : ""}</div>
     </div>`;
@@ -117,7 +117,7 @@ export function createJobGenDrawer(): JobGenDrawer {
           <div class="kjc-gen-links">
             ${result.cv_path ? `<a href="${escapeHtml(normalizePdfHref(result.cv_path))}" target="_blank" class="kjc-link-btn" style="display:inline-flex;align-items:center;gap:5px;">${renderIcon("FileText", { size: 14 })} Open CV</a>` : ""}
             ${result.cover_path ? `<a href="${escapeHtml(normalizePdfHref(result.cover_path))}" target="_blank" class="kjc-link-btn" style="display:inline-flex;align-items:center;gap:5px;">${renderIcon("FileSignature", { size: 14 })} Open Cover Letter</a>` : ""}
-            <button type="button" class="kjc-link-btn" data-role="switch-to-email" style="cursor:pointer; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary);">✉️ Draft Email</button>
+            <button type="button" class="kjc-link-btn" data-role="switch-to-email" style="cursor:pointer; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary);">Draft Email</button>
           </div>
         </div>`;
     }
@@ -246,7 +246,7 @@ export function createJobGenDrawer(): JobGenDrawer {
     stopPolling();
     currentJob = job;
     if (!titleEl || !bodyEl) return;
-    titleEl.textContent = `${job.company ?? ""} — ${job.title ?? ""}`;
+    titleEl.textContent = `${job.company ?? ""} - ${job.title ?? ""}`;
     bodyEl.innerHTML = renderAppForm(job);
     wireAppForm();
     element.classList.remove("hidden");

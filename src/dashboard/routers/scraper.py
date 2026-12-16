@@ -47,7 +47,7 @@ _SERVER_PATH_RE = re.compile(
 # Server-startup noise that lands in pipeline logs when the process imports
 # src.db.database without ADMIN_EMAIL configured. The underlying fix is
 # setting ADMIN_EMAIL in the server .env (out of reach of this change); the
-# line is dropped from the browser-facing tail only — the log file on disk
+# line is dropped from the browser-facing tail only - the log file on disk
 # is untouched, so the warning stays visible server-side.
 _STARTUP_NOISE = ("ADMIN_EMAIL is not set",)
 
@@ -221,7 +221,7 @@ def matcher_logs(
         with open(log_path, 'r', encoding='utf-8', errors='ignore') as f:
             lines = f.readlines()
             last_lines = "".join(lines[-300:])
-        # Bug #10: see scraper_logs — redacted tail to the browser, full log
+        # Bug #10: see scraper_logs - redacted tail to the browser, full log
         # stays on disk.
         return {"success": True, "logs": _sanitize_log_text(last_lines), "total_lines": len(lines), "guest": False}
     except Exception as e:

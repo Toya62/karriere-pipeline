@@ -50,8 +50,7 @@ export function openExtensionInstallModal(): void {
       <div style="padding: 20px 24px; border-bottom: 1px solid rgba(148, 163, 184, 0.15); display: flex; align-items: flex-start; justify-content: space-between;">
         <div style="display: flex; align-items: center; gap: 10px;">
           <div style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem;">
-            🧩
-          </div>
+            </div>
           <div>
             <h2 style="margin: 0; font-size: 1.2rem; font-weight: 700; color: #f8fafc;">
               Install Sarathi ATS Assistant
@@ -167,7 +166,7 @@ export function openExtensionInstallModal(): void {
 
         <!-- Automatic Authentication Notice -->
         <div style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 8px; padding: 12px 14px; display: flex; align-items: center; gap: 10px;">
-          <span style="font-size: 1.1rem;">🔒</span>
+          <span style="font-size: 1.1rem;"></span>
           <span style="font-size: 0.78rem; color: #6ee7b7; line-height: 1.35;">
             <strong>Zero Configuration:</strong> Sarathi connects to your active dashboard session automatically via browser cookies.
           </span>

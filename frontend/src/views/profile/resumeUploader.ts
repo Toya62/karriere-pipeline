@@ -54,20 +54,20 @@ export function mountResumeUploader(
         <!-- AI Progress Display (Hidden until upload) -->
         <div id="kjc-parse-progress" class="kjc-parse-progress" style="display: none;">
           <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem;">
-            <span id="kjc-progress-title" style="font-weight: 600; color: var(--accent-primary);">Analyzing Resume with AI…</span>
+            <span id="kjc-progress-title" style="font-weight: 600; color: var(--accent-primary);">Analyzing Resume with AI...</span>
             <span id="kjc-progress-pct" style="font-weight: 600; color: var(--accent-primary);">30%</span>
           </div>
           <div class="kjc-progress-bar-track">
             <div id="kjc-progress-bar-fill" class="kjc-progress-bar-fill" style="width: 30%;"></div>
           </div>
           <div id="kjc-step-1" class="kjc-progress-step active">
-            <span>📄</span> <span>Extracting document text &amp; verified career timeline…</span>
+            <span></span> <span>Extracting document text &amp; verified career timeline...</span>
           </div>
           <div id="kjc-step-2" class="kjc-progress-step">
-            <span>🧠</span> <span>AI analyzing work history, engineering skills &amp; domain…</span>
+            <span></span> <span>AI analyzing work history, engineering skills &amp; domain...</span>
           </div>
           <div id="kjc-step-3" class="kjc-progress-step">
-            <span>🎯</span> <span>Synthesizing target job titles &amp; scraping recommendations…</span>
+            <span></span> <span>Synthesizing target job titles &amp; scraping recommendations...</span>
           </div>
         </div>
 
@@ -199,7 +199,7 @@ export function mountResumeUploader(
 
   function showError(msg: string) {
     if (errorBox) {
-      errorBox.textContent = `❌ ${msg}`;
+      errorBox.textContent = `${msg}`;
       errorBox.style.display = "block";
     }
   }

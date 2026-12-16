@@ -17,7 +17,7 @@ TITLE_RULES: list[tuple[str, list[str], str]] = [
         "REJECTED_EMPLOYMENT_TYPE",
         [r"werkstudent(?:in)?(?:en)?", r"working\s+student", r"praktikum", r"praktikant(?:in)?(?:nen)?",
          r"intern(?:ship)?s?", r"mini-?job(?:ber)?", r"geringfügig\w*",
-         r"master(?:\s*['’]?s)?\s*thesis", r"masterarbeit", r"bachelor(?:\s*['’]?s)?\s*thesis", r"bachelorarbeit",
+         r"master(?:\s*['']?s)?\s*thesis", r"masterarbeit", r"bachelor(?:\s*['']?s)?\s*thesis", r"bachelorarbeit",
          r"abschlussarbeit", r"diplomarbeit", r"post-?doc(?:toral)?\b", r"\bv\.?i\.?e\b", r"trainee\b"],
         "Title indicates a non-full-time/student/internship/thesis/postdoc/VIE role.",
     ),

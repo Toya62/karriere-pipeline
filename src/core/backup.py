@@ -1,5 +1,5 @@
 """
-src/core/backup.py — Automated Database & Applications Backup to S3 / Cloudflare R2.
+src/core/backup.py - Automated Database & Applications Backup to S3 / Cloudflare R2.
 Uploads:
   1. PostgreSQL dump (compressed .sql.gz) or SQLite snapshot
   2. Generated applications archive (.tar.gz of applications/ directory)

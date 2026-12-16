@@ -1,4 +1,4 @@
-# orchestrator.py — Pipeline core orchestrator
+# orchestrator.py - Pipeline core orchestrator
 
 import os
 import time
@@ -55,7 +55,7 @@ def finalise(
 ) -> None:
     """Persist a portal's filtered jobs into the database (PostgreSQL or SQLite).
 
-    The pipeline no longer writes CSVs — scrapers call save_jobs_to_db and
+    The pipeline no longer writes CSVs - scrapers call save_jobs_to_db and
     the dashboard reads from the database through the unified database layer. The latest/all-time CSV
     arguments and the filter_against_existing_catalog step are vestigial
     from the old CSV-first architecture and are removed here.
@@ -275,7 +275,7 @@ def run_scrape_linkedin(queries: list[str] = None, location: str = None, user_pr
             else:
                 li_df = apply_filters(li_df, is_linkedin=True)
         else:
-            logger.info("  No fresh unseen LinkedIn jobs in this run — finished fast without network waste.")
+            logger.info("  No fresh unseen LinkedIn jobs in this run - finished fast without network waste.")
 
     finalise(li_df, "LinkedIn", is_linkedin=True)
 

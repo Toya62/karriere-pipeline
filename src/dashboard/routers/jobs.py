@@ -118,7 +118,7 @@ def clean_jobs_df(df):
 
     # Cross-fill first_seen <-> date_posted only when the other column has a
     # real value. Never invent today's date for a job that has no timestamp
-    # at all — doing so made 1,189 un-dated rows appear under "Today Only".
+    # at all - doing so made 1,189 un-dated rows appear under "Today Only".
     if "first_seen" in df.columns:
         df["first_seen"] = df["first_seen"].replace(r'^\s*$', pd.NA, regex=True)
     else:

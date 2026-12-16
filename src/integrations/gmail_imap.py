@@ -578,7 +578,7 @@ def run_gmail_sync(
                 summary["queued"] += 1
                 if notify_telegram and cat in ("INTERVIEWED", "ACTION_REQUIRED"):
                     send_telegram_alert(
-                        f"[Needs Review — Unconfirmed AI Suggestion]\n"
+                        f"[Needs Review - Unconfirmed AI Suggestion]\n"
                         f"Category: {cat}\n"
                         f"Company: {ai_res['company'] or 'Unknown'}\n"
                         f"Subject: {msg.get('subject', '')}\n"

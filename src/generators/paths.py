@@ -1,5 +1,5 @@
 """
-src/generators/paths.py — Single locality for application file paths, task keys, and CRM notes.
+src/generators/paths.py - Single locality for application file paths, task keys, and CRM notes.
 """
 
 from dataclasses import dataclass

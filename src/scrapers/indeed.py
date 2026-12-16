@@ -1,5 +1,5 @@
 """
-scrapers/indeed.py  —  Indeed Germany scraper wrapper 
+scrapers/indeed.py  -  Indeed Germany scraper wrapper 
 
 Public API:
     scrape_indeed(title, results_wanted, hours_old) -> pd.DataFrame | None

@@ -55,7 +55,7 @@ export async function initAuthHeader(
         <span class="kjc-user-avatar" id="kjc-user-avatar">
           <span class="kjc-user-initials" id="kjc-user-initials">TP</span>
         </span>
-        <span class="kjc-user-name" id="kjc-user-name">Loading…</span>
+        <span class="kjc-user-name" id="kjc-user-name">Loading...</span>
         <span id="kjc-user-tier" class="kjc-tier-badge tier-pro" style="display:none;">PRO</span>
         <svg class="kjc-user-caret" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="4 6 8 10 12 6"></polyline>
@@ -409,7 +409,7 @@ export function openAuthModal(onSuccess?: () => void): void {
   const handleGoogleCredential = async (credential: string) => {
     errorBanner.style.display = "none";
     submitBtn.disabled = true;
-    submitBtn.textContent = "Connecting with Google…";
+    submitBtn.textContent = "Connecting with Google...";
 
     try {
       const resp = await api.auth.google(credential);
@@ -546,7 +546,7 @@ export function openAuthModal(onSuccess?: () => void): void {
     if (!email || !password) return;
 
     submitBtn.disabled = true;
-    submitBtn.textContent = "Connecting…";
+    submitBtn.textContent = "Connecting...";
     errorBanner.style.display = "none";
 
     try {
@@ -626,7 +626,7 @@ export function openAuthModal(onSuccess?: () => void): void {
         link?.addEventListener("click", async () => {
           if (!link) return;
           link.disabled = true;
-          link.textContent = "Sending…";
+          link.textContent = "Sending...";
           try {
             const res = await api.auth.resendVerification(email);
             if (fb) {
@@ -664,7 +664,7 @@ export function renderCheckInboxView(
         <button type="button" id="auth-modal-close" style="background:none;border:none;font-size:1.2rem;color:var(--text-muted);cursor:pointer;padding:4px 8px;border-radius:4px;line-height:1;">✕</button>
       </div>
       <div class="kjc-check-inbox-card">
-        <div style="width:58px;height:58px;border-radius:50%;background:rgba(56,189,248,0.15);border:1px solid rgba(56,189,248,0.3);display:flex;align-items:center;justify-content:center;font-size:28px;">✉️</div>
+        <div style="width:58px;height:58px;border-radius:50%;background:rgba(56,189,248,0.15);border:1px solid rgba(56,189,248,0.3);display:flex;align-items:center;justify-content:center;font-size:28px;"></div>
         <div style="font-weight:700;font-size:1.18rem;color:var(--text-primary);letter-spacing:-0.01em;">Check Your Inbox</div>
         <p style="font-size:0.88rem;color:var(--text-secondary);line-height:1.55;margin:0;max-width:340px;">
           We sent a verification link to <strong style="color:var(--text-primary);word-break:break-all;" id="inbox-email">${email}</strong>.<br/>
@@ -699,7 +699,7 @@ export function renderCheckInboxView(
   btnResend?.addEventListener("click", async () => {
     if (!btnResend) return;
     btnResend.disabled = true;
-    btnResend.textContent = "Sending…";
+    btnResend.textContent = "Sending...";
     try {
       const res = await api.auth.resendVerification(email);
       if (statusEl) {

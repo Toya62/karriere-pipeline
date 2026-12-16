@@ -112,8 +112,8 @@ export function createCrmDrawer(): CrmDrawer {
       const existing = String(record.description ?? "").trim();
       const isPrepared = !record.status || record.status.toLowerCase() === "prepared" || record.status.toLowerCase() === "draft";
       const submitActionBtn = isPrepared
-        ? `<button type="button" class="kjc-btn kjc-btn-primary" data-role="submit-app" style="background:var(--accent-success, #10b981);font-weight:600;">🚀 Submit Application</button>`
-        : `<button type="button" class="kjc-btn" data-role="submit-app">📤 Re-Submit / Log Send</button>`;
+        ? `<button type="button" class="kjc-btn kjc-btn-primary" data-role="submit-app" style="background:var(--accent-success, #10b981);font-weight:600;">Submit Application</button>`
+        : `<button type="button" class="kjc-btn" data-role="submit-app">Re-Submit / Log Send</button>`;
 
       const hasFiles = Boolean(record.cv_pdf_path || record.cover_pdf_path);
 
@@ -151,20 +151,20 @@ export function createCrmDrawer(): CrmDrawer {
         <div class="kjc-modal-action-bar" style="gap:8px;flex-wrap:wrap;">
           ${submitActionBtn}
           ${pkgBtn}
-          <button type="button" class="kjc-btn" data-role="email">✉️ Draft Recruiter Email</button>
+          <button type="button" class="kjc-btn" data-role="email">Draft Recruiter Email</button>
           ${cvLink}
           ${clLink}
           <button type="button" class="kjc-btn" data-role="generate" style="display:inline-flex;align-items:center;gap:6px;">${renderIcon("Zap", { size: 14 })} Re-Generate Files</button>
           ${jobUrlLink}
           <button type="button" class="kjc-btn" data-role="copy-desc" ${existing ? "" : "disabled"}>
-            📋 ${existing ? "Copy Description" : "Loading…"}
+            ${existing ? "Copy Description" : "Loading..."}
           </button>
         </div>
 
         <div class="kjc-modal-card kjc-copilot-card">
           <div class="kjc-card-title" style="display:flex;align-items:center;justify-content:space-between;">
             <div style="display:flex;align-items:center;gap:6px;">
-              <span style="font-size:16px;">✨</span>
+              <span style="font-size:16px;"></span>
               <strong>Application Form Copilot</strong>
               <span class="kjc-badge" style="font-size:10px;text-transform:uppercase;background:rgba(37,99,235,0.12);color:var(--accent-primary,#2563eb);padding:2px 6px;border-radius:4px;font-weight:600;">AI Assistant</span>
             </div>
@@ -172,17 +172,17 @@ export function createCrmDrawer(): CrmDrawer {
           <p class="kjc-copilot-subtitle">Paste questions from the company application portal (e.g. Workday / Greenhouse) to generate concise, tailored 2–4 sentence answers based on your profile & this job.</p>
 
           <div class="kjc-copilot-chips">
-            <button type="button" class="kjc-chip-btn sarathi-copilot-chip" data-copilot-preset="Why do you want to work at this company and what makes you interested in this position?">🎯 Why this role?</button>
-            <button type="button" class="kjc-chip-btn sarathi-copilot-chip" data-copilot-preset="Describe your relevant technical experience and key accomplishments that qualify you for this position.">🛠 Key tech experience</button>
-            <button type="button" class="kjc-chip-btn sarathi-copilot-chip" data-copilot-preset="What is your earliest possible start date, notice period, and relocation flexibility?">📍 Availability & Relocation</button>
-            <button type="button" class="kjc-chip-btn sarathi-copilot-chip" data-copilot-preset="What are your gross annual salary expectations?">💰 Salary expectations</button>
+            <button type="button" class="kjc-chip-btn sarathi-copilot-chip" data-copilot-preset="Why do you want to work at this company and what makes you interested in this position?">Why this role?</button>
+            <button type="button" class="kjc-chip-btn sarathi-copilot-chip" data-copilot-preset="Describe your relevant technical experience and key accomplishments that qualify you for this position.">Key tech experience</button>
+            <button type="button" class="kjc-chip-btn sarathi-copilot-chip" data-copilot-preset="What is your earliest possible start date, notice period, and relocation flexibility?">Availability & Relocation</button>
+            <button type="button" class="kjc-chip-btn sarathi-copilot-chip" data-copilot-preset="What are your gross annual salary expectations?">Salary expectations</button>
           </div>
 
           <div class="kjc-copilot-input-group">
             <textarea class="kjc-copilot-textarea" data-role="copilot-input" placeholder="Paste application form question here (or click a preset above, press Cmd+Enter to run)..." rows="2"></textarea>
             <div style="display:flex;justify-content:flex-end;margin-top:6px;">
               <button type="button" class="kjc-btn kjc-btn-primary sarathi-copilot-send" data-role="copilot-ask" style="display:inline-flex;align-items:center;gap:6px;">
-                <span>✨ Generate Answer</span>
+                <span>Generate Answer</span>
               </button>
             </div>
           </div>
@@ -190,7 +190,7 @@ export function createCrmDrawer(): CrmDrawer {
           <div class="kjc-copilot-result hidden" data-role="copilot-result">
             <div class="kjc-copilot-result-head">
               <span class="kjc-copilot-result-tag">Generated Answer</span>
-              <button type="button" class="kjc-btn kjc-btn-sm" data-role="copilot-copy">📋 Copy Answer</button>
+              <button type="button" class="kjc-btn kjc-btn-sm" data-role="copilot-copy">Copy Answer</button>
             </div>
             <div class="kjc-copilot-result-text" data-role="copilot-text"></div>
           </div>
@@ -201,7 +201,7 @@ export function createCrmDrawer(): CrmDrawer {
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
             Job Description
           </div>
-          <pre class="kjc-drawer-desc" data-role="desc">${existing ? escapeHtml(existing) : "Loading description…"}</pre>
+          <pre class="kjc-drawer-desc" data-role="desc">${existing ? escapeHtml(existing) : "Loading description..."}</pre>
         </div>`;
 
       const copyBtn = bodyEl.querySelector<HTMLButtonElement>("[data-role='copy-desc']");
@@ -275,10 +275,10 @@ export function createCrmDrawer(): CrmDrawer {
 
         if (copilotAskBtn) {
           copilotAskBtn.disabled = true;
-          copilotAskBtn.innerHTML = `<span>⏳ Generating…</span>`;
+          copilotAskBtn.innerHTML = `<span>⏳ Generating...</span>`;
         }
         if (copilotResultEl) copilotResultEl.classList.remove("hidden");
-        if (copilotTextEl) copilotTextEl.textContent = "Thinking & tailoring response based on your profile…";
+        if (copilotTextEl) copilotTextEl.textContent = "Thinking & tailoring response based on your profile...";
 
         const desc = descEl?.textContent?.trim() || String(record.description || "");
 
@@ -293,18 +293,18 @@ export function createCrmDrawer(): CrmDrawer {
             if (data.success && data.answer) {
               if (copilotTextEl) copilotTextEl.textContent = data.answer;
             } else {
-              if (copilotTextEl) copilotTextEl.textContent = "⚠️ " + (data.message || data.error || "Could not generate answer.");
+              if (copilotTextEl) copilotTextEl.textContent = "" + (data.message || data.error || "Could not generate answer.");
             }
           })
           .catch((err) => {
             if (token !== openToken) return;
-            if (copilotTextEl) copilotTextEl.textContent = "⚠️ Request failed: " + (err instanceof Error ? err.message : String(err));
+            if (copilotTextEl) copilotTextEl.textContent = "Request failed: " + (err instanceof Error ? err.message : String(err));
           })
           .finally(() => {
             if (token !== openToken) return;
             if (copilotAskBtn) {
               copilotAskBtn.disabled = false;
-              copilotAskBtn.innerHTML = `<span>✨ Generate Answer</span>`;
+              copilotAskBtn.innerHTML = `<span>Generate Answer</span>`;
             }
           });
       });

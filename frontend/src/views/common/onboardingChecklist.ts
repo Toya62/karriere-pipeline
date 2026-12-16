@@ -74,7 +74,7 @@ export function renderOnboardingChecklist(
     <div class="kjc-panel-head" style="gap: 8px; flex-wrap: wrap;">
       <h2>Getting started (${completedCount} of ${steps.length})</h2>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <button type="button" class="kjc-link-btn kjc-open-ext-guide" style="color:var(--primary);font-weight:600;white-space:nowrap;">Get Extension 🧩</button>
+        <button type="button" class="kjc-link-btn kjc-open-ext-guide" style="color:var(--primary);font-weight:600;white-space:nowrap;">Get Extension </button>
         <button type="button" class="kjc-link-btn kjc-dismiss-checklist" style="color:var(--fg-3);white-space:nowrap;">Dismiss</button>
       </div>
     </div>
