@@ -563,6 +563,14 @@ export function openAuthModal(onSuccess?: () => void): void {
           onSuccess?.();
           return;
         }
+        if (!sbErr && sbData.user) {
+          // Email confirmation required (mailer_autoconfirm is disabled): do not fall through to local register
+          renderCheckInboxView(modalOverlay, email, () => openAuthModal(onSuccess));
+          return;
+        }
+        if (sbErr && typeof sbErr.status === "number" && sbErr.status >= 400 && sbErr.status < 500) {
+          throw new Error(sbErr.message || "Registration failed");
+        }
       } else {
         const { data: sbData, error: sbErr } = await supabase.auth.signInWithPassword({
           email,

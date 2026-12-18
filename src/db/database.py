@@ -645,6 +645,20 @@ def _apply_migrations(cursor, is_pg: bool):
                 cursor.execute("ALTER TABLE users ADD COLUMN ai_routing_preference TEXT DEFAULT 'auto'")
         cursor.execute("INSERT INTO schema_migrations (version) VALUES (?)", ("012_user_ai_routing_preference",))
 
+    # Migration 013: drop legacy Supabase pg_net trigger when net schema is absent (e.g. local Postgres)
+    if "013_drop_broken_pg_net_user_trigger" not in applied:
+        if is_pg:
+            cursor.execute("""
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'net') THEN
+                    DROP TRIGGER IF EXISTS trg_new_user_resend ON users;
+                    DROP FUNCTION IF EXISTS notify_new_user_resend();
+                END IF;
+            END $$;
+            """)
+        cursor.execute("INSERT INTO schema_migrations (version) VALUES (?)", ("013_drop_broken_pg_net_user_trigger",))
+
 
 def setup_db(db_path: str | os.PathLike[str] = DB_PATH):
     """Create schema (jobs / evaluations / applications) and covering indexes.
@@ -1944,7 +1958,7 @@ def create_user(
         # Google OAuth and admin accounts are auto-verified
         is_verified = (auth_provider == "google" or role == "admin")
 
-    ver_val = True if is_postgres() else (1 if is_verified else 0)
+    ver_val = bool(is_verified) if is_postgres() else (1 if is_verified else 0)
 
     close_after = False
     if conn is None:

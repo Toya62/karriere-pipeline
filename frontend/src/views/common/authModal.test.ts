@@ -86,4 +86,33 @@ describe("authModal - verification state", () => {
 
     delete (window as any).google;
   });
+
+  it("shows Check Your Inbox and skips local register when Supabase signUp requires email confirmation", async () => {
+    const { supabase } = await import("../../api/supabase");
+    const { api } = await import("../../api/client");
+
+    const signUpSpy = vi.spyOn(supabase.auth, "signUp").mockResolvedValueOnce({
+      data: { user: { id: "sb-user-1" } as any, session: null },
+      error: null,
+    });
+    const registerSpy = vi.spyOn(api.auth, "register");
+
+    openAuthModal();
+    document.querySelector<HTMLButtonElement>("#auth-tab-register")?.click();
+    document.querySelector<HTMLInputElement>("#auth-input-name")!.value = "Test User";
+    document.querySelector<HTMLInputElement>("#auth-input-email")!.value = "new@example.com";
+    document.querySelector<HTMLInputElement>("#auth-input-password")!.value = "secret123";
+
+    const form = document.querySelector<HTMLFormElement>("#auth-form")!;
+    form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(signUpSpy).toHaveBeenCalled();
+    expect(registerSpy).not.toHaveBeenCalled();
+    expect(document.querySelector("#kjc-auth-modal-overlay")?.textContent).toContain("Check Your Inbox");
+    expect(document.querySelector("#inbox-email")?.textContent).toBe("new@example.com");
+
+    signUpSpy.mockRestore();
+    registerSpy.mockRestore();
+  });
 });
