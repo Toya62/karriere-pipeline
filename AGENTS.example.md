@@ -106,18 +106,21 @@ When generating LaTeX code (for `.tex` CVs or Cover Letters), AI models **must**
    - **Itemize Environments**: ALL bullet points MUST be inside `\begin{itemize}[leftmargin=1.4em, itemsep=1pt, topsep=1pt] ... \end{itemize}` environments. NEVER write raw `-` hyphens with `\\`.
 
 3. **Page Budget & Visual Layout**:
-   - **Attractive & Comprehensive Layout**: Prioritize rich, highly attractive, and legible CV design strictly based on `templates/cv_template.tex`. It does not matter whether it is 1 page or 2 pages — what matters is that all key projects (with GitHub links), tailored Kurzprofil summary, complete verified work experiences, education, technical skill categories, and languages are beautifully formatted with generous, professional spacing and accent rules. Avoid ugly cramping or tiny unreadable text. If 2 pages, ensure the content is well-balanced across the pages.
+   - **Section Order (fixed)**: Header with target-role headline, Profil, Technische Kenntnisse (directly after Profil), Berufserfahrung on page 1; then Ausgewählte Projekte, Ausbildung, Zertifizierungen and Sprachen as separate sections on page 2.
+   - **No Hyphenation**: Keep `\hyphenpenalty=10000` and `\exhyphenpenalty=10000` in the preamble. Hyphenated compounds glue together in PDF text extraction and break ATS keyword matching.
+   - **Degree Names**: Use exact certificate names. Never rename a degree to a different degree title.
+   - **ATS Ship Gate**: A compiled CV must pass text-layer validation (name, email, phone, headings, MM.YYYY dates, claimed keywords, max 2 pages, no placeholders) before it may ship.
 
 4. **JSON Metadata Files (`.meta.json`)**:
    - In JSON files, do NOT use LaTeX escape sequences like `\&`. JSON strings must use plain characters (e.g. `&`).
 
-5. **Certifications (Conditional)**:
-   - **Omit Certifications section entirely** for Software Engineering, Data Engineering, DevOps, Systems, and Platform roles.
-   - **ONLY include Certifications for Cybersecurity roles** (Security Analyst, Pentester, SOC): `CEH – Certified Ethical Hacker (abgelaufen 2023)`.
-   - **NEVER invent** fake certifications like `AWS Certified Security – Specialty` or `CNSS`.
+5. **Certifications (own section)**:
+   - **Always a separate `Zertifizierungen` / `Certifications` section** listing every active certification from the verified profile. Omit the section only when the profile has none.
+   - **Expired certifications** are marked with the expiry year: `CEH – Certified Ethical Hacker (abgelaufen 2023)`.
+   - **NEVER invent** certifications that are not in the verified profile.
 
 6. **Work Experience Formatting Standard**:
-   - **Company & Date Alignment**: ALWAYS format headers with `\textbf{Company Name} \hfill \textbf{Dates}\\` and `\textit{Job Title} \hfill \textit{Location}`.
+   - **Company & Date Alignment**: ALWAYS one left-aligned line per role: `\textbf{Company Name}, City | \textit{Job Title} | MM.YYYY -- MM.YYYY`. NEVER use `\hfill` for dates or locations; right-aligned dates extract out of order in ATS parsers.
    - **Spacing Between Jobs**: Add `\vspace{5pt}` after each company itemize list so entries never crowd into each other.
    - **Categorized Bullet Points**: Prefix items with bold skill headers, e.g. `\item \textbf{CI/CD \& Monitoring}: ...`.
    - **Complete Role History**: ALWAYS include all 5 verified roles (Example Company A, Example Company B Werkstudent, Example Company B Intern, Example Company C, Example Company D). Never omit recent roles.

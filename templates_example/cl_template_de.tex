@@ -1,19 +1,22 @@
 \documentclass[11pt,a4paper]{article}
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
+\usepackage{fontspec}
 \usepackage[ngerman,english]{babel}
 \usepackage[left=2.5cm, right=2.5cm, top=2.5cm, bottom=2.5cm]{geometry}
-\usepackage{lmodern}
+\usepackage{xcolor}
 \usepackage{hyperref}
 \usepackage{parskip}
 
-\hypersetup{colorlinks=true, urlcolor=black, linkcolor=black}
+\hypersetup{colorlinks=true, urlcolor=black, linkcolor=black,
+  pdftitle={{{PDF_TITLE}}}, pdfauthor={{{PDF_AUTHOR}}}}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{8pt}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\sloppy
+\emergencystretch=3em
 
 \begin{document}\pagestyle{empty}
 
-% --- SENDER BLOCK ---
 \begin{flushright}
   \textbf{{{USER_NAME}}}\\[2pt]
   {{USER_STREET}}\\
@@ -25,25 +28,21 @@
 \end{flushright}
 \vspace{20pt}
 
-% --- DATE ---
 \begin{flushright}
-City, \today
+{{USER_ZIP_CITY}}, \today
 \end{flushright}
 \vspace{10pt}
 
-% --- SUBJECT ---
-\textbf{Application for Position}
+\textbf{Bewerbung als Software- / System-Engineer (m/w/d)}
 
 \vspace{10pt}
 
-Dear Hiring Manager,
+Sehr geehrte Damen und Herren,
 
-% -------------------------------------------------------------
-% The AI will inject the tailored cover letter body here.
-% -------------------------------------------------------------
+% The AI injects the tailored cover letter body here.
 <<AI_BODY_INJECTION>>
 
-Sincerely,\\[20pt]
+Mit freundlichen Grüßen\\[20pt]
 
 \textbf{{{USER_NAME}}}
 

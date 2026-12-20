@@ -1,97 +1,125 @@
 # Application Templates
 
-Golden LaTeX templates that **always compile cleanly** with Tectonic (XeLaTeX).  
-Use these as the **mandatory base** for every new CV and cover letter.
+ATS-friendly LaTeX templates that compile with Tectonic (XeLaTeX).
+These are the shipped fallback templates. A private `templates/`
+directory, when present, takes precedence; keep its structure in sync
+with the rules below or generated CVs will fail the ATS ship gate.
 
 ---
 
 ## Files & Archetypes
 
+Each archetype has its own summary, skills, roles and project focus.
+They share one structure and preamble.
+
 | File | Purpose / Archetype |
 |------|---------------------|
-| `cv_template.tex` | General ATS-optimised single-column CV |
+| `cv_template.tex` | General software engineering |
 | `cv_template_backend.tex` | Backend & platform engineering (FastAPI, REST/GraphQL, Python backend, microservices) |
 | `cv_template_cpp.tex` | C++, systems, embedded Linux, automotive & ECU diagnostics |
 | `cv_template_data.tex` | Data engineering & real-time streaming (PyFlink, Apache Flink, Kafka, ETL/ELT pipelines) |
 | `cv_template_devsecops.tex` | DevSecOps, cloud security, Docker, Kubernetes, Terraform & CI/CD platform ops |
-| `cl_template_de.tex` | German DIN 5008 Cover Letter (*Anschreiben*) — strictly 1 page |
-| `cl_template_en.tex` | English international business cover letter — strictly 1 page |
-| `cl_template.tex` | Golden bilingual base cover letter template |
+| `cl_template_de.tex` | German cover letter (Anschreiben), strictly 1 page |
+| `cl_template_en.tex` | English cover letter, strictly 1 page |
+| `cl_template.tex` | German cover letter base (same as `cl_template_de.tex`) |
 
 ---
 
-## How to instruct AI to generate a new application
+## CV structure (do not reorder)
 
-Paste this exact prompt:
+1. Header: name, target-role headline, street and city, phone, email,
+   LinkedIn/GitHub links (omitted when the user has none), Geb. date
+2. `Profil` (Professional Summary)
+3. `Technische Kenntnisse` (Technical Skills), directly after Profil
+4. `Berufserfahrung` (Work Experience), page 1
+5. `Ausgewählte Projekte` (Selected Projects), page 2 after `\clearpage`
+6. `Ausbildung` (Education)
+7. `Zertifizierungen` (Certifications), its own section
+8. `Sprachen` (Languages), its own section
 
+Role, education and project lines are left-aligned, one line each:
+
+```latex
+\textbf{Company}, City | \textit{Job Title} | 01.2023 -- heute\\[2pt]
 ```
-Generate a CV and cover letter for the following job.
-Base the CV strictly on templates/cv_template.tex and
-the cover letter on templates/cl_template.tex in the
-job-scraper-germany repo.
-Replace all <<PLACEHOLDER>> fields with real content.
-Do NOT change any \usepackage lines.
-Do NOT change the tabular column spec — always use the
-L and S column types defined in the template.
-Only include skills, tools and experience from the
-verified profile in the Space instructions.
-Push both files to applications/YYYY-MM-DD/ as
-cv_N_company.tex and cl_N_company.tex.
 
-Job description:
-<<paste job description here>>
-```
+Never use `\hfill` for dates or locations. Right-aligned dates extract
+out of order in ATS parsers and can be assigned to the wrong role.
 
 ---
 
-## Critical LaTeX rules (for AI reference)
+## Critical LaTeX rules
 
-### Skills / Languages table — ALWAYS use column types L and S
+### No hyphenation
 
-```latex
-% CORRECT
-\begin{tabularx}{\linewidth}{@{}LX@{}}   % L = bold 4.2cm column
-\begin{tabularx}{\linewidth}{@{}SX@{}}   % S = bold 3.0cm column
+The preamble sets `\hyphenpenalty=10000` and `\exhyphenpenalty=10000`.
+Hyphenated compounds glue together in PDF text extraction
+(`Container-Umgebungen` becomes `ContainerUmgebungen`) and break
+exact-match ATS keyword search. Never remove these lines.
 
-% WRONG — causes fatal compile error
-\begin{tabularx}{\linewidth}{@{}>{}\bfseries p{4.2cm}X@{}}
-```
+### Fonts and encoding
 
-### Packages — always include \usepackage{array}
+Use `\usepackage{fontspec}` with Tectonic/XeLaTeX. Never `inputenc`
+or T1 `fontenc`; they corrupt `ß` into `SS` in the text layer.
 
-The `>{...}` column modifier requires `array`.  
-Both templates already include it — never remove it.
-
-### German special characters
+### Skills are bullet lines, not tables
 
 ```latex
-Stra\ss{}e   % Straße
-Gr\"u\ss{}en % Grüßen
-Ausgew\"ahlte % Ausgewählte
+\begin{itemize}
+  \item \textbf{DevOps \& Cloud}: Docker, Kubernetes, Terraform
+\end{itemize}
 ```
 
-### German level — fixed string, no exceptions
+No tabularx skill tables. Table cells extract in column order and
+detach categories from their skills.
 
-```
+### Placeholders
+
+Header fields are injected by the generator: `{{USER_NAME}}`,
+`{{USER_HEADLINE}}`, `{{USER_STREET}}`, `{{USER_ZIP_CITY}}`,
+`{{USER_PHONE}}`, `{{USER_EMAIL}}`, `{{USER_LINKS_LINE}}`,
+`{{USER_DOB_LINE}}`, `{{PDF_TITLE}}`, `{{PDF_AUTHOR}}`.
+Missing LinkedIn/GitHub links are omitted, never emitted as empty
+`\href{https://}{}`. A CV that still contains `{{...}}` placeholders
+or Example entries is refused at compile time.
+
+### Degree names
+
+Use exact certificate names. Never rename a degree to a different
+degree title, in the CV, cover letter, or form answers.
+
+### German level, fixed string
+
+```text
 Deutsch: B2 (aktiv in Entwicklung)    % German CV
-German:  B2 (aktiv in Entwicklung)    % English CV
+German:  B2 (Active Development)      % English CV
 ```
 
-### CEH — always mark expired
+### Certifications
 
-```
-CEH -- Certified Ethical Hacker (abgelaufen 2023)
-```
+Own section, every active certification from the profile. Expired
+certifications are marked with the expiry year, for example
+`CEH -- Certified Ethical Hacker (abgelaufen 2023)`.
 
 ---
 
-## ATS checklist for German market
+## ATS ship gate
+
+After compilation, the CV PDF text layer is extracted and checked
+before the CV may ship: candidate name, email, phone, the section
+headings above, at least one `MM.YYYY` date, every ATS keyword the
+generator claimed to use, max 2 pages, and no template placeholders.
+A failed check fails the generation; it is not a warning.
+
+## ATS checklist for the German market
 
 - [ ] Single-column layout only
-- [ ] No tables used for page layout (only for skills rows)
-- [ ] No graphics, icons, or coloured text blocks
-- [ ] Section titles clearly labelled (Berufserfahrung, Ausbildung, etc.)
-- [ ] Dates in consistent format throughout
-- [ ] Hyperlinks styled black (ATS ignores link colour)
-- [ ] File named descriptively: `cv_N_company.tex`
-- [ ] One page for cover letter, max two pages for CV
+- [ ] No tables, graphics, icons, or coloured text blocks
+- [ ] Headline under the name naming the target role
+- [ ] Skills directly after Profil; certifications and languages separate
+- [ ] Left-aligned role lines with `MM.YYYY -- MM.YYYY` dates
+- [ ] No hyphenation; check extracted text for glued compound words
+- [ ] Hyperlinks styled black with the URL visible as text
+- [ ] PDF title and author metadata set
+- [ ] File named `company_position_cv.pdf` (portal length limits)
+- [ ] Cover letter 1 page, CV max 2 pages

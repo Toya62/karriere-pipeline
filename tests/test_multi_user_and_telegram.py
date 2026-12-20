@@ -178,7 +178,7 @@ def test_build_generation_prompt_multi_tenant_vs_admin():
 def test_multi_user_application_generation_path_and_git_decoupling():
     """Non-admin application generation outputs to user partitioned path and skips git sync."""
     with patch("src.generators.application._call_gemini") as mock_gemini, \
-         patch("src.generators.application._compile_tex_to_pdf", side_effect=lambda p: p.replace(".tex", ".pdf")), \
+         patch("src.generators.application._compile_tex_to_pdf", side_effect=lambda p, **kwargs: p.replace(".tex", ".pdf")), \
          patch("src.dashboard.git_ops.git_sync_async") as mock_git_sync, \
          patch("src.dashboard.applications.register_application_in_crm"):
 

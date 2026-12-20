@@ -1,18 +1,15 @@
 \documentclass[10pt,a4paper]{article}
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
+\usepackage{fontspec}
 \usepackage[ngerman,english]{babel}
-\usepackage[left=1.5cm, right=1.5cm, top=1.5cm, bottom=1.5cm]{geometry}
-\usepackage{lmodern}
-\usepackage{tabularx}
+\usepackage[left=1.5cm, right=1.5cm, top=1.4cm, bottom=1.4cm]{geometry}
 \usepackage{xcolor}
 \usepackage{hyperref}
 \usepackage{enumitem}
 \usepackage{titlesec}
-\usepackage{parskip}
-\usepackage{amssymb}
+\usepackage{needspace}
 
-\hypersetup{colorlinks=true, urlcolor=black, linkcolor=black}
+\hypersetup{colorlinks=true, urlcolor=black, linkcolor=black,
+  pdftitle={{{PDF_TITLE}}}, pdfauthor={{{PDF_AUTHOR}}}}
 \definecolor{accent}{RGB}{1,105,111}
 
 \titleformat{\section}{\large\bfseries\color{accent}}{}{0em}{}
@@ -23,62 +20,82 @@
 \setlength{\parskip}{0pt}
 \setlist[itemize]{leftmargin=1.4em, itemsep=1.5pt, topsep=1.5pt, parsep=0pt}
 
+% ATS guard: no hyphenation. Line-break hyphens glue compound words
+% together in PDF text extraction and break keyword matching.
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\sloppy
+\emergencystretch=3em
+\spaceskip=3.8pt plus 1.2pt minus 0pt\relax
+\xspaceskip=3.8pt plus 1.2pt minus 0pt\relax
+
 \begin{document}\pagestyle{empty}
 
 \begin{center}
-  {\LARGE\bfseries {{USER_NAME}}}\\[4pt]
+  {\LARGE\bfseries {{USER_NAME}}}\\[3pt]
+  {\large {{USER_HEADLINE}}}\\[4pt]
   {{USER_STREET}}, {{USER_ZIP_CITY}}
   \quad|\quad {{USER_PHONE}}
   \quad|\quad \href{mailto:{{USER_EMAIL}}}{{{USER_EMAIL}}}\\[2pt]
-  \href{https://{{USER_LINKEDIN}}}{{{USER_LINKEDIN}}}
-  \quad|\quad
-  \href{https://{{USER_GITHUB}}}{{{USER_GITHUB}}}
+  {{USER_LINKS_LINE}}{{USER_DOB_LINE}}
 \end{center}
 \vspace{2pt}
 
-\section{Professional Summary}
-Software Engineer with experience in building scalable backend systems, APIs, and data pipelines. 
-Highly motivated to learn new technologies and contribute to impactful projects.
+% Archetype: devsecops
+% Replace every Example entry with verified candidate facts.
+% Keep this section order and the left-aligned role lines.
 
-\vspace{4pt}
+\section{Profil}
+DevOps Engineer mit Schwerpunkt auf Linux, Containern und CI/CD. Betreibt sichere Infrastruktur mit Monitoring und klaren Automatisierungen.
 
-\section{Work Experience}
-
-\textbf{Example Company A} \hfill \textit{01.2023 -- Present}\\
-\textit{Software Engineer} \hfill City, Country\\[2pt]
+\section{Technische Kenntnisse}
 \begin{itemize}
-  \item \textbf{Backend Development}: Designed and implemented RESTful APIs using Python and FastAPI.
-  \item \textbf{Data Processing}: Built scalable data pipelines using Apache Kafka and ETL frameworks.
-  \item \textbf{DevOps}: Containerized applications using Docker and deployed via CI/CD pipelines.
+  \item \textbf{Container \& DevOps}: Docker, Kubernetes, Terraform, Jenkins, GitLab CI, GitHub Actions
+  \item \textbf{Systeme \& Monitoring}: Linux (Debian, Ubuntu), Prometheus, Grafana, Splunk, ELK
+  \item \textbf{Cloud \& Security}: AWS, IAM, Firewalls, VPN, OWASP
+\end{itemize}
+
+\section{Berufserfahrung}
+
+\textbf{Example Company A}, City, Country | \textit{DevOps Engineer} | 01.2023 -- heute\\[2pt]
+\begin{itemize}
+  \item \textbf{Container Plattform}: Isolierte Docker Laufzeitumgebungen auf Linux Servern betrieben.
+  \item \textbf{CI/CD}: GitLab CI Pipelines für reproduzierbare Ausführung aufgebaut.
+  \item \textbf{Observability}: Monitoring und Alerting mit Prometheus und Grafana eingeführt.
 \end{itemize}
 \vspace{4pt}
 
-\textbf{Example Company B} \hfill \textit{06.2021 -- 12.2022}\\
-\textit{Junior Developer} \hfill City, Country\\[2pt]
+\textbf{Example Company B}, City, Country | \textit{Security Analyst} | 06.2021 -- 12.2022\\[2pt]
 \begin{itemize}
-  \item \textbf{Software Development}: Developed internal tools using Python and C++.
-  \item \textbf{Testing}: Wrote unit tests and automated integration testing workflows.
+  \item \textbf{Linux Administration}: Server, Firewalls und VPN Infrastruktur administriert.
+  \item \textbf{Sicherheitsanalysen}: Schwachstellenanalysen nach OWASP Leitlinien durchgeführt.
 \end{itemize}
-
 \vspace{4pt}
 
-\section{Education}
+\clearpage
 
-\textbf{Example University} \hfill \textit{2021 -- 2024}\\
-M.Sc. Computer Science \hfill City, Country\\[2pt]
+\section{Ausgewählte Projekte}
+\needspace{3\baselineskip}
+\textbf{Example Cloud Platform} | github.com/example/cloud-platform\\
+Terraform, AWS, Docker, CI/CD\\
+Event gesteuerte Cloud Infrastruktur mit Zero Trust IAM Richtlinien.
+
+\section{Ausbildung}
+\textbf{Example University}, City, Country | \textit{M.Sc. Example Degree} | 10.2021 -- 02.2025\\[2pt]
 \begin{itemize}
-  \item \textbf{Focus}: Distributed Systems, Stream Processing, Machine Learning.
-  \item \textbf{Thesis}: "Example Thesis on Distributed Data Processing."
+  \item \textbf{Masterarbeit}: Example thesis title.
+  \item \textbf{Vertiefungsfächer}: Example coursework highlights.
 \end{itemize}
-
 \vspace{4pt}
 
-\section{Skills}
+\textbf{Example University 2}, City, Country | \textit{B.Tech Example Degree} | 08.2017 -- 06.2021
 
+\section{Zertifizierungen}
 \begin{itemize}
-  \item \textbf{Languages}: Python, Java, C++, SQL
-  \item \textbf{Frameworks}: FastAPI, Flask, React
-  \item \textbf{DevOps \& Cloud}: Docker, Git, Linux, AWS
+  \item Example Security Certification (aktiv)
 \end{itemize}
+
+\section{Sprachen}
+Englisch: C1 (Fließend) | Deutsch: B2 (aktiv in Entwicklung)
 
 \end{document}

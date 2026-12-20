@@ -134,7 +134,9 @@ def test_english_cv_generation_prompt_mandates_english_headers():
     assert "\\section{Work Experience}" in prompt
     assert "\\section{Selected Projects}" in prompt
     assert "\\section{Education}" in prompt
-    assert "\\section{Technical Skills \\& Languages}" in prompt
+    assert "\\section{Technical Skills}" in prompt
+    assert "\\section{Certifications}" in prompt
+    assert "\\section{Languages}" in prompt
     assert "ABSOLUTELY NO German words" in prompt
 
 

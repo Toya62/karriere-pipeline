@@ -21,6 +21,12 @@ import shutil
 from datetime import datetime
 from src.core.logger import get_logger
 import src.config as config
+from src.generators.cv_template import (
+    ARCHETYPE_HEADLINES,
+    ensure_ats_tex_guard,
+    inject_contact_links,
+    inject_pdf_metadata,
+)
 
 logger = get_logger("application_generator")
 
@@ -144,9 +150,9 @@ def _load_template(
         phone = str(p_info.get("phone") or config.PERSONAL_PHONE or "")
         email = str(p_info.get("email") or config.PERSONAL_EMAIL or "")
         loc = str(p_info.get("location") or config.PERSONAL_LOCATION or "")
-        linkedin = str(p_info.get("linkedin_url") or getattr(config, 'LINKEDIN_URL', 'linkedin.com/in/user'))
-        github = str(p_info.get("github_url") or getattr(config, 'GITHUB_URL', 'github.com/user'))
-        dob = str(p_info.get("dob") or p_info.get("birthday") or (config.CANDIDATE_PROFILE.get("personal_info", {}).get("dob") if getattr(config, "CANDIDATE_PROFILE", None) else "") or "")
+        linkedin = str(p_info.get("linkedin_url") or getattr(config, 'LINKEDIN_URL', '') or "")
+        github = str(p_info.get("github_url") or getattr(config, 'GITHUB_URL', '') or "")
+        dob = str(p_info.get("dob") or p_info.get("birthday") or getattr(config, "PERSONAL_DOB", "") or "")
 
     if dob:
         dob_line = f"\\quad|\\quad Born {dob}" if language == "en" else f"\\quad|\\quad Geb. {dob}"
@@ -169,8 +175,14 @@ def _load_template(
         content = content.replace('{{USER_STREET}}', loc)
         content = content.replace('{{USER_ZIP_CITY}}', '')
 
-    content = content.replace('{{USER_LINKEDIN}}', linkedin)
-    content = content.replace('{{USER_GITHUB}}', github)
+    headline = str(p_info.get("headline") or ARCHETYPE_HEADLINES.get(filename, "Software Engineer"))
+    content = content.replace('{{USER_HEADLINE}}', headline)
+    content = inject_contact_links(content, linkedin, github)
+    doc_kind = "Cover Letter" if filename.startswith("cl_") else "CV"
+    if language == "de":
+        doc_kind = "Anschreiben" if filename.startswith("cl_") else "Lebenslauf"
+    content = inject_pdf_metadata(content, name, f"{name} - {doc_kind}" if name else doc_kind)
+    content = ensure_ats_tex_guard(content)
 
     # If document language is English, translate template boilerplate sections
     if language == "en":
@@ -179,8 +191,13 @@ def _load_template(
             .replace(r"\section{Berufserfahrung}", r"\section{Work Experience}")
             .replace(r"\section{Ausgewählte Projekte}", r"\section{Selected Projects}")
             .replace(r"\section{Ausbildung}", r"\section{Education}")
-            .replace(r"\section{Technische Kenntnisse \& Sprachen}", r"\section{Technical Skills \& Languages}")
+            .replace(r"\section{Technische Kenntnisse \& Sprachen}", r"\section{Technical Skills}")
             .replace(r"\section{Technische Kenntnisse}", r"\section{Technical Skills}")
+            .replace(r"\section{Zertifizierungen}", r"\section{Certifications}")
+            .replace(r"\section{Sprachen}", r"\section{Languages}")
+            .replace("Englisch: C1 (Fließend) | Deutsch: B2 (aktiv in Entwicklung)",
+                     "English: C1 (Fluent) | German: B2 (Active Development)")
+            .replace("heute", "Present")
             .replace("Deutschland", "Germany")
             .replace("Masterarbeit", "Master's Thesis")
             .replace("Vertiefungsfächer", "Key Coursework")
@@ -223,14 +240,15 @@ def _build_generation_prompt(
   * Use `\\section{Work Experience}` (NEVER `\\section{Berufserfahrung}`)
   * Use `\\section{Selected Projects}` (NEVER `\\section{Ausgewählte Projekte}`)
   * Use `\\section{Education}` (NEVER `\\section{Ausbildung}`)
-  * Use `\\section{Technical Skills \\& Languages}` (NEVER `\\section{Technische Kenntnisse \\& Sprachen}`)
+  * Use `\\section{Technical Skills}` (NEVER `\\section{Technische Kenntnisse}`)
+  * Use `\\section{Certifications}` and `\\section{Languages}` as separate sections
 - All bullet points, summary descriptions, project descriptions, coursework highlights, degree labels, dates/months, and locations MUST be in fluent English (e.g., 'Germany' instead of 'Deutschland', 'Oct 2025 -- Sep 2026', 'Research Assistant', 'Working Student').
 - For language proficiencies: use `English: C1 (Fluent) | German: B2 (Active Development)`.
 - ABSOLUTELY NO German words, phrases, or German section headers may appear in the English documents."""
     else:
         lang_contract = """=== LANGUAGE CONTRACT (DOCUMENT LANGUAGE: GERMAN) ===
 - Both CV and Cover Letter must be written in professional German.
-- Keep standard German section headings: Profil, Berufserfahrung, Ausgewählte Projekte, Ausbildung, Technische Kenntnisse & Sprachen.
+- Keep standard German section headings: Profil, Technische Kenntnisse, Berufserfahrung, Ausgewählte Projekte, Ausbildung, Zertifizierungen, Sprachen.
 - For language proficiencies: use `Englisch: C1 (Fließend) | Deutsch: B2 (aktiv in Entwicklung)`."""
 
     if user_id > 1:
@@ -243,9 +261,9 @@ def _build_generation_prompt(
   - **Page 2 Content**:
     * **Project Selection**: Highlight key projects matching the job's domain from the candidate profile (with clickable links). Provide a substantive 2-3 line description per project.
     * **Education & Coursework**: Degrees, institutions, and coursework MUST come strictly from the verified Candidate Profile. Never invent unverified institutions or degrees.
-    * **Technical Skills**: Structured categories + Languages from the Candidate Profile.
-  - **Page Budget**: Ensure the CV fills strictly 2 pages. Page 1 = Header + Profil + Work Experience; Page 2 = Projects + Education + Skills."""
-        extra_rules = """- CV: Strictly 2 pages. Page 1 = Header + Profil + Work Experience. Page 2 = Projects + Education + Skills.
+    * **Certifications and Languages**: Separate sections with those exact headings, from the Candidate Profile. Omit Certifications only when the profile has none.
+  - **Page Budget**: Ensure the CV fills strictly 2 pages. Page 1 = Header + Headline + Profil + Technical Skills + Work Experience; Page 2 = Projects + Education + Certifications + Languages."""
+        extra_rules = """- CV: Strictly 2 pages. Page 1 = Header + Headline + Profil + Technical Skills + Work Experience. Page 2 = Projects + Education + Certifications + Languages.
 - EXACTLY ONE \\clearpage in CV, placed immediately before \\section{Ausgewählte Projekte} (or Selected Projects).
 - Cover Letter: Strictly 1 page."""
     else:
@@ -263,12 +281,12 @@ def _build_generation_prompt(
   - **Page Break Contract**: Put `\\clearpage` immediately after the 5th role (CloudSewa) and directly BEFORE `\\section{Ausgewählte Projekte}` (or `Selected Projects`).
   - **Page 2 Content**:
     * **Project Selection**: Highlight 3 key projects matching the job's domain from the verified profile (with clickable GitHub links and `\\needspace{3\\baselineskip}` before each project). Provide a substantive 2-3 line description per project.
-    * **Education & Coursework**: Degrees MUST be exactly `M.Sc. Computer Science` (TU Ilmenau) and `B.Sc. Computer Science` (Lovely Professional University). Include Master thesis title: „Metamorphosis -- A seamless mapping of stream processing pipelines between development and execution frameworks" (PyFlink, Apache Flink). Include Vertiefungsfächer / Coursework Highlights: Software Architectures (1,0), CMake Internals (1,0), Advanced Database Systems (2,0), PyFlink Research (2,0), Software Safety (2,0).
-    * **Technical Skills**: Structured categories + Languages.
-  - **Page Budget**: Ensure the CV fills strictly 2 pages (Page 1 = Header + Profil + 5 Roles; Page 2 = Projects + Education + Skills). Never 1 page, never 3 pages."""
-        extra_rules = """- CV: Strictly 2 pages. Page 1 = Header + Profil + all 5 jobs. Page 2 = Projects + Education + Skills.
+    * **Education & Coursework**: Degrees MUST use their exact certificate names: `M.Sc. Computer and Systems Engineering` (TU Ilmenau) and `B.Tech Computer Science and Engineering` (Lovely Professional University). Never rename a degree to a different degree title. Include Master thesis title: „Metamorphosis -- A seamless mapping of stream processing pipelines between development and execution frameworks" (PyFlink, Apache Flink). Include Vertiefungsfächer / Coursework Highlights: Software Architectures (1,0), CMake Internals (1,0), Advanced Database Systems (2,0), PyFlink Research (2,0), Software Safety (2,0).
+    * **Certifications and Languages**: Separate `Zertifizierungen` / `Certifications` and `Sprachen` / `Languages` sections. Include every active certification from the profile; mark expired ones with the expiry year.
+  - **Page Budget**: Ensure the CV fills strictly 2 pages (Page 1 = Header + Headline + Profil + Technical Skills + 5 Roles; Page 2 = Projects + Education + Certifications + Languages). Never 1 page, never 3 pages."""
+        extra_rules = """- CV: Strictly 2 pages. Page 1 = Header + Headline + Profil + Technical Skills + all 5 jobs. Page 2 = Projects + Education + Certifications + Languages.
 - EXACTLY ONE \\clearpage in CV, placed immediately before \\section{Ausgewählte Projekte} (or Selected Projects).
-- Bachelor degree MUST be "B.Sc. Computer Science", NEVER "B.Tech".
+- Degree names MUST match the certificates exactly, in the CV and in form answers. Never substitute a different degree title.
 - Cover Letter: Strictly 1 page."""
 
     return f"""You create accurate, ATS-readable application documents. Candidate facts may only come from the verified profile below; never infer or invent employers, degrees, dates, achievements, skills, language levels, authorization, availability, or relocation preferences.
@@ -300,8 +318,11 @@ the Top 5 soft skill phrases from the job description above. These MUST appear n
 **Step 2 - CV Tailoring & Strict 2-Page Layout Architecture**:
   - **Kurzprofil/Summary (REWRITE)**: Write a 2-3 sentence summary that directly addresses the job's #1 requirement
     using only verified facts from the profile. Mirror relevant JD terminology without claiming unverified experience.
-  - **Skills Matrix (REORDER)**: Place the employer's requested tools FIRST in each skill category line.
+  - **Headline**: Directly under the candidate name, one headline line naming the target role and 2-3 core tools, e.g. `DevOps Engineer | Linux, Docker, CI/CD`. Replace the template headline; never leave the generic archetype headline when the job title differs.
+  - **Skills Matrix (REORDER, directly after Profil)**: The Technical Skills section goes immediately after the summary, before work experience. Place the employer's requested tools FIRST in each skill category line.
     Example: If JD says "Kubernetes, Docker, Terraform" → list them first under DevOps & Cloud.
+  - **Role Lines (LEFT-ALIGNED)**: Each role is one left-aligned line: `\\textbf{{Company}}, City | \\textit{{Job Title}} | MM.YYYY -- MM.YYYY`. NEVER use `\\hfill` for dates or locations; right-aligned dates extract out of order in ATS parsers. Same rule for education and project lines.
+  - **No Hyphenation**: Keep `\\hyphenpenalty=10000` in the preamble. Hyphenated compounds glue together in PDF text extraction and break keyword matching.
 {step2_experience}
 
 **Step 3 - Cover Letter Tailoring ("Bridge & Convince" Architecture)**:
@@ -464,10 +485,15 @@ def _call_gemini(prompt: str, user_id: int | None = None) -> dict:
     raise RuntimeError(f"All AI models (Gemini and AI Router) failed. Last error: {last_error}")
 
 
-def _compile_tex_to_pdf(tex_path: str) -> str | None:
-    """Compile a single .tex file to PDF with AI auto-heal and Telegram alerts, return PDF path or None."""
+def _compile_tex_to_pdf(tex_path: str, ats_expectations: dict | None = None) -> str | None:
+    """Compile a single .tex file to PDF with AI auto-heal and Telegram alerts, return PDF path or None.
+
+    When ats_expectations is given for a CV, the compiled PDF must pass
+    the ATS ship gate in src.generators.ats_validation or compilation
+    counts as failed and None is returned.
+    """
     from src.generators.compiler import compile_single_tex
-    return compile_single_tex(tex_path, clean_tex=False)
+    return compile_single_tex(tex_path, clean_tex=False, ats_expectations=ats_expectations)
 
 
 def generate_application(
@@ -562,6 +588,25 @@ def generate_application(
             result["error"] = "Gemini returned empty CV or Cover Letter content"
             return result
 
+        # Deterministic ATS guards on AI output: PDF metadata and the
+        # no-hyphenation preamble, regardless of what the model emitted.
+        p_info = cand_dict.get("personal_info", {}) if isinstance(cand_dict, dict) else {}
+        cand_name = str(p_info.get("name") or (config.PERSONAL_NAME if user_id <= 1 else "") or "")
+        cand_email = str(p_info.get("email") or (config.PERSONAL_EMAIL if user_id <= 1 else "") or "")
+        cand_phone = str(p_info.get("phone") or (config.PERSONAL_PHONE if user_id <= 1 else "") or "")
+        cv_title = f"{cand_name} - {position}" if cand_name else position
+        cv_tex = ensure_ats_tex_guard(inject_pdf_metadata(cv_tex, cand_name, cv_title))
+        cover_tex = ensure_ats_tex_guard(
+            inject_pdf_metadata(cover_tex, cand_name, f"{cand_name} - {company}" if cand_name else company)
+        )
+        ats_expectations = {
+            "name": cand_name,
+            "email": cand_email,
+            "phone": cand_phone,
+            "language": language,
+            "keywords": ats_keywords,
+        }
+
         # 4. Write files to applications/ (partitioned by user_id for multi-tenancy)
         today = datetime.now().strftime("%Y-%m-%d")
         if user_id > 1:
@@ -619,7 +664,7 @@ def generate_application(
         cover_pdf_path = None
 
         if compile_pdf:
-            cv_pdf_path = _compile_tex_to_pdf(cv_tex_path)
+            cv_pdf_path = _compile_tex_to_pdf(cv_tex_path, ats_expectations=ats_expectations)
             cover_pdf_path = _compile_tex_to_pdf(cover_tex_path)
 
             if cv_pdf_path:
@@ -654,6 +699,20 @@ def generate_application(
                 except Exception as ce:
                     logger.warning(f"  Could not clean build artifacts: {ce}")
 
+        if compile_pdf and not (cv_pdf_path and cover_pdf_path):
+            # A CV that failed compilation or the ATS ship gate must not
+            # report success; the .tex sources stay for inspection.
+            missing = []
+            if not cv_pdf_path:
+                missing.append("CV (compilation or ATS validation failed)")
+            if not cover_pdf_path:
+                missing.append("cover letter (compilation failed)")
+            result["error"] = "PDF generation failed for: " + ", ".join(missing)
+            result["ats_keywords"] = ats_keywords
+            result["summary"] = tailoring_summary
+            logger.error(f"  ✗ {result['error']}")
+            return result
+
         result["success"] = True
         result["ats_keywords"] = ats_keywords
         result["summary"] = tailoring_summary
@@ -676,6 +735,8 @@ def generate_application(
 
 
 _ATS_SPACING_GUARD = (
+    "\\hyphenpenalty=10000\n"
+    "\\exhyphenpenalty=10000\n"
     "\\sloppy\n"
     "\\emergencystretch=3em\n"
     "\\spaceskip=3.8pt plus 1.2pt minus 0pt\\relax\n"

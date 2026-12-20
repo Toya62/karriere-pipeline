@@ -192,4 +192,6 @@ def test_compile_tex_to_pdf_delegates_to_compile_single_tex(monkeypatch):
 
     res = _compile_tex_to_pdf("/path/to/test.tex")
     assert res == "/path/to/test.pdf"
-    mock_compile.assert_called_once_with("/path/to/test.tex", clean_tex=False)
+    mock_compile.assert_called_once_with(
+        "/path/to/test.tex", clean_tex=False, ats_expectations=None
+    )

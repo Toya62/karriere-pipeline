@@ -13,6 +13,13 @@ import shutil
 # Ensure project root in sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from src.core.logger import get_logger
+from src.generators.ats_validation import find_tex_placeholders, validate_cv_pdf
+from src.generators.cv_template import (
+    ARCHETYPE_HEADLINES,
+    ensure_ats_tex_guard,
+    inject_contact_links,
+    inject_pdf_metadata,
+)
 
 logger = get_logger(__name__)
 
@@ -229,15 +236,9 @@ def _sanitize_tex_file(tex_path: str) -> None:
             if r'\usepackage{needspace}' not in content and r'\usepackage{amssymb}' in content:
                 content = content.replace(r'\usepackage{amssymb}', "\\usepackage{amssymb}\n\\usepackage{needspace}")
 
-            # Enforce strict degree naming (B.Sc. Computer Science, M.Sc. Computer Science)
-            content = re.sub(r'\\\\textbf\{B\.Tech[^}]*\}', r'\\\\textbf{B.Sc. Computer Science}', content)
-            content = re.sub(r'B\.Tech(?:\s+and\s+Engineering|\s+Computer\s+Science(?:\s+and\s+Engineering)?)?', 'B.Sc. Computer Science', content)
-            content = content.replace('Bachelor of Technology (B.Tech), Computer Science & Engineering', 'B.Sc. Computer Science')
-            content = content.replace('Bachelor of Technology', 'Bachelor of Science')
-            content = re.sub(r'M\.Sc\.?\s+(?:in\s+)?Computer\s+(?:&|and|\\&)\s+Systems\s+Engineering', 'M.Sc. Computer Science', content, flags=re.IGNORECASE)
-            content = content.replace('M.Sc. Computer and Systems Engineering', 'M.Sc. Computer Science')
-            content = content.replace('Computer & Systems Engineering', 'Computer Science')
-            content = content.replace(r'Computer \& Systems Engineering', 'Computer Science')
+            # Degree names are never rewritten here. They must match
+            # the candidate's certificates exactly (e.g. B.Tech stays
+            # B.Tech); renaming a degree breaks document checks.
 
             # Clean rogue page breaks inside Berufserfahrung / Work Experience so Page 1 never breaks early
             exp_idx = content.find(r'\section{Berufserfahrung}')
@@ -262,13 +263,12 @@ def _sanitize_tex_file(tex_path: str) -> None:
                 proj_idx = content.find(r'\section{Selected Projects}')
             if proj_idx != -1:
                 proj_part = content[proj_idx:]
-                proj_part = re.sub(r'(?<!\\\\needspace\{3\\\\baselineskip\}\n)(\\\\textbf\{[^\n]+\}\s*\\\\hfill\s*(?:\\\\href|\\\\textit))', r'\\\\needspace{3\\\\baselineskip}\n\1', proj_part)
+                proj_part = re.sub(r'(?<!\\\\needspace\{3\\\\baselineskip\}\n)(\\\\textbf\{[^\n]+\}\s*(?:\||\\\\hfill))', r'\\\\needspace{3\\\\baselineskip}\n\1', proj_part)
                 content = content[:proj_idx] + proj_part
 
-        # 11. ATS text layer spacing guard (prevent glued words in PDF text extractors / pdfminer)
-        if r'\spaceskip' not in content and r'\begin{document}' in content:
-            spacing_guard = "\\sloppy\n\\emergencystretch=3em\n\\spaceskip=3.8pt plus 1.2pt minus 0pt\\relax\n\\xspaceskip=3.8pt plus 1.2pt minus 0pt\\relax\n"
-            content = content.replace(r'\begin{document}', spacing_guard + r'\begin{document}')
+        # 11. ATS guard: no hyphenation (line-break hyphens glue compound
+        # words together in extraction) plus text-layer spacing.
+        content = ensure_ats_tex_guard(content)
 
         # 12. German cover letter proofreading pass (subject-verb agreement + banned generic openings)
         if tex_path.endswith('_cover.tex') or '_cover' in tex_path or '_cl' in tex_path:
@@ -416,6 +416,7 @@ def compile_single_tex(
     max_ai_retries: int = 2,
     timeout: int = 120,
     raise_on_error: bool = False,
+    ats_expectations: dict | None = None,
 ) -> str | None:
     """
     Compile a single .tex file to PDF with automated AI self-healing and Telegram notification.
@@ -435,6 +436,19 @@ def compile_single_tex(
 
     out_dir = os.path.dirname(tex_path) or "."
     pdf_path = tex_path.replace('.tex', '.pdf')
+
+    # Placeholder gate: a template that still contains Example entries or
+    # unreplaced {{...}} fields must never compile into a shippable PDF.
+    try:
+        with open(tex_path, 'r', encoding='utf-8') as f:
+            placeholders = find_tex_placeholders(f.read())
+    except OSError:
+        placeholders = []
+    if placeholders:
+        logger.error(f"  ✗ Refusing to compile {tex_path}: template placeholders remain: {placeholders}")
+        if raise_on_error:
+            raise ValueError(f"Template placeholders remain in {tex_path}: {placeholders}")
+        return None
 
     if compiler_type == 'tectonic':
         cmd = [compiler_bin, tex_path, '--outdir', out_dir]
@@ -510,6 +524,19 @@ def compile_single_tex(
                         logger.info(f"  ✓ Verified PDF text layer ATS-clean (no glued words) in: {pdf_path}")
             except Exception as ve:
                 logger.debug(f"Verification check skipped: {ve}")
+
+            # Hard ATS ship gate for CVs with expectations: name, contact,
+            # headings, dates and every claimed keyword must be present in
+            # the extracted text layer. Failure means no shippable PDF.
+            if ats_expectations is not None and ('_cv' in os.path.basename(tex_path)):
+                ats_errors = validate_cv_pdf(pdf_path, **ats_expectations)
+                if ats_errors:
+                    for err in ats_errors:
+                        logger.error(f"  ✗ ATS validation failed for {pdf_path}: {err}")
+                    if raise_on_error:
+                        raise ValueError(f"ATS validation failed for {pdf_path}: {ats_errors}")
+                    return None
+                logger.info(f"  ✓ ATS ship gate passed: {pdf_path}")
 
             logger.info(f"  ✓ Compiled successfully: {pdf_path}")
 
@@ -869,8 +896,21 @@ def generate_application_package(
         else:
             content = content.replace('{{USER_STREET}}', esc_latex(config.PERSONAL_LOCATION))
             content = content.replace('{{USER_ZIP_CITY}}', '')
-        content = content.replace('{{USER_LINKEDIN}}', getattr(config, 'LINKEDIN_URL', 'linkedin.com/in/user'))
-        content = content.replace('{{USER_GITHUB}}', getattr(config, 'GITHUB_URL', 'github.com/user'))
+        dob = str(getattr(config, 'PERSONAL_DOB', '') or '')
+        dob_line = f"\\quad|\\quad Geb. {esc_latex(dob)}" if dob else ""
+        content = content.replace('{{USER_DOB_LINE}}', dob_line)
+        content = content.replace('{{USER_DOB}}', esc_latex(dob))
+        headline = ARCHETYPE_HEADLINES.get(os.path.basename(template_cv_path), "Software Engineer")
+        content = content.replace('{{USER_HEADLINE}}', headline)
+        content = inject_contact_links(
+            content,
+            getattr(config, 'LINKEDIN_URL', '') or '',
+            getattr(config, 'GITHUB_URL', '') or '',
+        )
+        content = inject_pdf_metadata(
+            content, config.PERSONAL_NAME, f"{config.PERSONAL_NAME} - {title}"
+        )
+        content = ensure_ats_tex_guard(content)
         return content
 
     cv_content = inject_user_headers(cv_content)

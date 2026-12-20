@@ -976,9 +976,9 @@ class ATSFormFiller:
 
         degree_el = page.locator("#degree--0, input[id*='degree']").first
         if await degree_el.count() > 0:
-            ok = await self._handle_dropdown(page, degree_el, "M.Sc. Computer Science", "Degree", results)
+            ok = await self._handle_dropdown(page, degree_el, "M.Sc. Computer and Systems Engineering", "Degree", results)
             if not ok:
-                await self._safe_fill(page, "#degree--0, input[id*='degree']", "M.Sc. Computer Science", "Degree", results)
+                await self._safe_fill(page, "#degree--0, input[id*='degree']", "M.Sc. Computer and Systems Engineering", "Degree", results)
 
         # Upload files
         if cv_path:
@@ -1195,7 +1195,7 @@ class ATSFormFiller:
         await self._safe_fill(page, "input[data-ui='phone'], input[name='phone']", c["phone"], "Phone", results)
         await self._safe_fill(page, "input[data-ui='address'], input[name='address']", c.get("street") or c.get("location", ""), "Address", results)
         await self._safe_fill(page, "input[data-ui='city'], input[name='city']", c["city"], "City", results)
-        await self._safe_fill(page, "input[data-ui='summary'], textarea[data-ui='summary']", "M.Sc. Computer Science graduate specializing in Python backend & stream systems.", "Summary", results)
+        await self._safe_fill(page, "input[data-ui='summary'], textarea[data-ui='summary']", "M.Sc. Computer and Systems Engineering graduate specializing in Python backend & stream systems.", "Summary", results)
 
         await self._handle_yes_no_buttons(page, results)
         if cv_path:
