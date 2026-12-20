@@ -122,10 +122,21 @@ def _load_template(
     user_id: int = 1,
     language: str = "de",
 ) -> str:
-    """Load a LaTeX template from templates/ directory and inject user data."""
-    template_dir = os.path.abspath(os.environ.get("KARRIERE_TEMPLATES_DIR", TEMPLATES_DIR))
-    if not os.path.exists(template_dir) and os.path.exists("templates_example"):
+    """Load a LaTeX template and inject user data.
+
+    Non-admin tenant users (user_id > 1) always load generic templates from
+    templates_example/ (unless KARRIERE_TEMPLATES_DIR is explicitly set) so
+    the admin's private templates/ never leak into other users' CVs.
+    """
+    env_templates_dir = os.environ.get("KARRIERE_TEMPLATES_DIR")
+    if env_templates_dir:
+        template_dir = os.path.abspath(env_templates_dir)
+    elif user_id > 1 and os.path.exists("templates_example"):
         template_dir = os.path.abspath("templates_example")
+    else:
+        template_dir = os.path.abspath(TEMPLATES_DIR)
+        if not os.path.exists(template_dir) and os.path.exists("templates_example"):
+            template_dir = os.path.abspath("templates_example")
     path = os.path.join(template_dir, filename)
     if not os.path.exists(path):
         fallback_path = os.path.join(os.path.abspath("templates_example"), filename)
@@ -242,7 +253,7 @@ def _build_generation_prompt(
   * Use `\\section{Education}` (NEVER `\\section{Ausbildung}`)
   * Use `\\section{Technical Skills}` (NEVER `\\section{Technische Kenntnisse}`)
   * Use `\\section{Certifications}` and `\\section{Languages}` as separate sections
-- All bullet points, summary descriptions, project descriptions, coursework highlights, degree labels, dates/months, and locations MUST be in fluent English (e.g., 'Germany' instead of 'Deutschland', 'Oct 2025 -- Sep 2026', 'Research Assistant', 'Working Student').
+- All bullet points, summary descriptions, project descriptions, coursework highlights, degree labels, dates/months, and locations MUST be in fluent English (e.g., 'Germany' instead of 'Deutschland', '10.2025 -- 09.2026', 'Research Assistant', 'Working Student'). Keep dates in MM.YYYY format for ATS parsing.
 - For language proficiencies: use `English: C1 (Fluent) | German: B2 (Active Development)`.
 - ABSOLUTELY NO German words, phrases, or German section headers may appear in the English documents."""
     else:

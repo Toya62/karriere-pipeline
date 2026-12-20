@@ -41,6 +41,10 @@ REQUIRED_HEADINGS = {
 }
 
 _DATE_RE = re.compile(r"\b(0[1-9]|1[0-2])\.(19|20)\d{2}\b")
+_EN_DATE_RE = re.compile(
+    r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+(19|20)\d{2}\b",
+    re.IGNORECASE,
+)
 _PLACEHOLDER_RE = re.compile(r"\{\{[A-Z][A-Z0-9_]*\}\}")
 
 
@@ -108,7 +112,10 @@ def validate_cv_text(
                 f"required section heading missing ({language}): {' / '.join(alternatives)}"
             )
 
-    if not _DATE_RE.search(text):
+    has_date = bool(_DATE_RE.search(text)) or (
+        language == "en" and bool(_EN_DATE_RE.search(text))
+    )
+    if not has_date:
         errors.append("no MM.YYYY date found in CV text")
 
     for keyword in keywords or []:

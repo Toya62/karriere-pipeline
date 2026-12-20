@@ -266,3 +266,57 @@ def test_generation_prompt_exact_degrees_and_structure():
     assert "hyphenpenalty" in prompt
     assert "Zertifizierungen" in prompt
     assert "Headline" in prompt
+
+
+def test_english_cv_dates_accepted_and_prompt_consistent():
+    en_prompt = _build_generation_prompt(
+        company="Example GmbH",
+        position="Backend Engineer",
+        description="Python FastAPI Docker",
+        cv_template="CV TEMPLATE",
+        cl_template="CL TEMPLATE",
+        language="en",
+        agents_rules="",
+        candidate_profile="profile",
+        user_id=42,
+    )
+    assert "10.2025 -- 09.2026" in en_prompt
+    assert "Oct 2025 -- Sep 2026" not in en_prompt
+
+    en_cv = (
+        "Jane Doe\n"
+        "jane@example.org | +49 170 1234567\n"
+        "Professional Summary\n"
+        "Backend engineer building Python services and APIs in production.\n"
+        "Technical Skills\n"
+        "Python, FastAPI, Docker, PostgreSQL\n"
+        "Work Experience\n"
+        "Acme Corp, Berlin | Software Engineer | Oct 2025 -- Sep 2026\n"
+        "Built REST APIs with FastAPI and deployed services using Docker.\n"
+        "Education\n"
+        "TU Berlin | M.Sc. Computer Science | Oct 2021 -- Feb 2024\n"
+        "Languages\n"
+        "English: C1 | German: B2\n"
+    )
+    assert (
+        validate_cv_text(
+            en_cv,
+            name="Jane Doe",
+            email="jane@example.org",
+            phone="+49 170 1234567",
+            language="en",
+            keywords=["Python", "FastAPI", "Docker"],
+            page_count=2,
+        )
+        == []
+    )
+    # German CVs must still enforce numeric MM.YYYY dates.
+    de_cv_with_en_date = en_cv.replace("Professional Summary", "Profil").replace(
+        "Technical Skills", "Technische Kenntnisse"
+    ).replace("Work Experience", "Berufserfahrung").replace(
+        "Education", "Ausbildung"
+    ).replace("Languages", "Sprachen")
+    assert any(
+        "MM.YYYY" in err
+        for err in validate_cv_text(de_cv_with_en_date, language="de")
+    )
