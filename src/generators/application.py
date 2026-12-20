@@ -322,7 +322,7 @@ the Top 5 soft skill phrases from the job description above. These MUST appear n
   - **Skills Matrix (REORDER, directly after Profil)**: The Technical Skills section goes immediately after the summary, before work experience. Place the employer's requested tools FIRST in each skill category line.
     Example: If JD says "Kubernetes, Docker, Terraform" → list them first under DevOps & Cloud.
   - **Role Lines (LEFT-ALIGNED)**: Each role is one left-aligned line: `\\textbf{{Company}}, City | \\textit{{Job Title}} | MM.YYYY -- MM.YYYY`. NEVER use `\\hfill` for dates or locations; right-aligned dates extract out of order in ATS parsers. Same rule for education and project lines.
-  - **No Hyphenation**: Keep `\\hyphenpenalty=10000` in the preamble. Hyphenated compounds glue together in PDF text extraction and break keyword matching.
+  - **No Hyphenation**: Keep `\\hyphenpenalty=10000` and `\\raggedright` in the preamble/body. Hyphenated compounds glue together in PDF text extraction and break keyword matching. Also avoid suspended-hyphen compounds such as `Backend- und API-Entwicklung`; write both words out.
 {step2_experience}
 
 **Step 3 - Cover Letter Tailoring ("Bridge & Convince" Architecture)**:

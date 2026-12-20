@@ -55,7 +55,9 @@ out of order in ATS parsers and can be assigned to the wrong role.
 The preamble sets `\hyphenpenalty=10000` and `\exhyphenpenalty=10000`.
 Hyphenated compounds glue together in PDF text extraction
 (`Container-Umgebungen` becomes `ContainerUmgebungen`) and break
-exact-match ATS keyword search. Never remove these lines.
+exact-match ATS keyword search. Never remove these lines. The body is `\raggedright` for the same
+reason, and suspended-hyphen compounds (`Backend- und API-...`) are
+banned in content because extraction glues them into one word.
 
 ### Fonts and encoding
 
