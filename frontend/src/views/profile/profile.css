@@ -273,3 +273,107 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   VISUAL POLISH (2026-12) — Calm upload and copilot surfaces
+═══════════════════════════════════════════════════════════════ */
+.kjc-resume-dropzone-card {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.kjc-resume-dropzone-card::before {
+  height: 3px;
+  background: var(--accent-gradient);
+}
+
+.kjc-dropzone {
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.kjc-dropzone:hover,
+.kjc-dropzone.dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: none;
+}
+
+.kjc-dropzone-icon {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+}
+
+.kjc-upload-btn {
+  background: var(--accent-gradient);
+  border-radius: 9px;
+  padding: 10px 18px;
+  box-shadow: 0 6px 16px -8px rgba(37, 99, 235, 0.6);
+  transition: box-shadow 140ms ease, transform 140ms ease;
+}
+
+.kjc-upload-btn:hover {
+  opacity: 1;
+  box-shadow: 0 8px 20px -8px rgba(37, 99, 235, 0.65);
+  transform: translateY(-1px);
+}
+
+.kjc-progress-bar-track {
+  background: var(--bg-sunken);
+}
+
+.kjc-progress-bar-fill {
+  background: var(--accent-gradient);
+}
+
+.kjc-copilot-card {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.kjc-copilot-card::before {
+  height: 3px;
+  background: var(--accent-gradient);
+}
+
+.kjc-copilot-badge {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+}
+
+.kjc-copilot-input {
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.kjc-copilot-chip {
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+}
+
+.kjc-copilot-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.kjc-copilot-cta {
+  background: var(--accent-gradient);
+  border-radius: 9px;
+  color: var(--accent-on);
+  box-shadow: 0 6px 16px -8px rgba(37, 99, 235, 0.6);
+}
+
+.kjc-copilot-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -8px rgba(37, 99, 235, 0.65);
+}

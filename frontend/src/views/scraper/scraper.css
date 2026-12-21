@@ -572,3 +572,78 @@
   border-color: var(--accent-primary);
   font-weight: 600;
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   VISUAL POLISH (2026-12) — Calm scraper console surfaces
+═══════════════════════════════════════════════════════════════ */
+.kjs-shell {
+  gap: 18px;
+  padding: 0.5rem 0 3rem;
+}
+
+.kjs-target-banner,
+.kjs-control-deck,
+.kjs-activity-stream,
+.kjs-console-deck,
+.kjs-stepper-card,
+.kjs-cron-card,
+.kjs-action-bar {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.kjs-portal-card {
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 12px;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.kjs-portal-card:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.kjs-portal-card.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.kjs-section-label {
+  color: var(--fg-3);
+  letter-spacing: 0.07em;
+}
+
+.kjs-target-banner {
+  padding: 18px 20px;
+}
+
+.kjs-control-deck {
+  padding: 20px;
+  gap: 18px;
+}
+
+.kjs-console-body {
+  background: var(--bg-sunken);
+}
+
+.kjs-cron-card {
+  padding: 16px;
+}
+
+.kjs-mode-switcher {
+  background: var(--bg-sunken);
+  border-color: var(--border);
+}
+
+.kjs-time-pill {
+  border-radius: 8px;
+}
+
+.kjs-activity-item {
+  border-bottom-color: var(--border);
+}
