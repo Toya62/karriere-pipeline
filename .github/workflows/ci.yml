@@ -14,6 +14,12 @@ on:
       - 'pyproject.toml'
       - 'frontend/**'
       - 'scripts/**'
+      - 'templates_example/**'
+      - 'extension/**'
+      - 'migrations/**'
+      - 'Dockerfile'
+      - 'docker-compose*.yml'
+      - '.env.example'
       - '.github/workflows/ci.yml'
   pull_request:
     branches:
@@ -28,6 +34,12 @@ on:
       - 'pyproject.toml'
       - 'frontend/**'
       - 'scripts/**'
+      - 'templates_example/**'
+      - 'extension/**'
+      - 'migrations/**'
+      - 'Dockerfile'
+      - 'docker-compose*.yml'
+      - '.env.example'
       - '.github/workflows/ci.yml'
   workflow_dispatch:
 

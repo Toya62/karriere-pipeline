@@ -38,14 +38,21 @@ def normalize_profile_url(url: str) -> str:
 
 
 def _escape_latex(value: str) -> str:
-    return (
-        str(value or "")
-        .replace("&", r"\&")
-        .replace("%", r"\%")
-        .replace("$", r"\$")
-        .replace("_", r"\_")
-        .replace("#", r"\#")
-    )
+    s = str(value or "")
+    for old, new in (
+        ("\\", r"\textbackslash{}"),
+        ("{", r"\{"),
+        ("}", r"\}"),
+        ("&", r"\&"),
+        ("%", r"\%"),
+        ("$", r"\$"),
+        ("#", r"\#"),
+        ("_", r"\_"),
+        ("~", r"\textasciitilde{}"),
+        ("^", r"\textasciicircum{}"),
+    ):
+        s = s.replace(old, new)
+    return s
 
 
 def inject_contact_links(content: str, linkedin: str, github: str) -> str:

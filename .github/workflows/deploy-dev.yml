@@ -44,7 +44,7 @@ jobs:
           ssh -i ~/.ssh/deploy_key "${SERVER_USER}@${SERVER_HOST}" "
             set -euo pipefail
             cd /opt/karriere-pipeline-dev
-            cd frontend && npm install --silent && npm run build
+            cd frontend && npm ci --silent && npm run build
             cd ..
             docker compose -f docker-compose.dev.yml up -d
           "

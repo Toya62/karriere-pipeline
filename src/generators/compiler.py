@@ -491,7 +491,11 @@ def compile_single_tex(
                                         logger.info(f"  ✓ Layout tightening (level {lvl}) fixed page count to {page_count} pages: {pdf_path}")
                                         break
                         if page_count > max_pages:
-                            logger.warning(f"  {pdf_path} still has {page_count} pages after layout tightening (max {max_pages}).")
+                            msg = f"{pdf_path} still has {page_count} pages after layout tightening (max {max_pages})."
+                            logger.error(f"  {msg}")
+                            if raise_on_error:
+                                raise ValueError(msg)
+                            return None
                 except Exception as pe:
                     logger.debug(f"Page count check skipped: {pe}")
 
@@ -645,11 +649,24 @@ def compile_all_applications(clean_tex: bool = True, push_git: bool = True, targ
             logger.warning(f"Skipping potential path traversal outside applications/: {tex}")
             continue
 
+        ats_expectations = None
+        if "_cv" in os.path.basename(tex):
+            # CLI compile path must enforce the same ATS ship gate as the SaaS
+            # generation path (headings, dates, placeholders, max 2 pages).
+            try:
+                with open(tex, "r", encoding="utf-8") as f:
+                    head = f.read(6000)
+                lang = "en" if (r"\section{Professional Summary}" in head or r"\section{Work Experience}" in head) else "de"
+            except Exception:
+                lang = "de"
+            ats_expectations = {"language": lang}
+
         pdf_path = compile_single_tex(
             tex,
             compiler_type=compiler_type,
             compiler_bin=compiler_bin,
             clean_tex=clean_tex,
+            ats_expectations=ats_expectations,
         )
         if pdf_path:
             compiled_pdfs.append(pdf_path)

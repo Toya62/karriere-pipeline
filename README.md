@@ -17,7 +17,7 @@ An autonomous, multi-user SaaS career intelligence engine and end-to-end job app
 > This is now a **multi-user SaaS**, not the single-user local tool the rest of this README originally described. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full picture.
 
 - **Hosting:** Oracle Cloud (ARM Ampere) behind Caddy with automatic SSL (`https://karriere-pipeline.duckdns.org`)
-- **Auth:** JWT (JWKS) + Google OAuth; tiers and quotas with per-user tenant isolation (Postgres RLS)
+- **Auth:** JWT (JWKS) + Google OAuth; tiers and quotas with per-user tenant isolation (enforced by application-level SQL filters; PostgreSQL RLS is not enabled on the primary database)
 - **Database:** PostgreSQL primary via `DATABASE_URL` (`karriere-postgres` container on the `web-proxy` network); SQLite (`data/karriere.db`) is only the local-dev fallback
 - **Deduplication:** 5-tier unified cross-portal dedup engine (`src/core/dedup.py`) resolving tracking parameters, ATS requisition IDs, normalized entities, location keys, and fuzzy title matching
 - **AI Auto-Tune:** Grounded resume parsing and automated filter rule generation with keyword exclusion guardrails (`src/ai/resume_parser.py`)
@@ -117,7 +117,7 @@ Job search platforms enforce strict anti-bot measures and IP reputation filters.
 Karriere Pipeline is a **multi-user SaaS**: the same pipeline runs in two modes, and where your data lives depends on which one you use.
 
 - **Local mode (single user, your machine):** your personal contact details, address, phone number, work history, and custom LaTeX templates live in gitignored files (`user_profile.yml`, `templates/`, `data/`, `applications/`, `.env`) and never leave your machine except for the LLM API calls below. The SQLite fallback (`data/karriere.db`) is used when `DATABASE_URL` is unset.
-- **Cloud mode (production, Oracle Cloud):** the deployment bind-mounts those same files into the container (`docker-compose.yml` mounts `./data`, `./applications`, `./templates`, `user_profile.yml`, `filter_config.yml`), and candidate data lives in cloud Postgres (`karriere-postgres` via `DATABASE_URL`) under per-user tenant isolation (Postgres RLS). Your profile and applications are therefore stored on a server you operate; do not deploy cloud mode with data you would not put on that server.
+- **Cloud mode (production, Oracle Cloud):** the deployment bind-mounts those same files into the container (`docker-compose.yml` mounts `./data`, `./applications`, `./templates`, `user_profile.yml`, `filter_config.yml`), and candidate data lives in cloud Postgres (`karriere-postgres` via `DATABASE_URL`) under per-user tenant isolation (enforced by application-level SQL filters; PostgreSQL RLS is not enabled). Your profile and applications are therefore stored on a server you operate; do not deploy cloud mode with data you would not put on that server.
 - **AI Requests**: During matching and document generation, only the relevant candidate profile text and job description are transmitted to your configured LLM API (Google Gemini, Groq, or OpenRouter). No third-party servers store your data.
 - **Git Synchronization Security**: Automatic Git push routines can be disabled via `compile --no-push` or setting `KARRIERE_GIT_SYNC=false`. Always keep private tracking repositories strictly **Private** on GitHub.
 

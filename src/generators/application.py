@@ -83,6 +83,26 @@ TEMPLATE_ARCHETYPES = {
 }
 
 
+def _escape_latex_text(value: str) -> str:
+    """Escape plain text before it is injected into a LaTeX template."""
+    s = str(value or "")
+    replacements = (
+        ("\\", r"\textbackslash{}"),
+        ("{", r"\{"),
+        ("}", r"\}"),
+        ("&", r"\&"),
+        ("%", r"\%"),
+        ("$", r"\$"),
+        ("#", r"\#"),
+        ("_", r"\_"),
+        ("~", r"\textasciitilde{}"),
+        ("^", r"\textasciicircum{}"),
+    )
+    for old, new in replacements:
+        s = s.replace(old, new)
+    return s
+
+
 def _slugify(text: str, max_len: int = 35) -> str:
     """Convert text to a filesystem-safe slug, stripped of company/gender noise."""
     if not text:
@@ -147,6 +167,21 @@ def _load_template(
     with open(path, 'r', encoding='utf-8') as f:
         content = f.read()
 
+    # A private server templates/ directory can drift from the ATS section order.
+    # Refuse to generate from an out-of-date private template: fall back to the
+    # shipped example and log loudly instead of silently producing a weak CV.
+    if os.path.basename(template_dir) == "templates" and not all(
+        marker in content for marker in ("Profil", "Technische Kenntnisse", "Berufserfahrung")
+    ):
+        fallback_path = os.path.join(os.path.abspath("templates_example"), filename)
+        if os.path.exists(fallback_path):
+            logger.warning(
+                f"  Private template {path} does not match the ATS section order; "
+                f"using templates_example/{filename} instead."
+            )
+            with open(fallback_path, 'r', encoding='utf-8') as f:
+                content = f.read()
+
     p_info = candidate_dict.get("personal_info", {}) if isinstance(candidate_dict, dict) else {}
     if user_id > 1:
         name = str(p_info.get("name") or "")
@@ -170,24 +205,25 @@ def _load_template(
     else:
         dob_line = ""
 
-    # Inject user variables
-    content = content.replace('{{USER_NAME}}', name)
-    content = content.replace('{{USER_PHONE}}', phone)
-    content = content.replace('{{USER_EMAIL}}', email)
+    # Inject user variables (plain-text fields are LaTeX-escaped first so a
+    # name or address containing %, $, \ or braces cannot break or inject TeX)
+    content = content.replace('{{USER_NAME}}', _escape_latex_text(name))
+    content = content.replace('{{USER_PHONE}}', _escape_latex_text(phone))
+    content = content.replace('{{USER_EMAIL}}', _escape_latex_text(email))
     content = content.replace('{{USER_DOB_LINE}}', dob_line)
-    content = content.replace('{{USER_DOB}}', dob)
+    content = content.replace('{{USER_DOB}}', _escape_latex_text(dob))
 
     # Simple logic to split location for LaTeX templates (e.g. Street, Zip City)
     parts = loc.split(',', 1)
     if len(parts) == 2:
-        content = content.replace('{{USER_STREET}}', parts[0].strip())
-        content = content.replace('{{USER_ZIP_CITY}}', parts[1].strip())
+        content = content.replace('{{USER_STREET}}', _escape_latex_text(parts[0].strip()))
+        content = content.replace('{{USER_ZIP_CITY}}', _escape_latex_text(parts[1].strip()))
     else:
-        content = content.replace('{{USER_STREET}}', loc)
+        content = content.replace('{{USER_STREET}}', _escape_latex_text(loc))
         content = content.replace('{{USER_ZIP_CITY}}', '')
 
     headline = str(p_info.get("headline") or ARCHETYPE_HEADLINES.get(filename, "Software Engineer"))
-    content = content.replace('{{USER_HEADLINE}}', headline)
+    content = content.replace('{{USER_HEADLINE}}', _escape_latex_text(headline))
     content = inject_contact_links(content, linkedin, github)
     doc_kind = "Cover Letter" if filename.startswith("cl_") else "CV"
     if language == "de":

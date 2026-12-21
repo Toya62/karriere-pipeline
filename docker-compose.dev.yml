@@ -15,7 +15,7 @@ services:
       - .env
     environment:
       DASHBOARD_HOST: 0.0.0.0
-      APP_ENV: development
+      ENV: development
     restart: unless-stopped
     networks:
       - web-proxy

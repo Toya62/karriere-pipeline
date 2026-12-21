@@ -2,13 +2,13 @@
 
 ## Purpose
 
-The pipeline collects German job listings, scores them against the verified candidate profile, supports human review in a multi-user cloud dashboard, and tracks tailored application documents. Since November 2026 it is a multi-user SaaS (JWT/JWKS/Google OAuth, tiers + quotas, Postgres row-level tenant isolation), not a single-user local tool.
+The pipeline collects German job listings, scores them against the verified candidate profile, supports human review in a multi-user cloud dashboard, and tracks tailored application documents. Since November 2026 it is a multi-user SaaS (JWT/JWKS/Google OAuth, tiers + quotas, tenant isolation enforced by application-level SQL filters; PostgreSQL RLS is not enabled), not a single-user local tool.
 
 ## Runtime Flow
 
 ```text
 Cloud dashboard (FastAPI + Vite SPA, https://karriere-pipeline.duckdns.org)
-  JWT/JWKS auth (Google OAuth), tiers + quotas, Postgres RLS tenant isolation
+  JWT/JWKS auth (Google OAuth), tiers + quotas, app-level SQL tenant isolation
                  |
                  v
 main.py scrape  ──>  src/scrapers/ (LinkedIn, Indeed, BA, Bund, XING,
@@ -145,7 +145,7 @@ The system runs in dual mode:
 4. Update the active database (PostgreSQL in production; `data/karriere.db` SQLite fallback in local dev) and the date folder's `job_links.md`.
 5. Local developer or GitHub Actions synchronizes resulting files.
 
-The dashboard serves application files directly from the `applications/` directory and queries the active database (PostgreSQL in production, with row-level tenant isolation) for CRM and job lists.
+The dashboard serves application files directly from the `applications/` directory and queries the active database (PostgreSQL in production, filtered per tenant by application-level SQL predicates) for CRM and job lists.
 
 ## GitHub Actions
 
