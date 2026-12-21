@@ -37,22 +37,24 @@ def normalize_profile_url(url: str) -> str:
     return value.rstrip("/")
 
 
+_LATEX_ESCAPE_MAP = {
+    "\\": r"\textbackslash{}",
+    "{": r"\{",
+    "}": r"\}",
+    "&": r"\&",
+    "%": r"\%",
+    "$": r"\$",
+    "#": r"\#",
+    "_": r"\_",
+    "~": r"\textasciitilde{}",
+    "^": r"\textasciicircum{}",
+}
+_LATEX_ESCAPE_RE = re.compile(r"[\\{}&%$#_~^]")
+
+
 def _escape_latex(value: str) -> str:
-    s = str(value or "")
-    for old, new in (
-        ("\\", r"\textbackslash{}"),
-        ("{", r"\{"),
-        ("}", r"\}"),
-        ("&", r"\&"),
-        ("%", r"\%"),
-        ("$", r"\$"),
-        ("#", r"\#"),
-        ("_", r"\_"),
-        ("~", r"\textasciitilde{}"),
-        ("^", r"\textasciicircum{}"),
-    ):
-        s = s.replace(old, new)
-    return s
+    """Escape plain text for LaTeX in a single pass without double-escaping braces."""
+    return _LATEX_ESCAPE_RE.sub(lambda m: _LATEX_ESCAPE_MAP[m.group(0)], str(value or ""))
 
 
 def inject_contact_links(content: str, linkedin: str, github: str) -> str:

@@ -23,6 +23,7 @@ from src.core.logger import get_logger
 import src.config as config
 from src.generators.cv_template import (
     ARCHETYPE_HEADLINES,
+    _escape_latex as _escape_latex_text,
     ensure_ats_tex_guard,
     inject_contact_links,
     inject_pdf_metadata,
@@ -81,26 +82,6 @@ TEMPLATE_ARCHETYPES = {
         ]
     }
 }
-
-
-def _escape_latex_text(value: str) -> str:
-    """Escape plain text before it is injected into a LaTeX template."""
-    s = str(value or "")
-    replacements = (
-        ("\\", r"\textbackslash{}"),
-        ("{", r"\{"),
-        ("}", r"\}"),
-        ("&", r"\&"),
-        ("%", r"\%"),
-        ("$", r"\$"),
-        ("#", r"\#"),
-        ("_", r"\_"),
-        ("~", r"\textasciitilde{}"),
-        ("^", r"\textasciicircum{}"),
-    )
-    for old, new in replacements:
-        s = s.replace(old, new)
-    return s
 
 
 def _slugify(text: str, max_len: int = 35) -> str:
@@ -170,8 +151,12 @@ def _load_template(
     # A private server templates/ directory can drift from the ATS section order.
     # Refuse to generate from an out-of-date private template: fall back to the
     # shipped example and log loudly instead of silently producing a weak CV.
-    if os.path.basename(template_dir) == "templates" and not all(
-        marker in content for marker in ("Profil", "Technische Kenntnisse", "Berufserfahrung")
+    if (
+        filename.startswith("cv_")
+        and os.path.basename(template_dir) == "templates"
+        and not all(
+            marker in content for marker in ("Profil", "Technische Kenntnisse", "Berufserfahrung")
+        )
     ):
         fallback_path = os.path.join(os.path.abspath("templates_example"), filename)
         if os.path.exists(fallback_path):
