@@ -139,9 +139,14 @@ def resolve_and_extract_ats_slug(url: str, timeout: int = 5) -> tuple[str, str, 
     if direct:
         return direct[0], direct[1], url
 
-    # Follow HTTP redirects for aggregators (LinkedIn, Xing, Indeed, URL shorteners)
-    lower = url.lower()
-    if any(k in lower for k in ("linkedin.com", "xing.com", "indeed.com", "bit.ly", "tinyurl", "t.co", "utm_")):
+    # Follow HTTP redirects for aggregators (LinkedIn, Xing, Indeed, URL shorteners).
+    # The host must match the allowlist and must not be a private/loopback address,
+    # so an attacker-controlled URL cannot turn this into an SSRF request.
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    allowed_redirect_hosts = ("linkedin.com", "xing.com", "indeed.com", "bit.ly", "tinyurl.com", "t.co")
+    host_allowed = bool(host) and any(host == h or host.endswith("." + h) for h in allowed_redirect_hosts)
+    if parsed.scheme.lower() in ("http", "https") and host_allowed:
         try:
             import requests as std_requests
             headers = {

@@ -43,32 +43,52 @@ def test_autofill_success_mocked(mock_fill):
         client.app.dependency_overrides.pop(get_current_user, None)
 
 
+def _as_user(user_id: int = 1):
+    from src.dashboard.routers.auth import get_current_user
+
+    def _override():
+        return {"id": user_id, "role": "candidate", "tier": "pro", "email": "lookup@test.local"}
+
+    client.app.dependency_overrides[get_current_user] = _override
+    return _override
+
+
 def test_application_lookup_empty_query(tmp_path, monkeypatch):
     import src.dashboard.routers.tracker as tracker_mod
+    from src.dashboard.routers.auth import get_current_user
 
-    # 1. When master CV file exists on disk
-    fake_master = tmp_path / "master_cv.pdf"
-    fake_master.write_bytes(b"%PDF-1.4 dummy")
-    monkeypatch.setattr(tracker_mod, "MASTER_CV_REL", str(fake_master))
+    _as_user(424242)
+    try:
+        # 1. When master CV file exists on disk
+        fake_master = tmp_path / "master_cv.pdf"
+        fake_master.write_bytes(b"%PDF-1.4 dummy")
+        monkeypatch.setattr(tracker_mod, "MASTER_CV_REL", str(fake_master))
 
+        resp = client.get("/api/applications/lookup")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["found"] is False
+        assert data["is_tailored"] is False
+        assert "master_cv.pdf" in data["cv_filename"]
+        assert "master_cv.pdf" in data["cv_path"]
+        assert data["cover_path"] is None or data["cover_path"] == ""
+        assert "extra_documents" in data
+
+        # 2. When master CV file does not exist
+        monkeypatch.setattr(tracker_mod, "MASTER_CV_REL", str(tmp_path / "nonexistent.pdf"))
+        resp_empty = client.get("/api/applications/lookup")
+        assert resp_empty.status_code == 200
+        data_empty = resp_empty.json()
+        assert data_empty["found"] is False
+        assert data_empty["cv_filename"] == ""
+        assert data_empty["cv_path"] == ""
+    finally:
+        client.app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_application_lookup_requires_auth():
     resp = client.get("/api/applications/lookup")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["found"] is False
-    assert data["is_tailored"] is False
-    assert "master_cv.pdf" in data["cv_filename"]
-    assert "master_cv.pdf" in data["cv_path"]
-    assert data["cover_path"] is None or data["cover_path"] == ""
-    assert "extra_documents" in data
-
-    # 2. When master CV file does not exist
-    monkeypatch.setattr(tracker_mod, "MASTER_CV_REL", str(tmp_path / "nonexistent.pdf"))
-    resp_empty = client.get("/api/applications/lookup")
-    assert resp_empty.status_code == 200
-    data_empty = resp_empty.json()
-    assert data_empty["found"] is False
-    assert data_empty["cv_filename"] == ""
-    assert data_empty["cv_path"] == ""
+    assert resp.status_code == 401
 
 
 def test_custom_fields_lifecycle(tmp_path, monkeypatch):
@@ -115,6 +135,9 @@ def test_application_lookup_with_referrer_walk(tmp_path, monkeypatch):
     import os
     import pandas as pd
     import src.dashboard.routers.tracker as tracker_mod
+    from src.dashboard.routers.auth import get_current_user
+
+    _as_user(424243)
 
     # Create dummy CV and cover letter in a subdirectory inside cwd
     test_apps_dir = os.path.join(os.getcwd(), "applications", "test_referrer_walk")
@@ -165,6 +188,7 @@ def test_application_lookup_with_referrer_walk(tmp_path, monkeypatch):
         assert data_miss["found"] is False
         assert data_miss["is_tailored"] is False
     finally:
+        client.app.dependency_overrides.pop(get_current_user, None)
         # Cleanup test files
         if os.path.exists(fake_cv):
             os.remove(fake_cv)

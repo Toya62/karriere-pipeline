@@ -31,17 +31,24 @@ def extension_user_and_headers():
     return {"id": user_id, "email": email}, {"Authorization": f"Bearer {token}"}
 
 
-def test_extension_application_lookup(test_client):
-    # Lookup without parameters returns found: False
-    resp = test_client.get("/api/applications/lookup")
+def test_extension_application_lookup(test_client, extension_user_and_headers):
+    # Lookup without parameters returns found: False for an authenticated user
+    _user, headers = extension_user_and_headers
+    resp = test_client.get("/api/applications/lookup", headers=headers)
     assert resp.status_code == 200
     data = resp.json()
     assert "found" in data
 
 
+def test_extension_application_lookup_requires_auth(test_client):
+    resp = test_client.get("/api/applications/lookup")
+    assert resp.status_code == 401
+
+
 @patch("src.dashboard.routers.seeds.append_slug_to_seed")
-def test_extension_seed_discovery(mock_append, test_client):
+def test_extension_seed_discovery(mock_append, test_client, extension_user_and_headers):
     mock_append.return_value = True
+    _user, headers = extension_user_and_headers
     payload = {
         "url": "https://careers.example.com/jobs/123",
         "ats_type": "greenhouse",
@@ -49,10 +56,20 @@ def test_extension_seed_discovery(mock_append, test_client):
         "company": "Test Company",
         "source": "extension",
     }
-    resp = test_client.post("/api/seeds/discover", json=payload)
+    resp = test_client.post("/api/seeds/discover", json=payload, headers=headers)
     assert resp.status_code == 200
     data = resp.json()
     assert data["success"] is True
+
+
+def test_extension_seed_discovery_requires_auth(test_client):
+    payload = {
+        "url": "https://careers.example.com/jobs/123",
+        "ats_type": "greenhouse",
+        "slug": "test-company-auth",
+    }
+    resp = test_client.post("/api/seeds/discover", json=payload)
+    assert resp.status_code == 401
 
 
 def test_extension_profile_and_custom_fields(test_client, extension_user_and_headers):

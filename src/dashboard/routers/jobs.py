@@ -668,9 +668,12 @@ def update_candidate_profile(
 @router.post("/profile/parse-resume")
 async def parse_candidate_resume(
     file: UploadFile = File(...),
-    current_user: dict[str, Any] = Depends(get_current_user),
+    current_user: dict[str, Any] = Depends(require_authenticated_user),
 ):
     """Accept uploaded PDF resume, extract candidate background via AI, and persist to user profile."""
+    user_id = int(current_user.get("id") or 0)
+    if user_id <= 0:
+        raise HTTPException(status_code=401, detail="Authentication required.")
     filename = (file.filename or "").lower()
     if not filename.endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF resumes (.pdf) are supported.")
@@ -683,7 +686,6 @@ async def parse_candidate_resume(
         raise HTTPException(status_code=400, detail="Uploaded file header does not match valid PDF magic bytes.")
 
     try:
-        user_id = int(current_user.get("id", 1) or 1)
         parsed = parse_resume_with_ai(content, user_id=user_id)
     except ResumeParseError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -697,6 +699,7 @@ async def parse_candidate_resume(
         filter_rules = extract_filter_rules_with_ai(
             resume_text=raw_text_summary,
             candidate_profile=parsed,
+            user_id=user_id,
         )
     except Exception as e:
         logger.error(f"Failed to auto-tune filter rules on resume upload: {e}")

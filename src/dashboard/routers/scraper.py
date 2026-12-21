@@ -322,8 +322,29 @@ def run_scraper(
 
         user_profile = get_user_profile(user_id) or {}
         from src.scrapers.query_builder import get_candidate_eligible_portals
+        from src.core.entitlements import TIER_ENTITLEMENTS, get_user_tier
         eligible_portals = get_candidate_eligible_portals(user_profile)
-        if portal != "all" and portal not in eligible_portals:
+        tier = get_user_tier(current_user)
+        allowed_portals = {
+            p.lower() for p in TIER_ENTITLEMENTS.get(tier, TIER_ENTITLEMENTS["free"]).get("allowed_portals", [])
+        }
+        if portal == "all":
+            # "all" must never bypass the tier portal list. Clamp it to the
+            # portals this tier may use and the candidate's eligible region.
+            portal_list = [p for p in eligible_portals if p.lower() in allowed_portals]
+            if not portal_list:
+                return JSONResponse(
+                    status_code=403,
+                    content={
+                        "success": False,
+                        "error": "tier_restricted",
+                        "tier": current_user.get("tier", "free"),
+                        "message": "No job portal is available on your current plan. Upgrade to PRO to access all 9 portals.",
+                        "upgrade_url": "/upgrade",
+                    },
+                )
+            portal = ",".join(portal_list)
+        elif portal not in eligible_portals:
             target_countries = user_profile.get("job_search_preferences", {}).get("countries", ["Germany"])
             return JSONResponse(
                 status_code=400,

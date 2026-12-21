@@ -300,7 +300,7 @@ def send_verification_email(
     base_url: str = None,
 ) -> bool:
     """Send magic verification link to newly registered user."""
-    app_url = (base_url or os.environ.get("APP_BASE_URL", "https://karriere.pandeytoya.me")).rstrip("/")
+    app_url = (base_url or os.environ.get("APP_BASE_URL", "https://karriere-pipeline.duckdns.org")).rstrip("/")
     verify_url = f"{app_url}/api/auth/verify?token={token}"
     display_name = (name or "").strip() or "there"
 
@@ -443,8 +443,11 @@ def send_admin_new_user_alert(user: dict) -> None:
     except Exception as e:
         logger.error(f"[Alert] Failed to send Telegram admin alert: {e}")
 
-    # 2. Resend email alert to admin
-    admin_recipient = os.environ.get("ADMIN_ALERT_EMAIL", "pandey.ramu62@gmail.com")
+    # 2. Resend email alert to admin (only when an address is configured)
+    admin_recipient = os.environ.get("ADMIN_ALERT_EMAIL") or os.environ.get("ADMIN_EMAIL", "")
+    if not admin_recipient.strip():
+        logger.warning("[Alert] ADMIN_ALERT_EMAIL/ADMIN_EMAIL not set; skipping admin signup email.")
+        return
     email_html = f"""<div style="font-family: sans-serif; padding: 16px; background: #0f172a; color: #f8fafc; border-radius: 8px;">
       <h2 style="color: #38bdf8;">👤 New User Registered</h2>
       <p>A new user has joined Karriere Pipeline:</p>

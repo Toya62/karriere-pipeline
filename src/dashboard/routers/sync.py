@@ -1,10 +1,11 @@
 """Git synchronization endpoints for the dashboard."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
 from src.core.logger import get_logger
 from src.dashboard.git_ops import git_root, safe_pull_rebase
+from src.dashboard.routers.auth import get_current_user, require_authenticated_user
 from src.dashboard.state import CACHE
 
 logger = get_logger(__name__)
@@ -14,8 +15,10 @@ router = APIRouter(prefix="/api", tags=["sync"])
 
 @router.get("/pull")
 @router.get("/sync")
-def pull_and_sync():
-    """Pull ``origin/main`` and ingest new jobs into SQLite."""
+def pull_and_sync(current_user: dict = Depends(require_authenticated_user)):
+    """Pull ``origin/main`` and ingest new jobs into SQLite (admin only)."""
+    if not (current_user.get("role") == "admin" or current_user.get("id") == 1):
+        raise HTTPException(status_code=403, detail="Admin access required.")
     root_dir = git_root()
     try:
         ok, detail = safe_pull_rebase(root_dir)
@@ -46,13 +49,16 @@ def pull_and_sync():
 
 
 @router.get("/health")
-def get_system_health():
-    """System health check: reports DB connection, application counts, pending evaluations, and AI router status."""
+def get_system_health(current_user: dict = Depends(get_current_user)):
+    """System health check. Guests get only status and database connectivity;
+    authenticated admins get the full operational payload.
+    """
     from src.db.database import get_db_connection, is_postgres
     from src.ai.router import get_router_status
     import json
     import os
 
+    is_admin = bool(current_user) and (current_user.get("role") == "admin" or current_user.get("id") == 1)
     db_type = "PostgreSQL" if is_postgres() else "SQLite"
     status_payload = {
         "status": "healthy",
@@ -109,4 +115,12 @@ def get_system_health():
         except Exception:
             pass
 
+    if not is_admin:
+        return {
+            "status": status_payload["status"],
+            "database": {
+                "type": status_payload["database"].get("type"),
+                "connected": status_payload["database"].get("connected"),
+            },
+        }
     return status_payload

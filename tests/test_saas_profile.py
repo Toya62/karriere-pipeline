@@ -40,8 +40,10 @@ def test_guest_profile_is_empty_with_has_profile_false(client):
 
 def test_parse_resume_endpoint_rejects_non_pdf(client):
     """Uploading non-pdf or empty file returns 400 Bad Request."""
+    token = create_access_token({"user_id": 88, "email": "jordan@example.com", "role": "user"})
+    headers = {"Authorization": f"Bearer {token}"}
     files = {"file": ("malicious.exe", b"not a pdf", "application/octet-stream")}
-    resp = client.post("/api/profile/parse-resume", files=files)
+    resp = client.post("/api/profile/parse-resume", files=files, headers=headers)
     assert resp.status_code == 400
     err_msg = resp.json().get("detail") or resp.json().get("error") or ""
     assert "PDF" in err_msg

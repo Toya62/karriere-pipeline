@@ -66,8 +66,18 @@ def test_resume_upload_automatically_tunes_and_persists_filter_rules(client, aut
         assert "Bauingenieur" in saved_rules["target_titles"]
 
 
-def test_resume_upload_guest_user_returns_autotuned_rules_without_crashing(client):
+def test_resume_upload_requires_authentication(client):
     fake_pdf = b"%PDF-1.4 test guest resume content"
+    resp = client.post(
+        "/api/profile/parse-resume",
+        files={"file": ("guest_cv.pdf", fake_pdf, "application/pdf")},
+    )
+    assert resp.status_code == 401
+
+
+def test_resume_upload_authenticated_user_returns_autotuned_rules(client, auth_user):
+    headers, _user = auth_user
+    fake_pdf = b"%PDF-1.4 test resume content"
     mock_profile = {
         "personal_info": {"name": "Guest Engineer"},
         "education": [],
@@ -90,7 +100,8 @@ def test_resume_upload_guest_user_returns_autotuned_rules_without_crashing(clien
 
         resp = client.post(
             "/api/profile/parse-resume",
-            files={"file": ("guest_cv.pdf", fake_pdf, "application/pdf")},
+            files={"file": ("user_cv.pdf", fake_pdf, "application/pdf")},
+            headers=headers,
         )
         assert resp.status_code == 200
         data = resp.json()

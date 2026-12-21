@@ -141,8 +141,6 @@ def _cors_origin_header(origin: str) -> str | None:
         return origin
     if origin in _CONFIGURED_EXTENSION_ORIGINS:
         return origin
-    if origin.startswith("chrome-extension://"):
-        return origin
     return None
 
 
@@ -177,7 +175,7 @@ class DashboardCORSMiddleware(BaseHTTPMiddleware):
 
 
 class RequestIdMiddleware(BaseHTTPMiddleware):
-    """Attach correlation request_id to request state and response headers for structured tracing."""
+    """Attach correlation request_id and baseline security headers to responses."""
 
     async def dispatch(self, request: Request, call_next):
         req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
@@ -191,6 +189,10 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
             raise
         duration_ms = round((time.monotonic() - start_time) * 1000, 2)
         response.headers["X-Request-ID"] = req_id
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
         return response
 
 
@@ -304,8 +306,12 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(Exception)
     async def _unhandled_handler(request: Request, exc: Exception):
-        logger.error(f"Unhandled error on {request.url.path}: {exc}")
-        return JSONResponse(status_code=500, content={"error": str(exc)})
+        req_id = getattr(request.state, "request_id", "")
+        logger.error(f"Unhandled error on {request.url.path} [{req_id}]: {exc}")
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Internal server error. Reference: " + (req_id or "unknown")},
+        )
 
     build_dir = _dashboard_build_dir()
 

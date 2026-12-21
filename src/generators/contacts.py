@@ -1,5 +1,8 @@
 import requests
 import re
+import ipaddress
+import socket
+import urllib.parse
 from bs4 import BeautifulSoup
 from src.ai.matcher import get_gemini_client
 from google.genai import types
@@ -8,7 +11,26 @@ from src.core.logger import get_logger
 
 logger = get_logger(__name__)
 
-def autonomous_contact_extraction(job_url: str, description: str, company: str, position: str) -> dict:
+
+def _is_public_http_url(url: str) -> bool:
+    """True only for absolute http(s) URLs that resolve to public IP addresses."""
+    try:
+        parsed = urllib.parse.urlparse(url or "")
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+            return False
+        host = parsed.hostname.lower()
+        if host in ("localhost",) or host.endswith(".local") or host.endswith(".internal"):
+            return False
+        for info in socket.getaddrinfo(host, None):
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+                return False
+        return True
+    except Exception:
+        return False
+
+
+def autonomous_contact_extraction(job_url: str, description: str, company: str, position: str, user_id: int | None = None) -> dict:
     """
     Autonomously resolves how to apply to a job without any hardcoding.
     If the description lacks an email, it dynamically fetches the URL to find it.
@@ -19,7 +41,7 @@ def autonomous_contact_extraction(job_url: str, description: str, company: str, 
     html_text = description
     
     # If no email is found in the current text, and we have a URL, fetch the URL.
-    if not valid_emails and job_url:
+    if not valid_emails and job_url and _is_public_http_url(job_url):
         try:
             logger.info(f"No email found in text, autonomously resolving URL: {job_url}")
             r = requests.get(job_url, headers={'User-Agent': 'Mozilla/5.0'}, timeout=10)
@@ -32,8 +54,11 @@ def autonomous_contact_extraction(job_url: str, description: str, company: str, 
                     href = a['href']
                     if 'karriere.nrw' in href or 'rwth-aachen.de' in href or 'bewerbung' in href:
                         try:
+                            target_href = href if href.startswith('http') else f"https://{href}"
+                            if not _is_public_http_url(target_href):
+                                continue
                             logger.info(f"Following external apply link: {href}")
-                            r2 = requests.get(href if href.startswith('http') else f"https://{href}", headers={'User-Agent': 'Mozilla/5.0'}, timeout=10)
+                            r2 = requests.get(target_href, headers={'User-Agent': 'Mozilla/5.0'}, timeout=10)
                             if r2.status_code == 200:
                                 soup2 = BeautifulSoup(r2.text, 'html.parser')
                                 html_text += "\n\n" + soup2.get_text(separator="\n", strip=True)
@@ -42,7 +67,8 @@ def autonomous_contact_extraction(job_url: str, description: str, company: str, 
         except Exception as e:
             logger.warning(f"Failed autonomous URL resolution: {e}")
 
-    client = get_gemini_client()
+    from src.ai.router import get_ai_router, user_has_active_byok
+    client = None if user_has_active_byok(user_id) else get_gemini_client()
     prompt = f"""
 Analyze the following job posting text and determine exactly how the candidate should apply.
 Look carefully for "Kontakt", "Bewerbung", "E-Mail", or direct email addresses.
@@ -72,9 +98,8 @@ Return STRICTLY a JSON object with:
             logger.warning(f"Gemini contact extraction failed: {e}")
 
     try:
-        from src.ai.router import get_ai_router
         router = get_ai_router()
-        raw = router.generate_content(prompt)
+        raw = router.generate_content(prompt, user_id=user_id)
         if raw:
             raw = raw.strip()
             if "```json" in raw:

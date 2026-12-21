@@ -468,9 +468,10 @@ def test_e2e_multi_tenant_concurrent_isolation(client):
     assert ok_b3 is False
 
 
-def test_e2e_guest_upload_autotune_and_in_memory_filtering(client):
-    """Scenario 5: Verify guest/anonymous upload returns auto-tuned rules and supports in-memory filtering."""
-    fake_pdf = b"%PDF-1.4 Guest Resume"
+def test_e2e_upload_autotune_and_in_memory_filtering(client):
+    """Scenario 5: Verify an authenticated upload returns auto-tuned rules and supports in-memory filtering."""
+    headers, _user = _make_auth_candidate("robotics")
+    fake_pdf = b"%PDF-1.4 Robotics Resume"
     guest_profile = {
         "personal_info": {"name": "Guest Candidate", "location": "Hamburg, Germany"},
         "education": [],
@@ -498,7 +499,8 @@ def test_e2e_guest_upload_autotune_and_in_memory_filtering(client):
 
         resp = client.post(
             "/api/profile/parse-resume",
-            files={"file": ("guest.pdf", fake_pdf, "application/pdf")},
+            files={"file": ("robotics.pdf", fake_pdf, "application/pdf")},
+            headers=headers,
         )
         assert resp.status_code == 200
         data = resp.json()

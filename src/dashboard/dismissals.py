@@ -26,19 +26,32 @@ def sync_dismissals_from_json(db_path: str = "data/karriere.db") -> int:
     return 0
 
 
-def load_dismissed_df() -> pd.DataFrame:
-    """Load manually dismissed jobs from database."""
+def load_dismissed_df(user_id: int | None = None) -> pd.DataFrame:
+    """Load manually dismissed jobs from database.
+
+    Non-admin users read their own ``user_jobs`` rows so one tenant's
+    dismissal never hides another tenant's jobs.
+    """
     db_path = os.path.join('data', 'karriere.db')
     if is_postgres() or os.path.exists(db_path):
         try:
             conn = get_db_connection(db_path)
-            q = '''
-            SELECT j.url as job_url, j.company, j.title, e.status as gemini_status, e.summary as gemini_summary, e.evaluated_at
-            FROM evaluations e
-            JOIN jobs j ON e.job_id = j.id
-            WHERE e.status = 'USER_DISMISSED'
-            '''
-            df = pd.read_sql_query(q, conn)
+            if user_id and user_id > 1:
+                q = '''
+                SELECT j.url as job_url, j.company, j.title, uj.status as gemini_status, uj.summary as gemini_summary, uj.evaluated_at
+                FROM user_jobs uj
+                JOIN jobs j ON uj.job_id = j.id
+                WHERE uj.status = 'USER_DISMISSED' AND uj.user_id = ?
+                '''
+                df = pd.read_sql_query(q, conn, params=(user_id,))
+            else:
+                q = '''
+                SELECT j.url as job_url, j.company, j.title, e.status as gemini_status, e.summary as gemini_summary, e.evaluated_at
+                FROM evaluations e
+                JOIN jobs j ON e.job_id = j.id
+                WHERE e.status = 'USER_DISMISSED'
+                '''
+                df = pd.read_sql_query(q, conn)
             conn.close()
             return df
         except Exception as e:
@@ -47,8 +60,8 @@ def load_dismissed_df() -> pd.DataFrame:
     return pd.DataFrame(columns=DISMISS_COLUMNS)
 
 
-def add_to_dismissed(job_url: str = None, company: str = None, position: str = None) -> None:
-    """Record a job as USER_DISMISSED in SQLite only."""
+def add_to_dismissed(job_url: str = None, company: str = None, position: str = None, user_id: int | None = None) -> None:
+    """Record a job as USER_DISMISSED for the given user."""
     from datetime import datetime
     try:
         db_path = os.path.join('data', 'karriere.db')
@@ -86,7 +99,18 @@ def add_to_dismissed(job_url: str = None, company: str = None, position: str = N
                 if row:
                     job_id = row[0]
 
-        if job_id:
+        if job_id and user_id and user_id > 1:
+            cursor.execute('''
+            INSERT INTO user_jobs (user_id, job_id, status, score, chance, archetype, matched_skills, gaps, summary, evaluated_at)
+            VALUES (?, ?, 'USER_DISMISSED', 0, 'NONE', '', '', '', 'Manually dismissed by user from dashboard.', CURRENT_TIMESTAMP)
+            ON CONFLICT(user_id, job_id) DO UPDATE SET
+                status = 'USER_DISMISSED',
+                summary = 'Manually dismissed by user from dashboard.',
+                evaluated_at = CURRENT_TIMESTAMP
+            ''', (user_id, job_id))
+            conn.commit()
+            logger.info(f"Marked job #{job_id} as USER_DISMISSED for user {user_id}")
+        elif job_id:
             cursor.execute('''
             INSERT INTO evaluations (job_id, status, score, chance, archetype, matched_skills, gaps, summary, evaluated_at)
             VALUES (?, 'USER_DISMISSED', 0, 'NONE', '', '', '', 'Manually dismissed by user from dashboard.', CURRENT_TIMESTAMP)

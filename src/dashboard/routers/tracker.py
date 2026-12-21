@@ -185,6 +185,8 @@ def lookup_application(
     target_referrer = referrer.strip()
     target_co = company.strip()
     user_id = current_user.get("id", 0)
+    if not user_id or user_id <= 0:
+        raise HTTPException(status_code=401, detail="Authentication required.")
     is_admin = current_user.get("role") == "admin" or user_id == 1
     extra_docs = _get_extra_documents(user_id=user_id) if user_id > 0 else {}
 
@@ -231,7 +233,7 @@ def lookup_application(
     target_co_slug = re.sub(r'[^a-z0-9]+', '-', target_co_lower).strip('-')
 
     try:
-        df = load_tracker_df(user_id=user_id if user_id > 0 else None)
+        df = load_tracker_df(user_id=user_id)
         match = None
         if not df.empty:
             # Score candidates across CRM applications to find the most accurate row
@@ -429,6 +431,9 @@ def create_or_update_application(
 ):
     """Insert or update a CRM application row."""
     from src.core.entitlements import check_rate_limit, record_usage
+    user_id = int(current_user.get("id") or 0)
+    if user_id <= 0:
+        raise HTTPException(status_code=401, detail="Authentication required.")
     has_quota, quota_msg, quota_stats = check_rate_limit(current_user, "crm_jobs", increment=1)
     if not has_quota:
         return JSONResponse(
@@ -444,7 +449,6 @@ def create_or_update_application(
         )
 
     try:
-        user_id = current_user.get("id", 1)
         if not body.cv_pdf_path:
             resolved = autoresolve_cv_pdf(body.company, body.position, user_id=user_id)
             if resolved:
@@ -552,7 +556,7 @@ def submit_application(body: ApplicationSubmitRequest, current_user: dict = Depe
                         """
                         SELECT a.id FROM applications a
                         JOIN jobs j ON a.job_id = j.id
-                        WHERE (j.url = ? OR (j.company = ? AND j.title = ?)) AND (a.user_id = ? OR a.user_id IS NULL)
+                        WHERE (j.url = ? OR (j.company = ? AND j.title = ?)) AND a.user_id = ?
                         LIMIT 1
                         """,
                         (body.job_url or "", body.company or "", body.position or "", user_id)
@@ -637,11 +641,10 @@ def delete_application(
         position = getattr(payload, 'position', None)
         job_url = getattr(payload, 'job_url', None)
 
-        # 1. Clean up files explicitly requested via payload
-        if cv_pdf_path:
-            _delete_related_files(cv_pdf_path)
+        # Files are deleted only after an owned database row is found below.
+        # A raw path from the request body is never trusted on its own.
 
-        # 2. Database deletion & file discovery by ID
+        # 1. Database deletion & file discovery by ID
         if is_postgres() or os.path.exists(DB_PATH):
             try:
                 conn = get_db_connection(DB_PATH)
@@ -652,7 +655,7 @@ def delete_application(
                     for aid in target_ids:
                         try:
                             cur.execute(
-                                "SELECT cv_pdf_path, cover_pdf_path FROM applications WHERE id = ? AND (user_id = ? OR user_id IS NULL)",
+                                "SELECT cv_pdf_path, cover_pdf_path FROM applications WHERE id = ? AND user_id = ?",
                                 (aid, user_id),
                             )
                             row = cur.fetchone()
@@ -661,7 +664,7 @@ def delete_application(
                                     if p:
                                         _delete_related_files(str(p))
                             cur.execute(
-                                "DELETE FROM applications WHERE id = ? AND (user_id = ? OR user_id IS NULL)",
+                                "DELETE FROM applications WHERE id = ? AND user_id = ?",
                                 (aid, user_id),
                             )
                         except Exception as ide:
@@ -671,21 +674,21 @@ def delete_application(
                 if cv_pdf_path and str(cv_pdf_path).strip() not in ("N/A", "", "null"):
                     clean_cv = str(cv_pdf_path).replace("\\", "/").strip().lstrip('/')
                     cur.execute(
-                        "DELETE FROM applications WHERE ltrim(replace(cv_pdf_path, '\\', '/'), '/') = ? AND (user_id = ? OR user_id IS NULL)",
+                        "DELETE FROM applications WHERE ltrim(replace(cv_pdf_path, '\\', '/'), '/') = ? AND user_id = ?",
                         (clean_cv, user_id),
                     )
 
                 # Clean by company and position
                 if company and position:
                     cur.execute(
-                        "DELETE FROM applications WHERE (user_id = ? OR user_id IS NULL) AND job_id IN "
+                        "DELETE FROM applications WHERE user_id = ? AND job_id IN "
                         "(SELECT id FROM jobs WHERE company = ? AND title = ?)",
                         (user_id, str(company).strip(), str(position).strip()),
                     )
                 # Clean by job URL
                 elif job_url and str(job_url).strip() not in ("N/A", "", "null"):
                     cur.execute(
-                        "DELETE FROM applications WHERE (user_id = ? OR user_id IS NULL) AND job_id IN (SELECT id FROM jobs WHERE url = ?)",
+                        "DELETE FROM applications WHERE user_id = ? AND job_id IN (SELECT id FROM jobs WHERE url = ?)",
                         (user_id, str(job_url).strip()),
                     )
 

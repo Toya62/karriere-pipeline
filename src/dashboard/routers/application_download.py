@@ -59,11 +59,7 @@ def download_application(
     user_id = current_user.get("id", 0)
     is_admin = current_user.get("role") == "admin"
     if user_id <= 0:
-        if os.getenv("MULTI_USER_MODE", "").lower() != "true":
-            user_id = 1
-            is_admin = True
-        else:
-            raise HTTPException(status_code=401, detail="Authentication required.")
+        raise HTTPException(status_code=401, detail="Authentication required.")
 
     conn = get_db_connection()
     try:
@@ -181,14 +177,35 @@ def _get_available_dates() -> list[str]:
     return dates
 
 
-def _bundle_date_folder(date_str: str, zip_buf: io.BytesIO, user_id: int = 1) -> tuple[int, str]:
-    """Bundle all application documents in applications/{date_str} and auto-sync into DB."""
+def _bundle_date_folder(
+    date_str: str,
+    zip_buf: io.BytesIO,
+    user_id: int = 1,
+    base_root: str | None = None,
+) -> tuple[int, str]:
+    """Bundle application documents in a date folder and auto-sync into DB.
+
+    ``base_root`` scopes the bundle to a tenant directory
+    (``applications/user_{id}``) so one user cannot export another user's files.
+    """
     import json
     root = git_root()
-    app_root = os.path.join(root, "applications")
-    available = _get_available_dates()
+    app_root = base_root or os.path.join(root, "applications")
+    if base_root:
+        available = []
+        if os.path.isdir(base_root):
+            available = sorted(
+                [
+                    d
+                    for d in os.listdir(base_root)
+                    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) and os.path.isdir(os.path.join(base_root, d))
+                ],
+                reverse=True,
+            )
+    else:
+        available = _get_available_dates()
 
-    target_date = date_str
+    target_date = (date_str or "").strip()
     if target_date in ("today", "latest"):
         today = datetime.utcnow().strftime("%Y-%m-%d")
         if target_date == "today" and today in available:
@@ -198,7 +215,12 @@ def _bundle_date_folder(date_str: str, zip_buf: io.BytesIO, user_id: int = 1) ->
         else:
             target_date = today
 
-    date_dir = os.path.join(app_root, target_date)
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", target_date):
+        return 0, target_date
+
+    date_dir = os.path.abspath(os.path.join(app_root, target_date))
+    if not date_dir.startswith(os.path.abspath(app_root) + os.sep):
+        return 0, target_date
     if not os.path.exists(date_dir) or not os.path.isdir(date_dir):
         return 0, target_date
 
@@ -280,6 +302,9 @@ def _bundle_date_folder(date_str: str, zip_buf: io.BytesIO, user_id: int = 1) ->
 @router.get("/export-dates")
 def get_export_dates(current_user: dict[str, Any] = Depends(get_current_user)):
     """List all available application date folders available for ZIP download."""
+    user_id = current_user.get("id", 0)
+    if user_id <= 0:
+        raise HTTPException(status_code=401, detail="Authentication required.")
     dates = _get_available_dates()
     today_str = datetime.utcnow().strftime("%Y-%m-%d")
     latest_date = dates[0] if dates else today_str
@@ -301,11 +326,7 @@ def export_batch(
     user_id = current_user.get("id", 0)
     is_admin = current_user.get("role") == "admin"
     if user_id <= 0:
-        if os.getenv("MULTI_USER_MODE", "").lower() != "true":
-            user_id = 1
-            is_admin = True
-        else:
-            raise HTTPException(status_code=401, detail="Authentication required.")
+        raise HTTPException(status_code=401, detail="Authentication required.")
 
     zip_buf = io.BytesIO()
 
@@ -315,7 +336,15 @@ def export_batch(
 
     # Priority 1: Date-based export (today, latest, or exact YYYY-MM-DD)
     if date_str and date_str.lower() not in ("all", "any", ""):
-        bundled_count, resolved_date = _bundle_date_folder(date_str, zip_buf, user_id=user_id)
+        if not re.fullmatch(r"(\d{4}-\d{2}-\d{2}|today|latest)", date_str.lower()):
+            raise HTTPException(status_code=400, detail="Invalid date. Use YYYY-MM-DD, today, or latest.")
+        if is_admin:
+            bundled_count, resolved_date = _bundle_date_folder(date_str, zip_buf, user_id=user_id)
+        else:
+            user_root = os.path.join(git_root(), "applications", f"user_{user_id}")
+            bundled_count, resolved_date = _bundle_date_folder(
+                date_str, zip_buf, user_id=user_id, base_root=user_root
+            )
         if bundled_count > 0:
             zip_bytes = zip_buf.getvalue()
             zip_filename = f"applications_{resolved_date}.zip"
@@ -394,8 +423,8 @@ def export_batch(
                         zf.write(meta_candidate, arcname=meta_arc)
                         seen_arcnames.add(meta_arc)
 
-        # If DB had 0 matching files, fall back to the latest on-disk date folder!
-        if bundled_count == 0:
+        # Legacy fallback: admin only. Non-admin exports never read another tenant's folder.
+        if bundled_count == 0 and is_admin:
             zip_buf = io.BytesIO()
             bundled_count, resolved_date = _bundle_date_folder("latest", zip_buf, user_id=user_id)
             if bundled_count > 0:

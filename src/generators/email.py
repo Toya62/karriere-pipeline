@@ -313,7 +313,7 @@ def generate_application_email(
     if not recipient:
         try:
             from src.generators.contacts import autonomous_contact_extraction
-            contact_info = autonomous_contact_extraction(job_url, description, company, position)
+            contact_info = autonomous_contact_extraction(job_url, description, company, position, user_id=user_id)
             if contact_info.get("email"):
                 recipient = contact_info.get("email")
         except Exception as e:
@@ -351,10 +351,12 @@ def generate_application_email(
 
     try:
         from src.ai.matcher import get_gemini_client
+        from src.ai.router import get_ai_router, user_has_active_byok
         from google.genai import types
         import json
 
-        client = get_gemini_client()
+        # A user who configured their own key must never consume platform quota.
+        client = None if user_has_active_byok(user_id) else get_gemini_client()
         if client:
             lang_prompt = "Write in natural, professional German (using Sie-form, e.g. 'Sehr geehrte Damen und Herren' or 'Liebes Recruiting-Team von " + company + "')." if lang == "de" else "Write in polished, professional international business English."
             dsgvo_clause = "\n   - IMPORTANT: The job posting explicitly requires a signed GDPR consent declaration (datenschutzrechtliche Einwilligungserklärung): explicitly state in Paragraph 3 that the signed Einwilligungserklärung is attached along with the CV and cover letter." if ("einwilligung" in description.lower() or "dsgvo" in description.lower()) else ""
@@ -402,9 +404,8 @@ Instructions:
                 logger.warning(f"Gemini email generation failed: {ge}")
 
         if not subject or not body:
-            from src.ai.router import get_ai_router
             router = get_ai_router()
-            raw = router.generate_content(prompt)
+            raw = router.generate_content(prompt, user_id=user_id)
             if raw:
                 raw = raw.strip()
                 if "```json" in raw:
