@@ -1,0 +1,685 @@
+{
+  "base": "http://127.0.0.1:3000/app/",
+  "captured_at": "2026-12-21T09:53:27Z",
+  "viewports": {
+    "desktop": {
+      "results": [
+        {
+          "url": "http://127.0.0.1:3000/app/",
+          "title": "Karriere Pipeline",
+          "root_text_len": 1528,
+          "root_text_start": "Karriere Pipeline Overview Opportunities Applications Job Scraper Profile Sign In Extension Good morning Active Pipeline Priority actions, pipeline health, and key metrics in current period Date: Last 30 days Refresh You",
+          "main_text_len": 1436,
+          "viewport": {
+            "w": 1440,
+            "h": 900
+          },
+          "doc_scrollWidth": 1440,
+          "doc_clientWidth": 1440,
+          "body_scrollWidth": 1440,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "01-landing-unauthenticated",
+          "screenshot": "desktop-01-landing-unauthenticated.jpg",
+          "bytes": 92710
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/",
+          "title": "Karriere Pipeline",
+          "root_text_len": 1528,
+          "root_text_start": "Karriere Pipeline Overview Opportunities Applications Job Scraper Profile Sign In Extension Good morning Active Pipeline Priority actions, pipeline health, and key metrics in current period Date: Last 30 days Refresh You",
+          "main_text_len": 1436,
+          "viewport": {
+            "w": 1440,
+            "h": 900
+          },
+          "doc_scrollWidth": 1440,
+          "doc_clientWidth": 1440,
+          "body_scrollWidth": 1440,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "02-login-modal",
+          "screenshot": "desktop-02-login-modal.jpg",
+          "bytes": 61771
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/",
+          "title": "Karriere Pipeline",
+          "root_text_len": 1384,
+          "root_text_start": "Karriere Pipeline Overview Opportunities Applications Job Scraper Profile TA Test User A FREE Extension Good morning, Test Active Pipeline Priority actions, pipeline health, and key metrics in current period Date: Last 3",
+          "main_text_len": 1280,
+          "viewport": {
+            "w": 1440,
+            "h": 900
+          },
+          "doc_scrollWidth": 1440,
+          "doc_clientWidth": 1440,
+          "body_scrollWidth": 1440,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "03-dashboard-overview",
+          "screenshot": "desktop-03-dashboard-overview.jpg",
+          "bytes": 92894
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/?view=opportunities",
+          "title": "Karriere Pipeline",
+          "root_text_len": 669,
+          "root_text_start": "Karriere Pipeline Overview Opportunities Applications Job Scraper Profile TA Test User A FREE Extension Opportunities MATCH FEED \u2b50 Top Matches (\u226580%) Evaluated Matches All Opportunities Inbox (Pending AI Match) Archived ",
+          "main_text_len": 565,
+          "viewport": {
+            "w": 1440,
+            "h": 900
+          },
+          "doc_scrollWidth": 1440,
+          "doc_clientWidth": 1440,
+          "body_scrollWidth": 1440,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "04-jobs-opportunities",
+          "screenshot": "desktop-04-jobs-opportunities.jpg",
+          "bytes": 57335
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/?view=opportunities",
+          "title": "Karriere Pipeline",
+          "root_text_len": 950,
+          "root_text_start": "Karriere Pipeline Overview Opportunities Applications Job Scraper Profile TA Test User A FREE Extension Opportunities MATCH FEED \u2b50 Top Matches (\u226580%) Evaluated Matches All Opportunities Inbox (Pending AI Match) Archived ",
+          "main_text_len": 846,
+          "viewport": {
+            "w": 1440,
+            "h": 900
+          },
+          "doc_scrollWidth": 1440,
+          "doc_clientWidth": 1440,
+          "body_scrollWidth": 1440,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "05-cv-generation-drawer",
+          "screenshot": "desktop-05-cv-generation-drawer.jpg",
+          "bytes": 64844
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/?view=applications",
+          "title": "Karriere Pipeline",
+          "root_text_len": 843,
+          "root_text_start": "Karriere Pipeline Overview Opportunities Applications Job Scraper Profile TA Test User A FREE Extension Applications Table View Kanban Board Export Batch (ZIP) Showing 3 of 3 applications All statuses (3) Prepared (1) Ap",
+          "main_text_len": 739,
+          "viewport": {
+            "w": 1440,
+            "h": 900
+          },
+          "doc_scrollWidth": 1440,
+          "doc_clientWidth": 1440,
+          "body_scrollWidth": 1440,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "06-applications",
+          "screenshot": "desktop-06-applications.jpg",
+          "bytes": 60025
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/?view=profile",
+          "title": "Karriere Pipeline",
+          "root_text_len": 3512,
+          "root_text_start": "Karriere Pipeline Overview Opportunities Applications Job Scraper Profile TA Test User A FREE Extension Test User A Update / Re-analyze CV Backend Engineer \u2022 Software Engineer Teststrasse 1, 12345 Teststadt Ready to relo",
+          "main_text_len": 3408,
+          "viewport": {
+            "w": 1440,
+            "h": 900
+          },
+          "doc_scrollWidth": 1440,
+          "doc_clientWidth": 1440,
+          "body_scrollWidth": 1440,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "07-profile-settings",
+          "screenshot": "desktop-07-profile-settings.jpg",
+          "bytes": 91394
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/?view=scraper",
+          "title": "Karriere Pipeline",
+          "root_text_len": 750,
+          "root_text_start": "Karriere Pipeline Overview Opportunities Applications Job Scraper Profile TA Test User A FREE Extension backend_platform Active target queries: Backend Engineer, Software Engineer Candidate Profile Manual Discovery Scan ",
+          "main_text_len": 646,
+          "viewport": {
+            "w": 1440,
+            "h": 900
+          },
+          "doc_scrollWidth": 1440,
+          "doc_clientWidth": 1440,
+          "body_scrollWidth": 1440,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "08-scraper",
+          "screenshot": "desktop-08-scraper.jpg",
+          "bytes": 70767
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/?view=system&sub=runs",
+          "title": "Karriere Pipeline",
+          "root_text_len": 826,
+          "root_text_start": "Karriere Pipeline Overview Opportunities Applications Job Scraper Profile System TA Test Admin PRO Extension System & Operations Pipeline ingestion runs and portal discovery sources Runs & Ingestion Sources & Config All ",
+          "main_text_len": 717,
+          "viewport": {
+            "w": 1440,
+            "h": 900
+          },
+          "doc_scrollWidth": 1440,
+          "doc_clientWidth": 1440,
+          "body_scrollWidth": 1440,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "09-admin-system",
+          "screenshot": "desktop-09-admin-system.jpg",
+          "bytes": 75551
+        }
+      ],
+      "events": [
+        {
+          "step": "login-submit",
+          "kind": "http_error",
+          "status": 400,
+          "url": "https://wwcqboekfyivwcxjldwk.supabase.co/auth/v1/token?grant_type=password",
+          "third_party": true
+        },
+        {
+          "step": "login-submit",
+          "kind": "console_error",
+          "text": "Failed to load resource: the server responded with a status of 400 ()",
+          "location": "{'url': 'https://wwcqboekfyivwcxjldwk.supabase.co/auth/v1/token?grant_type=password', 'line': 0, 'column': 0, 'lineNumber': 0, 'columnNumber': 0}"
+        },
+        {
+          "step": "admin-init",
+          "kind": "http_error",
+          "status": 400,
+          "url": "https://wwcqboekfyivwcxjldwk.supabase.co/auth/v1/token?grant_type=password",
+          "third_party": true
+        },
+        {
+          "step": "admin-init",
+          "kind": "console_error",
+          "text": "Failed to load resource: the server responded with a status of 400 ()",
+          "location": "{'url': 'https://wwcqboekfyivwcxjldwk.supabase.co/auth/v1/token?grant_type=password', 'line': 0, 'column': 0, 'lineNumber': 0, 'columnNumber': 0}"
+        }
+      ]
+    },
+    "mobile": {
+      "results": [
+        {
+          "url": "http://127.0.0.1:3000/app/",
+          "title": "Karriere Pipeline",
+          "root_text_len": 1446,
+          "root_text_start": "Extension Good morning Active Pipeline Priority actions, pipeline health, and key metrics in current period Date: Last 30 days Refresh Your job search pipeline Save your verified profile facts, find open engineering role",
+          "main_text_len": 1436,
+          "viewport": {
+            "w": 390,
+            "h": 844
+          },
+          "doc_scrollWidth": 390,
+          "doc_clientWidth": 390,
+          "body_scrollWidth": 390,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "01-landing-unauthenticated",
+          "screenshot": "mobile-01-landing-unauthenticated.jpg",
+          "bytes": 35817
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/",
+          "title": "Karriere Pipeline",
+          "root_text_len": 1446,
+          "root_text_start": "Extension Good morning Active Pipeline Priority actions, pipeline health, and key metrics in current period Date: Last 30 days Refresh Your job search pipeline Save your verified profile facts, find open engineering role",
+          "main_text_len": 1436,
+          "viewport": {
+            "w": 390,
+            "h": 844
+          },
+          "doc_scrollWidth": 390,
+          "doc_clientWidth": 390,
+          "body_scrollWidth": 390,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "02-login-modal",
+          "screenshot": "mobile-02-login-modal.jpg",
+          "bytes": 25058
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/",
+          "title": "Karriere Pipeline",
+          "root_text_len": 1298,
+          "root_text_start": "TA FREE Extension Good morning, Test Active Pipeline Priority actions, pipeline health, and key metrics in current period Date: Last 30 days Refresh Your job search pipeline Save your verified profile facts, find open en",
+          "main_text_len": 1280,
+          "viewport": {
+            "w": 390,
+            "h": 844
+          },
+          "doc_scrollWidth": 390,
+          "doc_clientWidth": 390,
+          "body_scrollWidth": 390,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "03-dashboard-overview",
+          "screenshot": "mobile-03-dashboard-overview.jpg",
+          "bytes": 40073
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/?view=opportunities",
+          "title": "Karriere Pipeline",
+          "root_text_len": 507,
+          "root_text_start": "TA FREE Extension Opportunities MATCH FEED \u2b50 Top Matches (\u226580%) Evaluated Matches All Opportunities Inbox (Pending AI Match) Archived / Filtered Out All Ingested (All Sources) JOB PORTAL All Portals (2) Example (2) Showi",
+          "main_text_len": 489,
+          "viewport": {
+            "w": 390,
+            "h": 844
+          },
+          "doc_scrollWidth": 390,
+          "doc_clientWidth": 390,
+          "body_scrollWidth": 390,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [
+            {
+              "tag": "DIV",
+              "cls": "kjc-grid-head",
+              "left": 53,
+              "right": 833,
+              "w": 780
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-company kjc-sortable",
+              "left": 297,
+              "right": 437,
+              "w": 140
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-location kjc-sortable",
+              "left": 437,
+              "right": 557,
+              "w": 120
+            },
+            {
+              "tag": "SPAN",
+              "cls": "",
+              "left": 451,
+              "right": 518,
+              "w": 67
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-score kjc-sortable",
+              "left": 557,
+              "right": 642,
+              "w": 85
+            },
+            {
+              "tag": "SPAN",
+              "cls": "",
+              "left": 581,
+              "right": 618,
+              "w": 37
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-date kjc-sortable kjc-active-sort",
+              "left": 642,
+              "right": 737,
+              "w": 95
+            },
+            {
+              "tag": "SPAN",
+              "cls": "",
+              "left": 656,
+              "right": 690,
+              "w": 34
+            },
+            {
+              "tag": "SPAN",
+              "cls": "kjc-sort-icon",
+              "left": 694,
+              "right": 706,
+              "w": 12
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-actions",
+              "left": 737,
+              "right": 947,
+              "w": 210
+            },
+            {
+              "tag": "SPAN",
+              "cls": "",
+              "left": 904,
+              "right": 933,
+              "w": 29
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-viewport",
+              "left": 53,
+              "right": 833,
+              "w": 780
+            }
+          ],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "04-jobs-opportunities",
+          "screenshot": "mobile-04-jobs-opportunities.jpg",
+          "bytes": 25225
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/?view=opportunities",
+          "title": "Karriere Pipeline",
+          "root_text_len": 788,
+          "root_text_start": "TA FREE Extension Opportunities MATCH FEED \u2b50 Top Matches (\u226580%) Evaluated Matches All Opportunities Inbox (Pending AI Match) Archived / Filtered Out All Ingested (All Sources) JOB PORTAL All Portals (2) Example (2) Showi",
+          "main_text_len": 770,
+          "viewport": {
+            "w": 390,
+            "h": 844
+          },
+          "doc_scrollWidth": 390,
+          "doc_clientWidth": 390,
+          "body_scrollWidth": 390,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [
+            {
+              "tag": "DIV",
+              "cls": "kjc-grid-head",
+              "left": 53,
+              "right": 833,
+              "w": 780
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-company kjc-sortable",
+              "left": 297,
+              "right": 437,
+              "w": 140
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-location kjc-sortable",
+              "left": 437,
+              "right": 557,
+              "w": 120
+            },
+            {
+              "tag": "SPAN",
+              "cls": "",
+              "left": 451,
+              "right": 518,
+              "w": 67
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-score kjc-sortable",
+              "left": 557,
+              "right": 642,
+              "w": 85
+            },
+            {
+              "tag": "SPAN",
+              "cls": "",
+              "left": 581,
+              "right": 618,
+              "w": 37
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-date kjc-sortable kjc-active-sort",
+              "left": 642,
+              "right": 737,
+              "w": 95
+            },
+            {
+              "tag": "SPAN",
+              "cls": "",
+              "left": 656,
+              "right": 690,
+              "w": 34
+            },
+            {
+              "tag": "SPAN",
+              "cls": "kjc-sort-icon",
+              "left": 694,
+              "right": 706,
+              "w": 12
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-actions",
+              "left": 737,
+              "right": 947,
+              "w": 210
+            },
+            {
+              "tag": "SPAN",
+              "cls": "",
+              "left": 904,
+              "right": 933,
+              "w": 29
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-viewport",
+              "left": 53,
+              "right": 833,
+              "w": 780
+            }
+          ],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "05-cv-generation-drawer",
+          "screenshot": "mobile-05-cv-generation-drawer.jpg",
+          "bytes": 33284
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/?view=applications",
+          "title": "Karriere Pipeline",
+          "root_text_len": 692,
+          "root_text_start": "TA FREE Extension Applications Table View Kanban Board Export Batch (ZIP) Showing 3 of 3 applications All statuses (3) Prepared (1) Applied (1) Interview (1) Interviewed (0) Offer (0) Accepted (0) Rejected (0) Date: Last",
+          "main_text_len": 674,
+          "viewport": {
+            "w": 390,
+            "h": 844
+          },
+          "doc_scrollWidth": 390,
+          "doc_clientWidth": 390,
+          "body_scrollWidth": 390,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [
+            {
+              "tag": "DIV",
+              "cls": "kjc-grid-head",
+              "left": 53,
+              "right": 833,
+              "w": 780
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-company kjc-sortable",
+              "left": 283,
+              "right": 433,
+              "w": 150
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-status kjc-sortable",
+              "left": 433,
+              "right": 577,
+              "w": 144
+            },
+            {
+              "tag": "SPAN",
+              "cls": "",
+              "left": 447,
+              "right": 499,
+              "w": 52
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-date kjc-sortable",
+              "left": 577,
+              "right": 709,
+              "w": 132
+            },
+            {
+              "tag": "SPAN",
+              "cls": "",
+              "left": 591,
+              "right": 695,
+              "w": 104
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-link",
+              "left": 709,
+              "right": 793,
+              "w": 84
+            },
+            {
+              "tag": "SPAN",
+              "cls": "",
+              "left": 723,
+              "right": 766,
+              "w": 43
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-cell kjc-col-actions",
+              "left": 793,
+              "right": 961,
+              "w": 168
+            },
+            {
+              "tag": "SPAN",
+              "cls": "",
+              "left": 914,
+              "right": 949,
+              "w": 35
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-viewport",
+              "left": 53,
+              "right": 833,
+              "w": 780
+            },
+            {
+              "tag": "DIV",
+              "cls": "kjc-spacer",
+              "left": 53,
+              "right": 833,
+              "w": 780
+            }
+          ],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "06-applications",
+          "screenshot": "mobile-06-applications.jpg",
+          "bytes": 26656
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/?view=profile",
+          "title": "Karriere Pipeline",
+          "root_text_len": 3426,
+          "root_text_start": "TA FREE Extension Test User A Update / Re-analyze CV Backend Engineer \u2022 Software Engineer Teststrasse 1, 12345 Teststadt Ready to relocate agent.user1@karriere-test.local +49 000 000 0000 Profile Status 100% Active AI-Ex",
+          "main_text_len": 3408,
+          "viewport": {
+            "w": 390,
+            "h": 844
+          },
+          "doc_scrollWidth": 390,
+          "doc_clientWidth": 390,
+          "body_scrollWidth": 390,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "07-profile-settings",
+          "screenshot": "mobile-07-profile-settings.jpg",
+          "bytes": 34198
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/?view=scraper",
+          "title": "Karriere Pipeline",
+          "root_text_len": 664,
+          "root_text_start": "TA FREE Extension backend_platform Active target queries: Backend Engineer, Software Engineer Candidate Profile Manual Discovery Scan Automated Schedule (Cron Jobs) SELECT JOB NETWORK / PORTAL Active Portals (2) LinkedIn",
+          "main_text_len": 646,
+          "viewport": {
+            "w": 390,
+            "h": 844
+          },
+          "doc_scrollWidth": 390,
+          "doc_clientWidth": 390,
+          "body_scrollWidth": 390,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "08-scraper",
+          "screenshot": "mobile-08-scraper.jpg",
+          "bytes": 32005
+        },
+        {
+          "url": "http://127.0.0.1:3000/app/?view=system&sub=runs",
+          "title": "Karriere Pipeline",
+          "root_text_len": 734,
+          "root_text_start": "TA PRO Extension System & Operations Pipeline ingestion runs and portal discovery sources Runs & Ingestion Sources & Config All Engineering & Tech No target titles set yet - upload resume in Candidate Profile Candidate P",
+          "main_text_len": 717,
+          "viewport": {
+            "w": 390,
+            "h": 844
+          },
+          "doc_scrollWidth": 390,
+          "doc_clientWidth": 390,
+          "body_scrollWidth": 390,
+          "horizontal_overflow": false,
+          "offscreen_elements_sample": [],
+          "body_bg": "rgb(248, 250, 252)",
+          "step": "09-admin-system",
+          "screenshot": "mobile-09-admin-system.jpg",
+          "bytes": 32821
+        }
+      ],
+      "events": [
+        {
+          "step": "login-submit",
+          "kind": "http_error",
+          "status": 400,
+          "url": "https://wwcqboekfyivwcxjldwk.supabase.co/auth/v1/token?grant_type=password",
+          "third_party": true
+        },
+        {
+          "step": "login-submit",
+          "kind": "console_error",
+          "text": "Failed to load resource: the server responded with a status of 400 ()",
+          "location": "{'url': 'https://wwcqboekfyivwcxjldwk.supabase.co/auth/v1/token?grant_type=password', 'line': 0, 'column': 0, 'lineNumber': 0, 'columnNumber': 0}"
+        },
+        {
+          "step": "admin-init",
+          "kind": "http_error",
+          "status": 400,
+          "url": "https://wwcqboekfyivwcxjldwk.supabase.co/auth/v1/token?grant_type=password",
+          "third_party": true
+        },
+        {
+          "step": "admin-init",
+          "kind": "console_error",
+          "text": "Failed to load resource: the server responded with a status of 400 ()",
+          "location": "{'url': 'https://wwcqboekfyivwcxjldwk.supabase.co/auth/v1/token?grant_type=password', 'line': 0, 'column': 0, 'lineNumber': 0, 'columnNumber': 0}"
+        }
+      ]
+    }
+  }
+}

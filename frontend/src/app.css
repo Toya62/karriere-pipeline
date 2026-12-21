@@ -2122,9 +2122,18 @@ button, input, select, textarea { font-family: inherit; }
   display: flex;
   flex-direction: column;
   gap: 1.75rem;
-  padding: 1.5rem 2rem 3rem;
+  width: 100%;
+  min-width: 0;
   max-width: 1200px;
   margin: 0 auto;
+  padding: 1.5rem 2rem 3rem;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .kjc-profile-shell {
+    padding: 1rem 0.5rem 2rem;
+  }
 }
 
 .kjc-profile-hero {
@@ -2919,6 +2928,8 @@ button, input, select, textarea { font-family: inherit; }
    ========================================================================== */
 
 .kjc-system-shell {
+  width: 100%;
+  min-width: 0;
   max-width: 1200px;
   margin: 0 auto;
   display: flex;
@@ -3011,6 +3022,7 @@ button, input, select, textarea { font-family: inherit; }
 .kjc-system-tab-content {
   position: relative;
   width: 100%;
+  min-width: 0;
   min-height: 400px;
 }
 

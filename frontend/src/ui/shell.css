@@ -251,6 +251,20 @@
   }
 }
 
+@media (max-width: 640px) {
+  /* Keep the theme toggle and mobile menu button inside the viewport. */
+  .kjc-topbar-left {
+    flex-shrink: 0;
+  }
+  .kjc-topbar-right {
+    min-width: 0;
+  }
+  .kjc-brand-name,
+  .kjc-user-name {
+    display: none;
+  }
+}
+
 @media (max-width: 480px) {
   .kjc-topbar {
     padding: 0 10px;

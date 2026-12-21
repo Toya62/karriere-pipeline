@@ -5,10 +5,13 @@ extension, integrations, tests, CI and deployment, audited from `dev` on branch
 `audit/production-readiness-2026-12-21`.
 
 Method: static review of all layers, existing test suites, local builds, mocked
-API tests and targeted regression tests. No production data, real Gemini /
-Telegram / Gmail credentials or real user accounts were used. No emails,
-applications or messages were sent. PDF compilation with Tectonic/XeLaTeX could
-not be run because the compiler is not installed in the audit environment.
+API tests, targeted regression tests and a headless Playwright visual audit
+against the local app with seeded fake test users. No production data, real
+Gemini / Telegram / Gmail credentials or real user accounts were used. No
+emails, applications or messages were sent. PDF compilation with Tectonic/XeLaTeX
+could not be run because the compiler is not installed in the audit environment.
+
+Cloud browser blocked 127.0.0.1 with ERR_BLOCKED_BY_ADMINISTRATOR. Verified instead by build, frontend tests, curl 200, and headless browser screenshots.
 
 ## Executive summary
 
@@ -172,14 +175,74 @@ recommendations and effort.
 - `/api/approved-index` and `/api/jobs` global/public scope should be reviewed
   for production (may be intentional).
 - Frontend unescaped error strings in `systemView.ts` and other views; emoji /
-  icon leftovers; command palette trigger; modal a11y labels; no browser
-  automation was run and UI changes were verified only by build and unit tests.
+  icon leftovers; command palette trigger; modal a11y labels.
+- Mobile Jobs and Applications tables stay 780px wide inside a horizontal
+  scroll container at `<=768px`. This works (no page overflow) but only the
+  first columns are visible without scrolling. A card layout would be easier
+  to use on phones. Effort S, risk L.
 - No billing/subscription provider; no self-service account deletion/export.
 - `10_...sql`/`11_...sql` migrations are snapshots and can drift from
   `setup_db()`; CI uses a fixed Postgres password in the service container only
   (not production) — move to a CI secret.
 - `scripts/harvest_ats_slugs.py` and dashboard seed discovery must be kept in
   sync on their allowlists.
+
+## Visual UI audit (headless Playwright)
+
+Cloud browser blocked 127.0.0.1 with ERR_BLOCKED_BY_ADMINISTRATOR. Verified instead by build, frontend tests, curl 200, and headless browser screenshots.
+
+- Tooling: Playwright was already in `requirements.txt`, so no new project
+dependency was added. A Chromium headless-shell binary and its missing system
+libraries were installed outside the repository for this audit.
+- Target: local FastAPI app on `127.0.0.1` with the local SQLite database and
+the seeded fake accounts (`agent.user1@karriere-test.local` and
+`agent.admin@karriere-test.local`). Login used the real sign-in modal. No real
+credentials, accounts, emails or AI calls were used; application generation was
+not triggered.
+- Real routes from the router (`frontend/src/ui/shell.ts`, `main.ts`):
+  `/app/` and `?view=overview` (default), `?view=opportunities`,
+  `?view=applications`, `?view=profile`, `?view=scraper`, and `?view=system`
+  (admin only).
+- Viewports: 1440x900 desktop and 390x844 mobile. Captured in light theme
+  (headless default); dark theme was not captured.
+- Screenshots and raw metrics: `docs/audits/screenshots/2026-12-21/`
+  (9 screens x 2 viewports + mobile menu open + `visual-audit-report.json`,
+  about 1.1 MB total).
+- Screens covered: unauthenticated landing, login modal, dashboard/overview,
+jobs, job detail with the CV generation entry point, applications,
+profile/settings, Job Scraper, and admin System. Mobile navigation was opened
+and checked separately.
+- Blank check: every captured view had real rendered text in `#app` (507-3512
+characters) and no page-level horizontal overflow (document scroll width equals
+viewport width). After the fixes below, the non-scrollable off-screen element
+scan was 0 on all mobile views and admin views.
+- Console and network: no same-origin API errors, page errors, or failed
+requests were seen in the captured flows. The only errors logged were two
+third-party Supabase GoTrue `400` responses per viewport during the user and
+admin login attempts, because the local test accounts do not exist in Supabase;
+the UI then fell back to `/api/auth/login` and login succeeded.
+- Issues found and fixed during this visual pass:
+  - Mobile top bar overflowed after login at 390px: the user pill, Extension
+    button, theme toggle and menu button needed 381px in a 350px bar. The menu
+    button was fully off-screen (right edge 433px) and the theme toggle was
+    clipped. `frontend/src/ui/shell.css` now hides the brand and user names
+    below 640px and prevents flex overflow; the menu button is visible (338-370px)
+    and opens the 5 visible navigation tabs.
+  - Job Scraper was 455px wide inside the 390px viewport, clipping the portal
+    grid, target text and lookback pills. Fixed in
+    `frontend/src/views/scraper/scraper.css` with `min-width: 0`, `width: 100%`,
+    wrapping time pills, and a wrapping console header/tab row.
+  - Admin System shell was 487px wide for the same flex `min-width: auto`
+    reason. Fixed in `frontend/src/app.css`; the admin view now fits one-column
+    portals at 390px with no off-screen elements.
+  - Profile shell was 20px wider than the viewport (410px right edge). Fixed in
+    `frontend/src/app.css` with border-box sizing and tighter mobile padding.
+- Visual review notes: mobile Jobs and Applications tables require horizontal
+  scrolling inside their `.kjc-grid` container (functional, first columns shown);
+  desktop views are aligned and readable; guest dashboard shows expected zero
+  metrics and onboarding checklist. Captures cover the top viewport only, not
+  every scrolled section; interactive AI generation and live OAuth were not
+  exercised.
 
 ## Production checklist
 
@@ -236,5 +299,8 @@ recommendations and effort.
 - Seed script tests: `tests/test_seed_test_users.py` (guard, idempotency,
   reset/disable/delete).
 - Frontend: `npm test` 203 passed; `npm run build` succeeded.
-- Not run: Tectonic PDF compilation, live browser UI checks, live OAuth/Gmail/
-  Telegram/Gemini calls.
+- Headless UI: 9 screens at 1440x900 and 390x844, plus mobile menu open;
+screenshots inspected and saved under `docs/audits/screenshots/2026-12-21/`.
+- Not run: Tectonic PDF compilation, dark-theme screenshots, live OAuth/Gmail/
+  Telegram/Gemini calls, live PDF generation, and actions that send applications
+  or messages.
