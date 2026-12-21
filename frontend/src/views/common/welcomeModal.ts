@@ -4,6 +4,7 @@
 
 import { openUpgradeModal } from "./upgradeModal";
 import { openExtensionInstallModal } from "./extensionInstallModal";
+import { escapeHtml } from "../../utils";
 
 export interface UserSession {
   id: number;
@@ -42,7 +43,8 @@ export function openWelcomeModal(user: UserSession): void {
     box-sizing: border-box;
   `;
 
-  const displayName = user.full_name || user.email.split("@")[0] || "Candidate";
+  const displayName = escapeHtml(user.full_name || user.email.split("@")[0] || "Candidate");
+  const isPro = user.role === "admin" || user.tier === "pro" || user.id === 1;
 
   overlay.innerHTML = `
     <div id="kjc-welcome-modal" style="
@@ -139,12 +141,12 @@ export function openWelcomeModal(user: UserSession): void {
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
             <div style="display: flex; align-items: center; gap: 8px;">
               <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #10b981;"></span>
-              <span style="font-weight: 700; font-size: 0.88rem; color: #f8fafc;">FREE Tier Active</span>
+              <span style="font-weight: 700; font-size: 0.88rem; color: #f8fafc;">${isPro ? "PRO Tier Active" : "FREE Tier Active"}</span>
             </div>
-            <span style="font-size: 0.75rem; color: #94a3b8;">1 run/day • 25 AI matches/mo</span>
+            <span style="font-size: 0.75rem; color: #94a3b8;">${isPro ? "All portals and full quotas" : "1 run/day • 25 AI matches/mo"}</span>
           </div>
 
-          <div style="background: linear-gradient(135deg, rgba(251, 191, 36, 0.08), rgba(245, 158, 11, 0.04)); border: 1px dashed rgba(251, 191, 36, 0.3); border-radius: 8px; padding: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+          <div style="${isPro ? "display:none;" : ""}background: linear-gradient(135deg, rgba(251, 191, 36, 0.08), rgba(245, 158, 11, 0.04)); border: 1px dashed rgba(251, 191, 36, 0.3); border-radius: 8px; padding: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
             <div>
               <div style="font-size: 0.85rem; font-weight: 700; color: #fbbf24;">Unlock PRO Tier</div>
               <div style="font-size: 0.76rem; color: #94a3b8; margin-top: 2px;">

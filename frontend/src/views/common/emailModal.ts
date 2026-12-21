@@ -180,7 +180,7 @@ export function openEmailModal(job: EmailModalJob): void {
             ">
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button type="button" id="kjc-m-submit" class="kjc-btn kjc-btn-primary" style="font-weight:600; cursor:pointer; background:var(--accent-success, #10b981);">
-                  Submit & Mark Applied
+                  Mark as sent (I sent it)
                 </button>
                 <button type="button" id="kjc-m-mailto" class="kjc-btn" style="font-weight:600; cursor:pointer;">
                   Open in Mail App
@@ -225,7 +225,7 @@ export function openEmailModal(job: EmailModalJob): void {
         submitBtn?.addEventListener("click", async () => {
           if (!submitBtn) return;
           submitBtn.disabled = true;
-          submitBtn.textContent = "Submitting...";
+          submitBtn.textContent = "Saving...";
           try {
             await api.submitApplication({
               company: job.company || undefined,
@@ -236,15 +236,15 @@ export function openEmailModal(job: EmailModalJob): void {
               subject: subjectInput?.value.trim() || undefined,
               body: bodyTextarea?.value || undefined,
             });
-            submitBtn.textContent = "✓ Applied!";
+            submitBtn.textContent = "Marked as sent";
             setTimeout(() => {
               close();
               window.dispatchEvent(new CustomEvent("kjc:application-submitted"));
             }, 800);
           } catch (e) {
-            alert("Failed submitting application: " + String(e));
+            alert("Could not mark the application as sent: " + (e instanceof Error ? e.message : String(e)));
             submitBtn.disabled = false;
-            submitBtn.textContent = "Submit & Mark Applied";
+            submitBtn.textContent = "Mark as sent (I sent it)";
           }
         });
       } else {

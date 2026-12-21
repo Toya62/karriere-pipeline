@@ -19,7 +19,7 @@ export async function renderAiKeysManager(container: HTMLElement): Promise<void>
             <span></span> AI API Keys (Bring Your Own Key)
           </h3>
           <p style="margin: 0.35rem 0 0; font-size: 0.85rem; color: var(--text-secondary);">
-            Add your own Gemini API key for unlimited evaluations. Your key is stored encrypted at rest and never leaves your tenant.
+            Add your own Gemini API key for unlimited evaluations. Your key is stored encrypted and is sent only to Google for your requests.
           </p>
         </div>
         <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"
@@ -46,11 +46,17 @@ async function refreshAiKeysView(container: HTMLElement): Promise<void> {
   if (!cardsSlot) return;
 
   try {
-    const [keys, usageStats, prefData] = await Promise.all([
-      api.aiKeys.list().catch(() => [] as UserAiKey[]),
-      api.aiKeys.usage().catch(() => null as UserUsageStats | null),
-      api.aiKeys.getPreference().catch(() => null as { preference: string; tier: string; is_pro: boolean } | null),
+    const [keysRes, usageRes, prefRes] = await Promise.allSettled([
+      api.aiKeys.list(),
+      api.aiKeys.usage(),
+      api.aiKeys.getPreference(),
     ]);
+    if (keysRes.status === "rejected") throw keysRes.reason;
+    if (usageRes.status === "rejected") throw usageRes.reason;
+    const keys: UserAiKey[] = keysRes.value;
+    const usageStats: UserUsageStats | null = usageRes.value;
+    const prefData: { preference: string; tier: string; is_pro: boolean } | null =
+      prefRes.status === "fulfilled" ? prefRes.value : null;
 
     const isPro = prefData?.is_pro ?? usageStats?.is_pro ?? false;
     const currentPref = prefData?.preference || (isPro ? "platform" : "auto");
@@ -304,6 +310,7 @@ async function refreshAiKeysView(container: HTMLElement): Promise<void> {
       });
     }
   } catch (error) {
-    cardsSlot.innerHTML = `<div style="color: var(--accent-danger); font-size: 0.85rem;">Failed to load AI keys: ${String(error)}</div>`;
+    cardsSlot.innerHTML = `<div style="color: var(--accent-danger); font-size: 0.85rem;">Could not load AI key settings: ${escapeHtml(error instanceof Error ? error.message : String(error))} <button type="button" class="kjc-btn" id="kjc-byok-retry">Retry</button></div>`;
+    cardsSlot.querySelector("#kjc-byok-retry")?.addEventListener("click", () => void refreshAiKeysView(container));
   }
 }

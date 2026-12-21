@@ -31,13 +31,13 @@ export const KANBAN_COLUMNS: readonly KanbanColumnMeta[] = [
   {
     id: "applied",
     title: "Applied",
-    subtitle: "Submitted · waiting",
+    subtitle: "Marked as sent by you · waiting",
     targetStatus: "Applied",
     statuses: ["applied", "sent"],
     dotVariant: "accent",
     emptyIcon: renderIcon("Zap", { size: 24 }),
-    emptyTitle: "No active submissions",
-    emptyDesc: "Submitted applications awaiting company response.",
+    emptyTitle: "No applications marked applied",
+    emptyDesc: "Applications you mark as sent appear here. Marking is your own note, not proof of delivery.",
   },
   {
     id: "interview",

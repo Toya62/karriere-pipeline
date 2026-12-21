@@ -24,12 +24,44 @@ import type {
 } from "./types";
 import { invalidateJobsCache } from "../events";
 
+function _extractDetail(body: string): string {
+  if (!body) return "";
+  try {
+    const data = JSON.parse(body);
+    if (typeof data.detail === "string") return data.detail;
+    if (typeof data.message === "string") return data.message;
+    if (typeof data.error === "string") return data.error;
+  } catch {
+    // Plain-text error body
+  }
+  return body.length > 300 ? body.slice(0, 300) : body;
+}
+
+/** Convert an API failure into a plain-language message a lay user can act on. */
+export function describeApiError(status: number, body: string): string {
+  const detail = _extractDetail(body);
+  const lower = detail.toLowerCase();
+  if (status === 401) return "Your session expired. Please sign in again.";
+  if (status === 429) return detail || "Too many requests. Wait a moment and try again.";
+  if (status === 503) return detail || "The AI service is temporarily unavailable. Try again shortly.";
+  if (lower.includes("tier_limit") || lower.includes("limit reached") || lower.includes("quota")) {
+    return detail || "Your plan limit is reached. Upgrade your plan or add your own AI key in Settings.";
+  }
+  if (lower.includes("api key") || lower.includes("byok") || lower.includes("key invalid") || lower.includes("key rejected")) {
+    return detail || "Your AI key was rejected. Check it in Settings > AI keys.";
+  }
+  if (status === 403) return detail || "You do not have permission to do this.";
+  if (status === 404) return detail || "The requested item was not found.";
+  if (status >= 500) return detail || "The server hit an error. Try again in a moment.";
+  return detail || `Request failed (${status}).`;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly body: string;
 
   constructor(status: number, detail: string) {
-    super(`API ${status}: ${detail}`);
+    super(describeApiError(status, detail));
     this.name = "ApiError";
     this.status = status;
     this.body = detail;
@@ -159,15 +191,32 @@ async function request<T>(path: string, params?: Record<string, QueryValue>, met
     headers["Authorization"] = `Bearer ${token}`;
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 120000);
   const options: RequestInit = {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
+    signal: controller.signal,
   };
-  const response = await fetch(buildUrl(path, params), options);
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(path, params), options);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error("The request timed out. Check your connection and try again.");
+    }
+    throw new Error("Could not reach the server. Check your connection and try again.");
+  } finally {
+    clearTimeout(timeoutId);
+  }
   if (!response.ok) {
     if (response.status === 401) {
+      const hadToken = Boolean(getAuthToken());
       setAuthToken(null);
+      if (hadToken && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("karriere_session_expired"));
+      }
     }
     const detail = await response.text().catch(() => "");
     throw new ApiError(response.status, detail);

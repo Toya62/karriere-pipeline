@@ -14,11 +14,18 @@ import { initTheme, toggleTheme } from "./ui/theme";
 import { renderViewSkeleton } from "./ui/skeleton";
 import { mountAppShell, canonicalView, type AppViewMode } from "./ui/shell";
 import { createCommandPalette } from "./ui/commandPalette";
-import { initAuthHeader } from "./views/common/authModal";
+import { initAuthHeader, openAuthModal } from "./views/common/authModal";
+import { showToast } from "./ui/toast";
 import { openWelcomeModal } from "./views/common/welcomeModal";
 import { openExtensionInstallModal } from "./views/common/extensionInstallModal";
 
 initTheme();
+
+// The API client clears the token and fires this event on a 401 response.
+window.addEventListener("karriere_session_expired", () => {
+  showToast({ message: "Your session expired. Please sign in again.", variant: "error" });
+  openAuthModal();
+});
 
 // Check verification magic link return params (?verified=1&token=...)
 const initParams = new URLSearchParams(window.location.search);

@@ -374,7 +374,7 @@ export function setupFilterRulesEditor(
       createEditor(rules, isAutoTuned);
     })
     .catch((err) => {
-      console.error("Failed to setup filter rules editor:", err);
+      slot.innerHTML = `<div style="color: var(--accent-danger); font-size: 0.85rem;">Could not load filter rules: ${escapeHtml(err instanceof Error ? err.message : String(err))}</div>`;
     });
 
   return activeEditor;
@@ -389,7 +389,7 @@ async function setupDocumentsManager(container: HTMLElement): Promise<void> {
       const res = await api.listDocuments();
       renderDocsList(res.documents);
     } catch (e) {
-      if (listEl) listEl.innerHTML = `<div style="color: var(--accent-danger); font-size: 0.85rem;">Failed to load documents: ${String(e)}</div>`;
+      if (listEl) listEl.innerHTML = `<div style="color: var(--accent-danger); font-size: 0.85rem;">Failed to load documents: ${escapeHtml(e instanceof Error ? e.message : String(e))}</div>`;
     }
   }
 

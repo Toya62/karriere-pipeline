@@ -3,6 +3,7 @@
  */
 
 import { api, getAuthToken, setAuthToken } from "../../api/client";
+import { escapeHtml } from "../../utils";
 import { supabase, GOOGLE_CLIENT_ID } from "../../api/supabase";
 import { trapFocus } from "../../ui/focusTrap";
 
@@ -675,7 +676,7 @@ export function renderCheckInboxView(
         <div style="width:58px;height:58px;border-radius:50%;background:rgba(56,189,248,0.15);border:1px solid rgba(56,189,248,0.3);display:flex;align-items:center;justify-content:center;font-size:28px;"></div>
         <div style="font-weight:700;font-size:1.18rem;color:var(--text-primary);letter-spacing:-0.01em;">Check Your Inbox</div>
         <p style="font-size:0.88rem;color:var(--text-secondary);line-height:1.55;margin:0;max-width:340px;">
-          We sent a verification link to <strong style="color:var(--text-primary);word-break:break-all;" id="inbox-email">${email}</strong>.<br/>
+          We sent a verification link to <strong style="color:var(--text-primary);word-break:break-all;" id="inbox-email">${escapeHtml(email)}</strong>.<br/>
           Click the link in your email to activate your account and start your job search.
         </p>
         <div id="check-inbox-status" style="font-size:0.8rem;color:#10b981;display:none;padding:6px 12px;border-radius:4px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.25);"></div>

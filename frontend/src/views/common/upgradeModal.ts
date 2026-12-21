@@ -11,6 +11,10 @@ export function closeUpgradeModal(): void {
 
 export function openUpgradeModal(): void {
   closeUpgradeModal();
+  const supportEmail = (import.meta.env.VITE_SUPPORT_EMAIL || "").trim();
+  const upgradeHref = supportEmail
+    ? `mailto:${supportEmail}?subject=Karriere-Pipeline%20PRO%20Upgrade%20Request`
+    : "#";
 
   const overlay = document.createElement("div");
   overlay.id = "kjc-upgrade-modal-overlay";
@@ -128,7 +132,7 @@ export function openUpgradeModal(): void {
       <!-- Footer CTA (Solid opaque background) -->
       <div style="padding: 16px 24px; background: #0f172a; border-top: 1px solid rgba(148, 163, 184, 0.2); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; box-sizing: border-box;">
         <div style="font-size: 0.8rem; color: #94a3b8;">
-          Admin approval or direct subscription upgrade
+          ${supportEmail ? "Send an upgrade request to the administrator" : "Contact the administrator to request PRO access"}
         </div>
         <div style="display: flex; gap: 10px; align-items: center;">
           <button id="kjc-upgrade-cancel" type="button" style="
@@ -140,7 +144,7 @@ export function openUpgradeModal(): void {
             font-size: 0.82rem;
             cursor: pointer;
           ">Close</button>
-          <a href="mailto:pandeytoya22@gmail.com?subject=Karriere-Pipeline%20PRO%20Upgrade%20Request" id="kjc-upgrade-confirm" style="
+          <a href="${upgradeHref}" id="kjc-upgrade-confirm" style="
             background: linear-gradient(135deg, #2563eb, #1d4ed8);
             color: #ffffff;
             padding: 8px 20px;
@@ -165,6 +169,9 @@ export function openUpgradeModal(): void {
 
   btnClose?.addEventListener("click", closeUpgradeModal);
   btnCancel?.addEventListener("click", closeUpgradeModal);
+  if (!supportEmail) {
+    overlay.querySelector("#kjc-upgrade-confirm")?.addEventListener("click", (e) => e.preventDefault());
+  }
 
   overlay.addEventListener("click", (e) => {
     if (e.target === overlay) {

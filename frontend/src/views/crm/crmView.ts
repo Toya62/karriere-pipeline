@@ -296,26 +296,6 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     window.history.replaceState(null, "", url);
   }
 
-  /** Opening a job link moves a Prepared application to Applied. Other statuses are never touched. */
-  async function markAppliedIfPrepared(record: TrackerRecord): Promise<void> {
-    if (statusKey(record.status) !== "prepared") return;
-    const key = crmJobKey(record);
-    try {
-      await api.updateApplication({
-        company: record.company,
-        position: record.position,
-        job_url: record.job_url,
-        status: "Applied",
-      });
-      const idx = allRecords.findIndex((r) => crmJobKey(r) === key);
-      if (idx !== -1) allRecords[idx] = { ...allRecords[idx], status: "Applied" };
-      refreshStatusFilter();
-      paint(true);
-    } catch (err) {
-      statusEl.textContent = `Could not mark as Applied: ${err instanceof Error ? err.message : String(err)}`;
-    }
-  }
-
   /** Confirmation modal for deleting records smoothly without browser-blocking alert modals */
   function confirmDeleteModal(title: string, message: string): Promise<boolean> {
     return new Promise((resolve) => {
@@ -449,7 +429,6 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
         for (const record of selectedRecords) {
           if (record.job_url) {
             window.open(record.job_url, "_blank", "noopener,noreferrer");
-            void markAppliedIfPrepared(record);
           }
         }
       } else if (action.action === "copy") {
@@ -622,9 +601,6 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
       link.href = String(record.job_url);
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      link.addEventListener("click", () => {
-        void markAppliedIfPrepared(record);
-      });
       applyCell.appendChild(link);
     } else {
       applyCell.textContent = "—";
@@ -841,9 +817,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
                 void moveCardOptimistic(allRecords, idx, newStatus, patchStageFn, () => paint(true));
               }
             },
-            onApplyClick: (r) => {
-              void markAppliedIfPrepared(r);
-            },
+            onApplyClick: () => {},
             onDownloadZip: async (r) => {
               if (!r.id) return;
               const zipUrl = `/api/applications/${r.id}/download?type=zip`;

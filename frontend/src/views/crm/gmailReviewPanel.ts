@@ -94,24 +94,36 @@ export function mountGmailReviewPanel(
         discBtn.className = "kjc-btn";
         discBtn.textContent = "Disconnect";
         discBtn.onclick = async () => {
-          await apiJson("/api/integrations/gmail", { method: "DELETE" });
-          await refreshPanel();
+          discBtn.disabled = true;
+          try {
+            await apiJson("/api/integrations/gmail", { method: "DELETE" });
+            await refreshPanel();
+          } catch (e) {
+            statusTextEl.textContent = `Could not disconnect Gmail: ${e instanceof Error ? e.message : String(e)}`;
+            discBtn.disabled = false;
+          }
         };
 
         actionsEl.append(syncBtn, discBtn);
       } else if (status.oauth_configured) {
-        statusTextEl.textContent = "Gmail not connected (auto-detect Interviewed / Rejected replies)";
+        statusTextEl.textContent = "Gmail not connected. Sync replies for review; status changes need your approval.";
         const connectBtn = document.createElement("button");
         connectBtn.type = "button";
         connectBtn.className = "kjc-btn";
         connectBtn.textContent = "Connect Gmail";
         connectBtn.onclick = async () => {
-          const data = await apiJson<{ auth_url: string }>("/api/integrations/gmail/connect");
-          window.location.href = data.auth_url;
+          connectBtn.disabled = true;
+          try {
+            const data = await apiJson<{ auth_url: string }>("/api/integrations/gmail/connect");
+            window.location.href = data.auth_url;
+          } catch (e) {
+            statusTextEl.textContent = `Could not start Gmail connection: ${e instanceof Error ? e.message : String(e)}`;
+            connectBtn.disabled = false;
+          }
         };
         actionsEl.append(connectBtn);
       } else {
-        statusTextEl.textContent = "Gmail OAuth not configured (Phase 1 CLI available)";
+        statusTextEl.textContent = "Gmail sync is not configured on this server.";
       }
 
       const items = reviews.items || [];

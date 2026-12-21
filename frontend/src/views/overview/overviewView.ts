@@ -110,27 +110,20 @@ export async function mountOverviewView(root: HTMLElement): Promise<() => void> 
         if (activeRange.end) params.end_date = activeRange.end;
       }
 
-      const [stats, profile] = await Promise.all([
-        api.funnelStats(params).catch((err) => {
-          console.warn("[Overview] Funnel stats fallback:", err);
-          return {
-            counts: {
-              total_jobs: 0,
-              pending_evaluations: 0,
-              total_evaluated: 0,
-              total_approved: 0,
-              total_applied: 0,
-              ready_to_submit_count: 0,
-              uncompiled_approved_count: 0,
-            },
-            stages: { draft: 0, applied: 0, screening: 0, interview: 0, offer: 0, rejected: 0, total: 0 },
-            weekly_activity: [],
-            conversions: { applied_to_interview: 0, interview_to_offer: 0 },
-            top_recommendations: [],
-          } as FunnelStatsResponse;
-        }),
-        api.candidateProfile().catch(() => null),
-      ]);
+      let stats: FunnelStatsResponse;
+      try {
+        stats = await api.funnelStats(params);
+      } catch (err) {
+        contentEl.innerHTML = `
+          <div class="kjc-empty-state">
+            <div class="kjc-empty-title">Could not load the overview</div>
+            <div class="kjc-empty-sub">${escapeHtml(err instanceof Error ? err.message : String(err))}</div>
+            <button type="button" class="kjc-btn kjc-btn-primary" id="kjc-overview-retry" style="margin-top:10px;">Retry</button>
+          </div>`;
+        contentEl.querySelector("#kjc-overview-retry")?.addEventListener("click", () => void loadData());
+        return;
+      }
+      const profile = await api.candidateProfile().catch(() => null);
 
       const candidateName = profile?.personal_info?.name;
       if (titleEl) {
@@ -154,9 +147,9 @@ export async function mountOverviewView(root: HTMLElement): Promise<() => void> 
             <div class="kjc-hero-body">
               <div class="kjc-hero-icon">${renderIcon("Sparkles", { size: 22 })}</div>
               <div>
-                <h2 class="kjc-hero-title">Autonomous Career Copilot for the German Tech Market</h2>
+                <h2 class="kjc-hero-title">Your job search pipeline</h2>
                 <p class="kjc-hero-desc">
-                  Anchor your verified profile facts, automatically discover active engineering roles across 9 German portals, and generate tailored, ATS-compliant DIN 5008 applications with zero hallucinations.
+                  Save your verified profile facts, find open engineering roles on German job portals, and generate a tailored CV and cover letter from your profile.
                 </p>
                 <div class="kjc-hero-actions">
                   ${
@@ -321,13 +314,13 @@ export function renderOverview(
 
       <div class="kjc-kpi-card">
         <div class="kjc-kpi-header">
-          <span class="kjc-kpi-label">Submitted</span>
+          <span class="kjc-kpi-label">Marked as applied</span>
           <span class="kjc-kpi-icon-chip success">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
           </span>
         </div>
         <div class="kjc-kpi-num">${counts.total_applied.toLocaleString()}</div>
-        <div class="kjc-kpi-sub">Active in CRM pipeline</div>
+        <div class="kjc-kpi-sub">Marked as sent in your CRM (your own record, not proof of delivery)</div>
       </div>
     </div>
 
@@ -400,7 +393,7 @@ export function renderOverview(
             </div>
             <span class="kjc-funnel-arrow">→</span>
             <div class="kjc-funnel-step">
-              <span class="kjc-funnel-label">Applied</span>
+              <span class="kjc-funnel-label">Marked applied</span>
               <span class="kjc-funnel-num">${counts.total_applied.toLocaleString()}</span>
             </div>
           </div>

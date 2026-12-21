@@ -8,7 +8,7 @@ export const SUPABASE_URL = "https://wwcqboekfyivwcxjldwk.supabase.co";
 export const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_eSDJ8VP4vFIYWoLBz5OX7g_cmW3RtxL";
 
 /**
- * Google OAuth client ID ("Karriere Web" client under pandey.ramu62@gmail.com).
+ * Google OAuth client ID (the Karriere Web client).
  * Read from the build-time environment - never hardcode a client ID here.
  * Set VITE_GOOGLE_CLIENT_ID in the frontend build environment (.env for local
  * dev, build arg / secret in CI). Empty means Google sign-in is disabled.
