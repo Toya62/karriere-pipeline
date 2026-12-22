@@ -51,7 +51,7 @@ the Sarathi extension, not scrapers.
 |---|---|
 | `main.py` | CLI entry points for scraping, matching, dashboard, Git pull, and compilation |
 | `src/scraper.py` | Legacy compatibility shim (re-exports `src/scrapers/`); no longer the orchestrator |
-| `src/scrapers/` | Job collection across 9 portals: LinkedIn, Indeed, Bundesagentur (BA), service.bund.de/Interamt, XING, Personio, Ashby, Greenhouse, and Arbeitnow |
+| `src/scrapers/` | Job collection across 10 portals: LinkedIn, Indeed, Bundesagentur (BA), service.bund.de/Interamt, XING, Personio, Ashby, Greenhouse, Arbeitnow, and Freehire |
 | `src/core/filters.py` | Repost/noise filtering, profile matching, date filtering, and score rules |
 | `src/core/dedup.py` | Unified 5-tier deduplication core engine (canonical URL, ATS requisition ID, normalized company + title, tokenized title + location, and fuzzy title similarity within company) |
 | `src/ai/matcher.py` and `src/ai/router.py` | AI-assisted job evaluation stored directly in relational `evaluations`. The router is **OmniRoute**: Gemini → Groq → OpenAI/9Router → OpenRouter fallback with circuit-breaker/disable logic |

@@ -85,7 +85,7 @@ export async function initAuthHeader(
           </span>
           <span class="kjc-upgrade-cta-text">
             <span class="kjc-upgrade-cta-title">Upgrade to PRO</span>
-            <span class="kjc-upgrade-cta-desc">Unlock 9 portals &amp; unlimited AI</span>
+            <span class="kjc-upgrade-cta-desc">Unlock 10 portals &amp; unlimited AI</span>
           </span>
           <svg class="kjc-upgrade-cta-arrow" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="6 12 10 8 6 4"></polyline>

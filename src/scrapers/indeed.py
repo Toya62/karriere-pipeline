@@ -32,6 +32,9 @@ def scrape_indeed(
     if hours_old is None:
         hours_old = get_indeed_hours_old()
     target_loc = location or "Germany"
+    if country_indeed is not None and not str(country_indeed).strip():
+        # Do not silently query Germany for unsupported countries.
+        return pd.DataFrame()
     target_country = (country_indeed or "germany").lower()
     try:
         return scrape_jobs(
@@ -41,7 +44,8 @@ def scrape_indeed(
             results_wanted=results_wanted,
             hours_old=hours_old,
             offset=offset,
-            job_type="fulltime",
+            # No server-side full-time filter: tenant filters decide which
+            # job types match the candidate profile.
             country_indeed=target_country,
             indeed_fetch_description=True,
         )

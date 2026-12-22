@@ -29,7 +29,7 @@ from bs4 import BeautifulSoup
 from src.core.logger import get_logger
 from src.core.config import get_max_days, get_window_tag
 from src.core.filters import apply_filters
-from src.scrapers.personio import _is_allowed_region, _normalize_job_type
+from src.scrapers.personio import _is_allowed_region, _is_remote_location_allowed, _normalize_job_type
 
 logger = get_logger(__name__)
 GERMAN_TZ = ZoneInfo("Europe/Berlin")
@@ -100,10 +100,7 @@ def parse_greenhouse_job(job_data: dict, company_slug: str) -> dict | None:
 
     # Regional Gate (Germany / Benelux / Unspecified Remote)
     if not _is_allowed_region(location):
-        if not is_remote:
-            return None
-        from src.scrapers.personio import _BLOCKED_GEO, _matches_location_term, _BLOCKED_COUNTRY_CODE_RE
-        if any(_matches_location_term(loc_lower, b) for b in _BLOCKED_GEO) or bool(_BLOCKED_COUNTRY_CODE_RE.search(location)):
+        if not is_remote or not _is_remote_location_allowed(location):
             return None
 
     # Apply URL
@@ -122,11 +119,20 @@ def parse_greenhouse_job(job_data: dict, company_slug: str) -> dict | None:
     else:
         description = f"{title} at {company_slug.title()} in {location or 'Germany'}."
 
-    # Date parsing: updated_at ISO format (e.g. 2026-11-06T15:20:00-04:00)
-    updated_at = str(job_data.get("updated_at", "")).strip()
-    date_posted = updated_at[:10] if updated_at else datetime.now(GERMAN_TZ).strftime("%Y-%m-%d")
+    # Date parsing: first_published is the real posting date. updated_at is
+    # only a fallback for older payloads and does not count as a fresh post
+    # when first_published exists. Never invent today.
+    first_pub = str(job_data.get("first_published", "") or "").strip()
+    updated_at = str(job_data.get("updated_at", "") or "").strip()
+    pub_match = re.search(r"\d{4}-\d{2}-\d{2}", first_pub)
+    upd_match = re.search(r"\d{4}-\d{2}-\d{2}", updated_at)
+    date_posted = pub_match.group(0) if pub_match else (upd_match.group(0) if upd_match else "")
+    source_created_at = pub_match.group(0) if pub_match else ""
 
-    company_name = company_slug.replace("-", " ").title()
+    company_name = (
+        str(job_data.get("company_name", "") or "").strip()
+        or company_slug.replace("-", " ").title()
+    )
 
     return {
         "title": title,
@@ -134,6 +140,7 @@ def parse_greenhouse_job(job_data: dict, company_slug: str) -> dict | None:
         "location": location or ("Remote" if is_remote else "Germany"),
         "job_type": "Full-time",
         "date_posted": date_posted,
+        "source_created_at": source_created_at,
         "job_url": job_url,
         "description": description,
         "applicant_count": 0,

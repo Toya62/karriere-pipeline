@@ -22,7 +22,7 @@ from curl_cffi import requests
 from src.core.logger import get_logger
 from src.core.config import get_max_days, get_window_tag
 from src.core.filters import apply_filters
-from src.scrapers.personio import _is_allowed_region, _normalize_job_type
+from src.scrapers.personio import _is_allowed_region, _is_remote_location_allowed, _normalize_job_type
 
 logger = get_logger(__name__)
 GERMAN_TZ = ZoneInfo("Europe/Berlin")
@@ -121,12 +121,15 @@ def parse_ashby_job(job_data: dict, company_slug: str) -> dict | None:
     if accepted_location is None:
         if not is_remote:
             return None
-        # For remote roles, reject if explicitly US-only, UK-only, India-only
-        from src.scrapers.personio import _BLOCKED_GEO, _matches_location_term
-        loc_lower = full_location.lower()
-        if any(_matches_location_term(loc_lower, b) for b in _BLOCKED_GEO):
+        # Remote roles need a positive region signal (allowed city/country,
+        # worldwide/EMEA/Europe) or no foreign place name. A blocklist alone
+        # let "Remote - Austin" through.
+        accepted_location = next(
+            (loc for loc in candidate_locations if _is_remote_location_allowed(loc)),
+            None,
+        )
+        if accepted_location is None:
             return None
-        accepted_location = full_location
     full_location = accepted_location
 
     # URL preference: applyUrl opens the 1-click form, jobUrl opens position overview
@@ -146,9 +149,12 @@ def parse_ashby_job(job_data: dict, company_slug: str) -> dict | None:
     if not description:
         description = f"{title} at {company_slug.title()} in {location or 'Remote'}. Department: {dept}."
 
-    # Date parsing
-    pub_at = str(job_data.get("publishedAt", "")).strip()
-    date_posted = pub_at[:10] if pub_at else datetime.now(GERMAN_TZ).strftime("%Y-%m-%d")
+    # Date parsing: never invent today when publishedAt is missing.
+    pub_at = str(job_data.get("publishedAt", "") or "").strip()
+    pub_match = re.search(r"\d{4}-\d{2}-\d{2}", pub_at)
+    date_posted = pub_match.group(0) if pub_match else ""
+    if not date_posted:
+        logger.debug(f"Ashby job {job_data.get('id')} has no publishedAt; storing date as unknown")
 
     company_name = company_slug.replace("-", " ").title()
 
@@ -158,6 +164,7 @@ def parse_ashby_job(job_data: dict, company_slug: str) -> dict | None:
         "location": full_location or ("Remote" if is_remote else "Germany"),
         "job_type": _normalize_job_type(job_data.get("employmentType", "FullTime")),
         "date_posted": date_posted,
+        "source_created_at": date_posted,
         "job_url": job_url,
         "description": description,
         "applicant_count": 0,

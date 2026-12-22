@@ -18,6 +18,10 @@ counting for free users). The P0 fixes below are implemented and covered by regr
 tests. Remaining P1/P2 items need a schema change or a product decision; they are listed
 with a concrete plan.
 
+> **Completion update:** all P1/P2 items below are fixed on branch
+> `audit/scraping-quality-complete-2026-12-22` (new PR into `dev`). See
+> "Completion update" at the end of this report for code and test evidence.
+
 ## Portal-by-portal check
 
 | Portal | Live probe (2026-12-22) | Result before fixes | Result after fixes |
@@ -80,7 +84,7 @@ with a concrete plan.
    `secondaryLocations`; XING handles list `hiringOrganization`; NBSP is normalised on ingest;
    `save_jobs_to_db` never stores an empty `scraped_at` (pending matching requires it).
 
-## P1/P2 issues still open — concrete plan
+## P1/P2 issues — closed in the completion update
 
 ### P1-1. Personio dates are fabricated as today
 `fetch_company_xml` sets `date_posted = today` because the XML feed only exposes `createdAt`.
@@ -141,6 +145,64 @@ unknown; add tests for remote US/UK/India city names.
 - XING/Personio missing-date fallback to today should become "unknown" once P1-2 is done.
 - Add an optional nightly live-contract test (public GET only) with saved minimal fixtures to
   catch portal relaunches like Bund.de before a zero-yield run.
+
+## Completion update — all P1/P2 fixed
+
+Branch: `audit/scraping-quality-complete-2026-12-22`, PR into `dev`. New tests:
+`tests/test_scraping_data_quality_completion.py` (33 tests) and
+`tests/test_live_portal_contract.py` (9 optional live checks, nightly workflow
+`.github/workflows/live-portal-smoke.yml`).
+
+- **P1-1 Personio dates:** `createdAt` is stored in `source_created_at`; the XML
+  and JSON-LD branches leave `date_posted` empty when no real posting date exists.
+  XING, Ashby, Greenhouse fallback-to-today and Arbeitnow fallback-to-today were
+  also removed. No scraper invents today as a posting date.
+- **P1-2 Persist real dates:** migration `014_job_dates` adds `date_posted` and
+  `source_created_at` to `jobs` (SQLite + PostgreSQL, file `migrations/014_job_dates.sql`).
+  `save_jobs_to_db` writes them, fills unknown dates from later sources, and never
+  overwrites a known date. The jobs API and tracker read `j.date_posted`; the UI
+  still falls back to first-seen only when the posting date is unknown.
+- **P1-3 LinkedIn/Indeed job type:** removed the hardcoded `job_type="fulltime"`
+  from both wrappers. `filter_job_for_user` now rejects non-full-time `job_type`
+  values for full-time seekers and keeps them for Werkstudent/intern/part-time
+  profiles. Unsupported Indeed countries get an empty result, not a German query.
+- **P1-4 Greenhouse dates:** uses `first_published` as `date_posted`, falls back
+  to `updated_at` only when no first-published value exists, never invents today,
+  and uses the API `company_name` instead of the board slug.
+- **P1-5 Dedup location scope:** added `build_entity_key(company, title, location)`;
+  `JobDedupIndex`, DataFrame dedup, `dedup_database`, `scripts/dedup_database.py`
+  and `filter_against_existing_catalog` now keep the same role in different cities
+  as separate jobs. Records with missing location still match by company + title.
+- **P1-6 Freehire wired:** added to `ALL_PORTALS` (DACH only), PRO entitlements,
+  `main.py` scrape choices/handlers, `all` pipeline, `PORTAL_URL_PATTERNS`,
+  dashboard source list, query builder and jobs portal views. Free tier still cannot
+  use it; UI/API text now says 10 portals.
+- **P1-7 Positive remote gate:** `_is_remote_location_allowed` accepts an allowed
+  city/country, a global marker (Worldwide/EMEA/Europe/DACH) or a location with no
+  place name. Ashby and Greenhouse use it; "Remote - Austin" and unknown foreign
+  cities are rejected.
+- **P2 Indeed country map:** `COUNTRY_INDEED_MAP`/`COUNTRY_CODE_MAP` extended for
+  France, Belgium, Luxembourg, Spain, Italy, Poland, Portugal, Ireland, Singapore.
+  Nepal has no mapping, is removed from eligible Indeed portals, and a single-portal
+  Indeed run for an unsupported country exits with a clear error instead of querying
+  Germany.
+- **P2 Run counts:** `_count_jobs_for_portal_since` replaces the global `MAX(id)`
+  window in both single-portal and pipelined runs; counts are scoped by portal,
+  run id, user id and scrape start time.
+- **P2 Source stats:** `_aggregate_portal_stats` splits merged portal tags such as
+  `"ba, linkedin"` so each portal gets its real count and latest scrape time.
+- **P2 Live contract tests:** optional live tests plus nightly GitHub Actions
+  workflow check public responses for Bund, Arbeitnow, BA v6, XING, Personio,
+  Greenhouse, Ashby and Freehire. All 9 passed on 2026-12-22.
+
+### Completion verification
+
+- `tests/test_scraping_data_quality_completion.py`: 33 passed.
+- Full Python suite: `686 passed, 9 skipped` (the 9 skipped are the live tests
+  unless `RUN_LIVE_PORTAL_SMOKE=1` is set).
+- Live portal contract suite (`RUN_LIVE_PORTAL_SMOKE=1`): 9 passed.
+- Frontend source changed only portal-count text (9 → 10); frontend build was not
+  run in this environment (no `node_modules`).
 
 ## Verification done
 

@@ -122,7 +122,8 @@ def fetch_arbeitnow_jobs(max_pages: int | None = None, max_days: int | None = No
                 dt = datetime.fromtimestamp(ts, tz=timezone.utc).astimezone(GERMAN_TZ)
                 date_posted = dt.strftime("%Y-%m-%d")
             except Exception:
-                date_posted = datetime.now(GERMAN_TZ).strftime("%Y-%m-%d")
+                # Unknown posting date stays empty; do not fake today.
+                date_posted = ""
 
             job_types = item.get("job_types", [])
             job_type_str = ", ".join(job_types) if isinstance(job_types, list) else str(job_types)

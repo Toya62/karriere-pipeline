@@ -92,6 +92,42 @@ def _matches_location_term(location: str, term: str) -> bool:
     return re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", location) is not None
 
 
+_GLOBAL_REMOTE_MARKERS = (
+    "worldwide", "world wide", "global", "emea", "europe", "europa",
+    "dach", "anywhere", "remote-first", "remote first",
+)
+_REMOTE_GENERIC_WORDS = {
+    "100", "fully", "full", "remote", "home", "office", "homeoffice",
+    "home-office", "hybrid", "job", "jobs", "position", "role", "work",
+    "working", "from", "only", "or", "and", "in", "the", "a", "an",
+    "first", "optional", "possible", "partially", "de", "ger",
+}
+
+
+def _is_remote_location_allowed(location: str) -> bool:
+    """Positive region gate for remote roles.
+
+    Accept a remote location when it names an allowed country/city, a global
+    region marker (Worldwide, EMEA, Europe, DACH), or contains no place name
+    at all ("Remote", "Home office"). Reject remote roles tied to an unknown
+    foreign city ("Remote - Austin") instead of relying only on a blocklist.
+    """
+    loc = (location or "").strip().lower()
+    if not loc:
+        return False
+    if any(_matches_location_term(loc, b) for b in _BLOCKED_GEO) or _BLOCKED_COUNTRY_CODE_RE.search(loc):
+        return False
+    if re.search(r"(?<!\d)\d{5}(?!\d)", loc):
+        return True
+    if _ALLOWED_COUNTRY_CODE_RE.search(loc) or any(_matches_location_term(loc, a) for a in _ALLOWED_GEO):
+        return True
+    if any(marker in loc for marker in _GLOBAL_REMOTE_MARKERS):
+        return True
+    tokens = [t for t in re.sub(r"[^a-z0-9äöüß]+", " ", loc).split() if t]
+    remaining = [t for t in tokens if t not in _REMOTE_GENERIC_WORDS and not t.isdigit()]
+    return not remaining
+
+
 def _is_allowed_region(location: str) -> bool:
     """True if a location is inside Germany/Benelux, or is an unspecified
     remote role. Explicit out-of-region markers are always rejected, and an
@@ -108,8 +144,10 @@ def _is_allowed_region(location: str) -> bool:
         return True
     if _ALLOWED_COUNTRY_CODE_RE.search(loc) or any(_matches_location_term(loc, a) for a in _ALLOWED_GEO):
         return True
-    # Remote/home-office with no explicit out-of-region marker.
-    return any(_matches_location_term(loc, r) for r in _REMOTE_MARKERS)
+    # Remote/home-office: require a positive region signal or no place name.
+    if any(_matches_location_term(loc, r) for r in _REMOTE_MARKERS):
+        return _is_remote_location_allowed(loc)
+    return False
 
 
 def _normalize_job_type(raw_type) -> str:
@@ -260,17 +298,15 @@ def fetch_company_xml(company_slug: str) -> list[dict]:
                 if not full_desc:
                     full_desc = f"{name} at {company_slug} in {office or 'n/a'}. Department: {dept}."
 
-                # Date parsing
-                # Personio XML feeds only expose `createdAt` (the date the
-                # position was created in the company's ATS), which is often
-                # months before the position was posted publicly. Using it as
-                # `date_posted` causes the 1-day date filter to drop every
-                # position from companies that created their listings long
-                # ago - which is exactly what was happening (554 raw jobs,
-                # 0 kept). The feed has no real posting date, so default to
-                # today; filter_date falls back to scraped_at (also today)
-                # when date_posted is absent, so this is safe.
-                date_posted = datetime.now(GERMAN_TZ).strftime("%Y-%m-%d")
+                # Date parsing: the XML feed has no public posting date.
+                # Keep the real ATS creation date separately and leave
+                # date_posted empty (unknown) instead of faking today.
+                # filter_date then falls back to scraped_at so still-open
+                # roles are not dropped, but the DB/UI can show honest dates.
+                created_raw = (pos.findtext("createdAt") or "").strip()
+                created_match = re.search(r"\d{4}-\d{2}-\d{2}", created_raw)
+                source_created_at = created_match.group(0) if created_match else ""
+                date_posted = ""
 
                 # Regional location gate (Germany/Benelux + unspecified remote);
                 # unknown locations are rejected, not assumed to be German.
@@ -283,6 +319,7 @@ def fetch_company_xml(company_slug: str) -> list[dict]:
                     "location": office,
                     "job_type": _normalize_job_type(emp_type),
                     "date_posted": date_posted,
+                    "source_created_at": source_created_at,
                     "job_url": job_url,
                     "description": full_desc,
                     "applicant_count": 0,
@@ -323,15 +360,14 @@ def fetch_company_xml(company_slug: str) -> list[dict]:
                                 continue
                             raw_desc = str(data.get("description", "") or "").strip()
                             clean_desc = BeautifulSoup(raw_desc, "html.parser").get_text(separator="\n").strip()
-                            d_posted = str(data.get("datePosted", ""))[:10]
-                            if not d_posted:
-                                d_posted = datetime.now(GERMAN_TZ).strftime("%Y-%m-%d")
+                            d_posted = str(data.get("datePosted", "") or "")[:10]
                             jobs.append({
                                 "title": title,
                                 "company": company_slug.replace("-", " ").title(),
                                 "location": loc_str,
                                 "job_type": _normalize_job_type(data.get("employmentType")),
                                 "date_posted": d_posted,
+                                "source_created_at": "",
                                 "job_url": detail_url,
                                 "description": clean_desc,
                                 "applicant_count": 0,

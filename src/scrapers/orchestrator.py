@@ -89,8 +89,11 @@ def finalise(
 
     try:
         df["date_posted"] = pd.to_datetime(df["date_posted"], utc=True, errors="coerce").dt.strftime("%Y-%m-%d")
+        df["date_posted"] = df["date_posted"].fillna("")
     except Exception:
         pass
+    if "source_created_at" in df.columns:
+        df["source_created_at"] = df["source_created_at"].fillna("").astype(str).str.slice(0, 10)
 
     from src.core.utils import get_german_timestamp_str
     now_stamp = get_german_timestamp_str()

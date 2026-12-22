@@ -93,7 +93,7 @@ OUTPUT_COLS = [
     "title", "company", "location", "date_posted",
     "job_url", "description",
     "missing_keywords", "applicant_count",
-    "scraped_at",
+    "scraped_at", "source_created_at",
 ]
 
 # ── LinkedIn drop columns ──────────────────────────────────────────────────────────

@@ -90,9 +90,10 @@ def fetch_xing_job_detail(relative_or_full_url: str, max_days: int = 1) -> dict:
                         desc_text = soup_desc.get_text(separator="\n").strip()
                         desc_text = re.sub(r"\n{3,}", "\n\n", desc_text)
 
-                        date_posted = str(item.get("datePosted", "") or "")[:10]
-                        if not date_posted:
-                            date_posted = datetime.now(GERMAN_TZ).strftime("%Y-%m-%d")
+                        # Never invent today when XING omits datePosted; an
+                        # unknown date is stored as empty.
+                        raw_posted = str(item.get("datePosted", "") or "")
+                        date_posted = raw_posted[:10] if raw_posted else ""
 
                         # Early cutoff - skip old jobs before parsing description
                         try:

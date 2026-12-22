@@ -63,6 +63,7 @@ PORTAL_DATASET_VIEWS = [
     'ashby',
     'greenhouse',
     'arbeitnow',
+    'freehire',
 ]
 
 DATASET_VIEWS = CANDIDATE_DATASET_VIEWS + PORTAL_DATASET_VIEWS
@@ -262,6 +263,7 @@ def list_jobs(
         has_user_jobs = False
         has_portal_col = False
         has_run_id_col = False
+        has_date_posted_col = False
         try:
             chk = conn.cursor()
             chk.execute("SELECT 1 FROM user_jobs LIMIT 1")
@@ -283,8 +285,19 @@ def list_jobs(
             except Exception:
                 pass
 
+        try:
+            chk = conn.cursor()
+            chk.execute("SELECT date_posted FROM jobs LIMIT 1")
+            has_date_posted_col = True
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+
         from src.scrapers.routing import normalize_portal_slug
         portal_select = "j.portal" if has_portal_col else "'' as portal"
+        date_posted_select = "j.date_posted" if has_date_posted_col else "''"
 
         # In multi-tenant SaaS mode, unauthenticated guests see zero evaluated/approved feeds
         if has_user_jobs and user_id <= 0:
@@ -305,7 +318,7 @@ def list_jobs(
             base_select = f'''
             SELECT j.company, j.title, j.url as job_url, j.location, j.scraped_at,
                    {portal_select},
-                   j.scraped_at as date_posted, j.scraped_at as first_seen,
+                   {date_posted_select} as date_posted, j.scraped_at as first_seen,
                    'UNMATCHED' as gemini_status,
                    0 as score,
                    0 as gemini_score,
@@ -337,6 +350,8 @@ def list_jobs(
                 portal_cond = "(j.portal = 'greenhouse' OR j.url LIKE '%greenhouse.io%' OR j.url LIKE '%gh_jid%')"
             elif target_p == 'arbeitnow':
                 portal_cond = "(j.portal = 'arbeitnow' OR j.url LIKE '%arbeitnow%')"
+            elif target_p == 'freehire':
+                portal_cond = "(j.portal = 'freehire' OR j.url LIKE '%freehire%')"
 
             q = base_select + f" WHERE {portal_cond} ORDER BY j.id DESC LIMIT 100"
             df = pd.read_sql_query(q, conn)
@@ -349,7 +364,7 @@ def list_jobs(
         base_select = f'''
         SELECT j.company, j.title, j.url as job_url, j.location, j.scraped_at,
                {portal_select},
-               j.scraped_at as date_posted, j.scraped_at as first_seen,
+               {date_posted_select} as date_posted, j.scraped_at as first_seen,
                COALESCE({eval_alias}.status, 'UNMATCHED') as gemini_status,
                COALESCE({eval_alias}.score, 0) as score,
                COALESCE({eval_alias}.score, 0) as gemini_score,
@@ -471,6 +486,7 @@ def list_jobs(
                 "ashby": "j.url LIKE '%ashbyhq%'",
                 "greenhouse": "(j.url LIKE '%greenhouse.io%' OR j.url LIKE '%gh_jid%')",
                 "arbeitnow": "j.url LIKE '%arbeitnow%'",
+                "freehire": "j.url LIKE '%freehire%'",
             }
             if target_portal in url_fallbacks:
                 fallback_cond = url_fallbacks[target_portal]
