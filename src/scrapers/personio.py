@@ -38,6 +38,17 @@ _ALLOWED_GEO = (
     "frankfurt", "dresden", "stuttgart", "düsseldorf", "leipzig",
     "dortmund", "essen", "bremen", "hannover", "nürnberg", "bonn",
     "freiburg", "karlsruhe", "augsburg", "ulm", "aachen", "erfurt",
+    "potsdam", "mainz", "kiel", "heidelberg", "mannheim", "regensburg",
+    "würzburg", "wuerzburg", "ingolstadt", "rostock", "kassel",
+    "saarbrücken", "saarbruecken", "magdeburg", "chemnitz", "wiesbaden",
+    "braunschweig", "göttingen", "goettingen", "bielefeld", "münster",
+    "muenster", "osnabrück", "osnabrueck", "oldenburg", "paderborn", "siegen",
+    "trier", "jena", "halle", "erlangen", "fürth", "fuerth", "wolfsburg",
+    "wuppertal", "bochum", "duisburg", "gelsenkirchen", "mönchengladbach",
+    "moenchengladbach", "krefeld", "oberhausen", "hagen", "lübeck", "luebeck",
+    "kaiserslautern", "heilbronn", "pforzheim", "darmstadt", "offenbach",
+    "hanau", "gießen", "giessen", "marburg", "fulda", "coburg", "bamberg",
+    "bayreuth", "landshut", "passau", "konstanz",
     # Netherlands
     "netherlands", "niederlande", "amsterdam", "rotterdam", "utrecht",
     "den haag", "the hague", "eindhoven", "groningen",
@@ -91,6 +102,10 @@ def _is_allowed_region(location: str) -> bool:
         return False
     if any(_matches_location_term(loc, b) for b in _BLOCKED_GEO) or _BLOCKED_COUNTRY_CODE_RE.search(loc):
         return False
+    # A 5-digit German PLZ is a strong in-region signal even when the city
+    # name is not in the curated list (e.g. "14467 Potsdam" or "55116 Mainz").
+    if re.search(r"(?<!\d)\d{5}(?!\d)", loc):
+        return True
     if _ALLOWED_COUNTRY_CODE_RE.search(loc) or any(_matches_location_term(loc, a) for a in _ALLOWED_GEO):
         return True
     # Remote/home-office with no explicit out-of-region marker.
@@ -352,9 +367,9 @@ def scrape_personio_network(max_workers: int = 15) -> pd.DataFrame:
     return pd.DataFrame(all_jobs) if all_jobs else pd.DataFrame()
 
 
-def run_scrape_personio() -> None:
+def run_scrape_personio(user_profile: dict | None = None) -> None:
     """Orchestrator runner for Personio scraper."""
-    from src.scrapers.orchestrator import finalise
+    from src.scrapers.orchestrator import _apply_tenant_scrape_filters, finalise
 
     max_days = get_max_days()
     window_tag = get_window_tag()
@@ -368,7 +383,10 @@ def run_scrape_personio() -> None:
     df = scrape_personio_network()
     if not df.empty:
         logger.info(f"\n  Raw Personio jobs before filtering: {len(df)}")
-        df = apply_filters(df, max_days=max_days, is_linkedin=False)
+        if user_profile:
+            df = _apply_tenant_scrape_filters(df, user_profile, is_linkedin=False)
+        else:
+            df = apply_filters(df, max_days=max_days, is_linkedin=False)
 
     finalise(df, "Personio", is_linkedin=False)
 

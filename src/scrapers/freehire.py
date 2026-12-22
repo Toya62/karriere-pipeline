@@ -167,9 +167,9 @@ def scrape_freehire(days: int | None = None, max_pages: int = 10) -> pd.DataFram
     return df
 
 
-def run_scrape_freehire(days: int | None = None) -> pd.DataFrame:
+def run_scrape_freehire(days: int | None = None, user_profile: dict | None = None) -> pd.DataFrame:
     """Standard orchestrator runner for Freehire."""
     from src.scrapers.pipeline import run_filter_and_save
 
     df = scrape_freehire(days=days)
-    return run_filter_and_save(df, portal="freehire", label="Freehire")
+    return run_filter_and_save(df, portal="freehire", label="Freehire", user_profile=user_profile)

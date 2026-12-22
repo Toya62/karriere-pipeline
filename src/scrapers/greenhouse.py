@@ -165,7 +165,7 @@ def fetch_greenhouse_company(company_slug: str) -> list[dict]:
         return []
 
 
-def scrape_greenhouse(days: int | None = None) -> pd.DataFrame:
+def scrape_greenhouse(days: int | None = None, user_profile: dict | None = None) -> pd.DataFrame:
     """Entry point for Greenhouse ATS direct scraping."""
     max_days = days if days is not None else get_max_days()
     window_tag = f"{max_days}d" if max_days else get_window_tag()
@@ -190,8 +190,14 @@ def scrape_greenhouse(days: int | None = None) -> pd.DataFrame:
     initial_count = len(df)
     logger.info(f"Greenhouse raw extracted: {initial_count} jobs across {len(companies)} companies.")
 
-    # Filter with candidate target search criteria
-    df = apply_filters(df, max_days=max_days)
+    # Filter with candidate target search criteria (tenant-aware when a
+    # profile is supplied; global admin filters only as fallback).
+    if user_profile:
+        from src.scrapers.orchestrator import _apply_tenant_scrape_filters
+
+        df = _apply_tenant_scrape_filters(df, user_profile, is_linkedin=False)
+    else:
+        df = apply_filters(df, max_days=max_days)
     filtered_count = len(df)
     logger.info(f"Greenhouse after profile & location filter: {filtered_count} matching jobs.")
 
@@ -208,9 +214,9 @@ def scrape_greenhouse(days: int | None = None) -> pd.DataFrame:
     return df
 
 
-def run_scrape_greenhouse(days: int | None = None) -> pd.DataFrame:
+def run_scrape_greenhouse(days: int | None = None, user_profile: dict | None = None) -> pd.DataFrame:
     """Wrapper function conforming to pipeline scraper orchestrator standard."""
-    return scrape_greenhouse(days=days)
+    return scrape_greenhouse(days=days, user_profile=user_profile)
 
 
 if __name__ == "__main__":

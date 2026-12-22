@@ -343,7 +343,10 @@ def run_scraper(
                         "upgrade_url": "/upgrade",
                     },
                 )
-            portal = ",".join(portal_list)
+            # Pass "all" to main.py: argparse only accepts known portal
+            # choices, not a comma-separated list. main.py re-applies the same
+            # tier and region gates when --user-id is present.
+            portal = "all"
         elif portal not in eligible_portals:
             target_countries = user_profile.get("job_search_preferences", {}).get("countries", ["Germany"])
             return JSONResponse(
@@ -364,7 +367,10 @@ def run_scraper(
             queries=queries_str,
         )
 
-        cmd = [python_bin, 'main.py', 'scrape', '--portal', portal, '--days', days, '--user-id', str(user_id)]
+        cmd = [
+            python_bin, 'main.py', 'scrape', '--portal', portal, '--days', days,
+            '--user-id', str(user_id), '--quota-prechecked',
+        ]
         if not getattr(body, "auto_match", True):
             cmd.extend(['--no-match', '--no-generate'])
         if run_id:
@@ -647,7 +653,7 @@ def run_matcher(
         python_bin = venv_python if os.path.exists(venv_python) else sys.executable
         cmd = [python_bin, 'main.py', 'match', '--max-age-days', max_age]
         if user_id > 0:
-            cmd.extend(['--user-id', str(user_id)])
+            cmd.extend(['--user-id', str(user_id), '--quota-prechecked'])
         if portal and portal.lower() != "all":
             cmd.extend(['--portal', portal.lower()])
 

@@ -91,8 +91,34 @@ def parse_ashby_job(job_data: dict, company_slug: str) -> dict | None:
     full_location = f"{location}, {', '.join(full_loc_parts)}" if full_loc_parts else location
     is_remote = bool(job_data.get("isRemote", False)) or str(job_data.get("workplaceType", "")).lower() in ("remote", "hybrid")
 
+    # Ashby jobs can list additional locations in secondaryLocations. A role
+    # whose primary location is outside the region but has a German/Benelux
+    # secondary location is still eligible; format the accepted location.
+    candidate_locations = [full_location]
+    for sec in job_data.get("secondaryLocations") or []:
+        if isinstance(sec, dict):
+            sec_loc = str(sec.get("location") or "").strip()
+            sec_addr = sec.get("address") or {}
+            sec_postal = sec_addr.get("postalAddress") if isinstance(sec_addr, dict) else None
+            if not sec_postal and isinstance(sec_addr, dict):
+                sec_postal = sec_addr
+            sec_postal = sec_postal or {}
+            sec_parts = [
+                p for p in (
+                    sec_loc,
+                    sec_postal.get("addressLocality"),
+                    sec_postal.get("addressCountry"),
+                ) if p and str(p) not in sec_loc
+            ]
+            sec_full = f"{sec_loc}, {', '.join(str(p) for p in sec_parts)}" if sec_parts else sec_loc
+        else:
+            sec_full = str(sec).strip()
+        if sec_full and sec_full not in candidate_locations:
+            candidate_locations.append(sec_full)
+
     # Regional Gate (Germany / Benelux / Unspecified Remote)
-    if not _is_allowed_region(full_location):
+    accepted_location = next((loc for loc in candidate_locations if _is_allowed_region(loc)), None)
+    if accepted_location is None:
         if not is_remote:
             return None
         # For remote roles, reject if explicitly US-only, UK-only, India-only
@@ -100,6 +126,8 @@ def parse_ashby_job(job_data: dict, company_slug: str) -> dict | None:
         loc_lower = full_location.lower()
         if any(_matches_location_term(loc_lower, b) for b in _BLOCKED_GEO):
             return None
+        accepted_location = full_location
+    full_location = accepted_location
 
     # URL preference: applyUrl opens the 1-click form, jobUrl opens position overview
     job_url = str(job_data.get("applyUrl") or job_data.get("jobUrl") or "").strip()
@@ -127,7 +155,7 @@ def parse_ashby_job(job_data: dict, company_slug: str) -> dict | None:
     return {
         "title": title,
         "company": company_name,
-        "location": location or ("Remote" if is_remote else "Germany"),
+        "location": full_location or ("Remote" if is_remote else "Germany"),
         "job_type": _normalize_job_type(job_data.get("employmentType", "FullTime")),
         "date_posted": date_posted,
         "job_url": job_url,
@@ -183,9 +211,9 @@ def scrape_ashby_network(max_workers: int = 15) -> pd.DataFrame:
     return pd.DataFrame(all_jobs) if all_jobs else pd.DataFrame()
 
 
-def run_scrape_ashby() -> None:
+def run_scrape_ashby(user_profile: dict | None = None) -> None:
     """Orchestrator runner for Ashby ATS scraper."""
-    from src.scrapers.orchestrator import finalise
+    from src.scrapers.orchestrator import _apply_tenant_scrape_filters, finalise
 
     max_days = get_max_days()
     window_tag = get_window_tag()
@@ -199,7 +227,10 @@ def run_scrape_ashby() -> None:
     df = scrape_ashby_network()
     if not df.empty:
         logger.info(f"\n  Raw Ashby jobs before filtering: {len(df)}")
-        df = apply_filters(df, max_days=max_days, is_linkedin=False)
+        if user_profile:
+            df = _apply_tenant_scrape_filters(df, user_profile, is_linkedin=False)
+        else:
+            df = apply_filters(df, max_days=max_days, is_linkedin=False)
 
     finalise(df, "Ashby", is_linkedin=False)
 

@@ -30,7 +30,7 @@ def clean_text_field(value) -> str:
         return ""
     if isinstance(value, float) and math.isnan(value):
         return ""
-    text = str(value).strip()
+    text = str(value).replace("\u00a0", " ").strip()
     if text.lower() in _EMPTY_LITERALS:
         return ""
     return re.sub(r"\s+", " ", text)
@@ -44,7 +44,9 @@ def clean_text_block(value) -> str:
         return ""
     if isinstance(value, float) and math.isnan(value):
         return ""
-    text = str(value).strip()
+    # Normalise non-breaking spaces (common in Personio/HTML feeds) so text
+    # filters, AI prompts and UI rendering see plain spaces.
+    text = str(value).replace("\u00a0", " ").strip()
     if text.lower() in _EMPTY_LITERALS:
         return ""
     return text

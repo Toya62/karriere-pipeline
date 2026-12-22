@@ -554,7 +554,7 @@ def _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=None, user_
                 p_key = normalize_portal_slug(p_name)
                 p_geo = get_portal_geo_params(
                     p_key,
-                    user_profile.get("target_preferences", {}) if user_profile else {},
+                    (user_profile.get("job_search_preferences") or {}) if user_profile else {},
                     profile=user_profile,
                 )
                 p_kwargs = {}
@@ -666,7 +666,7 @@ def handle_scrape(args):
     portal = args.portal.lower()
     auto_ai = not getattr(args, "no_match", False)
     user_id = getattr(args, "user_id", None)
-    if user_id:
+    if user_id and not getattr(args, "quota_prechecked", False):
         from src.db.database import get_user_by_id
         from src.core.entitlements import check_rate_limit, record_usage
         user = get_user_by_id(int(user_id))
@@ -680,8 +680,8 @@ def handle_scrape(args):
 
     user_profile = get_user_profile(user_id) if user_id else None
 
-    from src.scrapers.routing import get_portal_geo_params
-    prefs = user_profile.get("target_preferences", {}) if user_profile else {}
+    from src.scrapers.routing import get_portal_geo_params, normalize_portal_slug
+    prefs = (user_profile.get("job_search_preferences") or {}) if user_profile else {}
     geo = get_portal_geo_params(
         portal,
         prefs,
@@ -862,9 +862,19 @@ def handle_scrape(args):
             portal_breakdown = _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=user_profile, user_id=user_id)
         else:
             for p_name, p_func in p_configs:
-                p_key = p_name.lower().replace(" (ba)", "").replace(".de", "").strip()
+                p_key = normalize_portal_slug(p_name)
                 p_queries = _get_queries(p_key)
-                stats = _run_portal_and_ai(p_name, p_func, auto_ai=False, queries=p_queries)
+                p_geo = get_portal_geo_params(p_key, prefs, profile=user_profile)
+                stats = _run_portal_and_ai(
+                    p_name,
+                    p_func,
+                    auto_ai=False,
+                    queries=p_queries,
+                    location=p_geo.get("location"),
+                    country_indeed=p_geo.get("country_indeed"),
+                    user_profile=user_profile,
+                    user_id=user_id,
+                )
                 portal_breakdown[p_name] = stats
 
         print(f"\n{'='*60}")
@@ -888,6 +898,7 @@ def handle_scrape(args):
                 min_score=int(os.environ.get("AUTO_GENERATE_MIN_SCORE", "0")),
                 max_age_days=days_window,
                 notify_telegram=False,  # Consolidated into single summary Telegram alert
+                user_id=user_id or 1,
             )
             print(f"✓ Auto-generation complete: {gen_res['generated_count']} generated, {gen_res['remaining_count']} left.")
         except Exception as gen_err:
@@ -975,7 +986,7 @@ def handle_match(args):
         effective_age = None if (raw_age is not None and raw_age <= 0) else (raw_age or AUTO_MATCH_MAX_AGE_DAYS)
         user_id = getattr(args, "user_id", None)
         _require_user_id_in_multi_user(user_id, "match")
-        if user_id:
+        if user_id and not getattr(args, "quota_prechecked", False):
             from src.db.database import get_user_by_id
             from src.core.entitlements import check_rate_limit, record_usage
             user = get_user_by_id(int(user_id))
@@ -1005,6 +1016,7 @@ def handle_match(args):
                     min_score=int(os.environ.get("AUTO_GENERATE_MIN_SCORE", "0")),
                     max_age_days=effective_age or 1,
                     notify_telegram=True,
+                    user_id=user_id or 1,
                 )
                 print(f"✓ Auto-generation complete: {gen_res['generated_count']} generated, {gen_res['remaining_count']} left.")
             except Exception as gen_err:
@@ -1163,6 +1175,11 @@ def main():
         default=None,
         help="Scraper run ID in database to track status and results"
     )
+    scrape_parser.add_argument(
+        "--quota-prechecked",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
 
     # AUTO parser (Alias)
     auto_parser = subparsers.add_parser("auto", help="Alias for scrape --portal all with automatic AI matching")
@@ -1194,6 +1211,11 @@ def main():
         type=int,
         default=None,
         help="Scraper run ID in database to track status and results"
+    )
+    auto_parser.add_argument(
+        "--quota-prechecked",
+        action="store_true",
+        help=argparse.SUPPRESS,
     )
 
     # Match parser (standalone AI evaluation on SQLite or optional CSV)
@@ -1247,6 +1269,11 @@ def main():
         type=int,
         default=None,
         help="Evaluate pending jobs against specified user ID profile and save to user_jobs"
+    )
+    match_parser.add_argument(
+        "--quota-prechecked",
+        action="store_true",
+        help=argparse.SUPPRESS,
     )
 
     # Generate-approved parser

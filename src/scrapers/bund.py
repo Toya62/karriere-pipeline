@@ -1,26 +1,36 @@
 """
-scrapers/bund.py - Service.bund.de & Interamt Job Scraper 
+scrapers/bund.py - Service.bund.de & Interamt Job Scraper
 Fetches official German public sector, research institutes (DLR, Fraunhofer, Max-Planck, FZ Jülich),
 and state IT providers (TV-L / TVöD / TV-H).
+
+Since the service.bund.de relaunch (7 Dec 2026) the old search RSS URL returns
+HTTP 404. The portal now exposes a public JSON feed for a search query:
+
+    https://service.bund.de/export/job.json?q=<query>
+
+Each item has title, providerName, providerCity/State, publicationDate,
+description (HTML), employmentType, workingTimeModel and detailUrl. The feed
+also carries Interamt listings, so it covers both portals.
 """
 
-import os
+import json
 import re
 import time
 import requests
-import xml.etree.ElementTree as ET
 import pandas as pd
 from bs4 import BeautifulSoup
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from src.config import ALL_TIME_BUND, WINDOW_TAG
+from src.core.config import get_max_days
 from src.core.logger import get_logger
 
 logger = get_logger(__name__)
 
 GERMAN_TZ = ZoneInfo("Europe/Berlin")
+
+BUND_FEED_URL = "https://service.bund.de/export/job.json"
 
 BUND_QUERIES = [
     "Data Engineer",
@@ -35,9 +45,14 @@ BUND_QUERIES = [
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept": "application/json,text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "de-DE,de;q=0.9,en;q=0.8",
 }
+
+_EMPTY_COLS = [
+    "title", "company", "location", "date_posted", "job_url",
+    "description", "missing_keywords", "applicant_count", "scraped_at",
+]
 
 
 def _clean_text(html_text: str) -> str:
@@ -51,55 +66,113 @@ def _clean_text(html_text: str) -> str:
     # breaks compound words with them (e.g. "Soft\xadwa\xadre\xadent").
     # Downstream regex in filters.py does not account for \xad, so every
     # keyword match silently fails. Strip them before normalising whitespace.
-    text = text.replace("\u00ad", "").replace("&shy;", "")
+    text = text.replace("\u00ad", "").replace("&shy;", "").replace("\u00a0", " ")
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
-def fetch_bund_job_detail(url: str) -> dict:
-    """Fetches full job description and metadata from the service.bund.de posting page."""
-    clean_url = url.split("#")[0]
+def _parse_bund_date(raw: str) -> datetime | None:
+    """Parse ISO-8601 (new feed) or RFC-822 (legacy RSS) dates as aware UTC."""
+    value = str(raw or "").strip()
+    if not value:
+        return None
     try:
-        resp = requests.get(clean_url, headers=HEADERS, timeout=12)
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    except Exception:
+        pass
+    try:
+        dt = parsedate_to_datetime(value)
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
+
+
+def _absolute_bund_url(raw_url: str) -> str:
+    url = str(raw_url or "").strip()
+    if not url:
+        return ""
+    if url.startswith("/"):
+        return f"https://service.bund.de{url}"
+    return url
+
+
+def _fetch_bund_feed(query: str, retries: int = 2):
+    """GET the Bund.de JSON feed with backoff on transient 429/5xx responses."""
+    last_exc = None
+    for attempt in range(retries + 1):
+        try:
+            resp = requests.get(BUND_FEED_URL, params={"q": query}, headers=HEADERS, timeout=20)
+            if getattr(resp, "status_code", None) in (429, 500, 502, 503, 504) and attempt < retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            return resp
+        except Exception as exc:
+            last_exc = exc
+            if attempt < retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+    if last_exc is not None:
+        raise last_exc
+    return None
+
+
+def fetch_bund_job_detail(url: str) -> dict:
+    """Fetch the public detail page and read its JobPosting JSON-LD."""
+    clean_url = _absolute_bund_url(str(url or "").split("#")[0])
+    if not clean_url:
+        return {"job_url": "", "description": ""}
+    try:
+        resp = requests.get(clean_url, headers=HEADERS, timeout=15)
         if resp.status_code != 200:
             return {"job_url": clean_url, "description": ""}
         resp.encoding = "utf-8"
         soup = BeautifulSoup(resp.text, "html.parser")
 
-        # Find main content container
-        content_el = soup.find("div", class_="content") or soup.find("main") or soup.find("div", id="content") or soup.body
-        desc_text = _clean_text(str(content_el)) if content_el else ""
-
-        # Extract employer and location if present in header table or <p> labels.
-        # The site has moved some postings away from <tr><th>/<td> tables
-        # to plain <p>Arbeitgeber: ...</p> paragraphs - checking only the
-        # table form silently left company and location empty for those.
         company = ""
         location = ""
-        for row in soup.find_all("tr"):
-            th = row.find("th")
-            td = row.find("td")
-            if th and td:
-                th_t = th.get_text(strip=True).lower()
-                td_t = td.get_text(strip=True)
-                if "arbeitgeber" in th_t or "organisation" in th_t:
-                    company = td_t
-                elif "dienstort" in th_t or "arbeitsort" in th_t or "ort" in th_t:
-                    location = td_t
+        description = ""
+        date_posted = ""
+        for script in soup.find_all("script", type="application/ld+json"):
+            try:
+                data = json.loads(script.string or "")
+            except Exception:
+                continue
+            items = data if isinstance(data, list) else [data]
+            for item in items:
+                if not isinstance(item, dict) or item.get("@type") != "JobPosting":
+                    continue
+                org = item.get("hiringOrganization")
+                if isinstance(org, dict):
+                    company = str(org.get("name") or "").strip()
+                loc_obj = item.get("jobLocation")
+                locs = loc_obj if isinstance(loc_obj, list) else [loc_obj]
+                for loc in locs:
+                    if not isinstance(loc, dict):
+                        continue
+                    addr = loc.get("address") or {}
+                    if isinstance(addr, dict):
+                        bits = [addr.get("addressLocality"), addr.get("addressRegion")]
+                        location = ", ".join(str(b).strip() for b in bits if b and str(b).strip())
+                    if location:
+                        break
+                raw_desc = str(item.get("description") or "").strip()
+                if raw_desc:
+                    description = _clean_text(raw_desc)
+                date_posted = str(item.get("datePosted") or "")[:10]
+                break
+            if description:
+                break
 
-        if not company or not location:
-            for p in soup.find_all("p"):
-                pt = p.get_text(" ", strip=True)
-                low = pt.lower()
-                if not company and ("arbeitgeber" in low or "organisation" in low or "arbeitgeber:" in low):
-                    company = re.sub(r"^(arbeitgeber|organisation)\s*:\s*", "", pt, flags=re.I).strip()
-                elif not location and ("dienstort" in low or "arbeitsort" in low or "ort:" in low):
-                    location = re.sub(r"^((dienstort|arbeitsort|ort))\s*:\s*", "", pt, flags=re.I).strip()
+        if not description:
+            content_el = soup.find("main") or soup.find("div", class_="content") or soup.body
+            description = _clean_text(str(content_el)) if content_el else ""
 
         return {
             "job_url": clean_url,
-            "description": desc_text,
+            "description": description,
             "company": company,
             "location": location,
+            "date_posted": date_posted,
         }
     except Exception as e:
         logger.debug(f"[Bund.de] Failed fetching {clean_url}: {e}")
@@ -107,107 +180,109 @@ def fetch_bund_job_detail(url: str) -> dict:
 
 
 def scrape_bund(queries: list[str] = None, max_results_per_query: int = 40) -> pd.DataFrame:
-    """
-    Scrapes service.bund.de RSS feeds across queries, concurrent hydration of full descriptions.
+    """Scrape the service.bund.de public JSON feed across search queries.
+
+    Only postings inside the configured SCRAPE_WINDOW are kept. Dates are
+    parsed from the feed (no \"today\" fallback), and rows without a parseable
+    date or a usable description are skipped instead of stored with fake data.
     """
     search_queries = queries or BUND_QUERIES
-    logger.info(f"🏛️ Starting Bund.de / Public Sector scrape across {len(search_queries)} queries...")
+    max_days = get_max_days()
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=max_days)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    now_stamp = datetime.now(GERMAN_TZ).strftime("%Y-%m-%d %H:%M:%S")
 
-    seen_urls = set()
-    raw_items = []
+    logger.info(f"Starting Bund.de / Interamt scrape across {len(search_queries)} queries (window={max_days}d)...")
+
+    seen_urls: set[str] = set()
+    rows: list[dict] = []
 
     for q in search_queries:
-        encoded_q = requests.utils.quote(q)
-        rss_url = f"https://www.service.bund.de/Content/DE/Stellen/Suche/Formular.html?resultsPerPage={max_results_per_query}&templateQueryString={encoded_q}&sortOrder=dateOfIssue_dt+desc&jobsrss=true"
         try:
-            resp = requests.get(rss_url, headers=HEADERS, timeout=10)
-            if resp.status_code != 200:
+            resp = _fetch_bund_feed(q)
+            if resp is None or resp.status_code != 200:
+                status = getattr(resp, "status_code", "no response")
+                logger.warning(f"[Bund.de] Feed HTTP {status} for '{q}'")
                 continue
-            root = ET.fromstring(resp.content)
-            channel = root.find("channel")
-            items = channel.findall("item") if channel is not None else []
-            for item in items:
-                link = (item.findtext("link", "") or "").strip().split("#")[0]
-                if not link or link in seen_urls:
+            resp.encoding = "utf-8"
+            items = resp.json()
+        except Exception as exc:
+            logger.warning(f"[Bund.de] Failed feed search for '{q}': {exc}")
+            continue
+
+        if not isinstance(items, list):
+            logger.warning(f"[Bund.de] Unexpected feed payload for '{q}'")
+            continue
+
+        candidates: list[dict] = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get("title") or "").strip()
+            if not title:
+                continue
+            posted_dt = _parse_bund_date(item.get("publicationDate"))
+            if posted_dt is None or posted_dt < cutoff:
+                continue
+
+            job_url = _absolute_bund_url(item.get("detailUrl") or item.get("website") or "")
+            if not job_url:
+                slug = str(item.get("slug") or "").strip()
+                if slug:
+                    job_url = f"https://service.bund.de/stellenangebote/stellenangebote-detail/{slug}"
+            if not job_url or job_url in seen_urls:
+                continue
+
+            company = str(item.get("providerName") or "").strip()
+            loc_bits = [item.get("providerCity"), item.get("providerState")]
+            location = ", ".join(str(b).strip() for b in loc_bits if b and str(b).strip())
+            description = _clean_text(item.get("description") or "")
+
+            if len(description) <= 50:
+                detail = fetch_bund_job_detail(job_url)
+                if len(detail.get("description") or "") > len(description):
+                    description = detail["description"]
+                if not company and detail.get("company"):
+                    company = detail["company"]
+                if not location and detail.get("location"):
+                    location = detail["location"]
+                if not description:
                     continue
-                seen_urls.add(link)
-                title = (item.findtext("title", "") or "").strip()
-                pub_date = (item.findtext("pubDate", "") or "").strip()
-                desc_snippet = item.findtext("description", "") or ""
 
-                # Parse date to YYYY-MM-DD
-                date_str = ""
-                if pub_date:
-                    try:
-                        # e.g., 'Fri, 18 Sep 2026 00:01:20 +0200'
-                        parsed_dt = datetime.strptime(pub_date[:16], "%a, %d %b %Y")
-                        date_str = parsed_dt.strftime("%Y-%m-%d")
-                    except Exception:
-                        date_str = datetime.now(GERMAN_TZ).strftime("%Y-%m-%d")
-                else:
-                    date_str = datetime.now(GERMAN_TZ).strftime("%Y-%m-%d")
+            if len(description) <= 50:
+                continue
 
-                # Extract employer from RSS description snippet
-                company = ""
-                m_comp = re.search(r"Arbeitgeber:\s*<strong>(.*?)</strong>", desc_snippet, re.IGNORECASE)
-                if m_comp:
-                    company = BeautifulSoup(m_comp.group(1), "html.parser").get_text(strip=True)
+            candidates.append({
+                "title": title,
+                "company": company,
+                "location": location,
+                "date_posted": posted_dt.strftime("%Y-%m-%d"),
+                "job_url": job_url,
+                "description": description,
+                "missing_keywords": "",
+                "applicant_count": None,
+                "scraped_at": now_stamp,
+            })
 
-                location = ""
-                m_loc = re.search(r"Ort:\s*<strong>(.*?)</strong>", desc_snippet, re.IGNORECASE)
-                if m_loc:
-                    location = BeautifulSoup(m_loc.group(1), "html.parser").get_text(strip=True)
+        candidates.sort(key=lambda r: r["date_posted"], reverse=True)
+        fresh = [c for c in candidates if c["job_url"] not in seen_urls][: max(1, max_results_per_query)]
+        for row in fresh:
+            seen_urls.add(row["job_url"])
+            rows.append(row)
 
-                raw_items.append({
-                    "title": title,
-                    "company": company,
-                    "location": location,
-                    "date_posted": date_str,
-                    "job_url": link,
-                    "description": "",
-                    "missing_keywords": "",
-                    "applicant_count": None,
-                    "scraped_at": datetime.now(GERMAN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
-                })
-        except Exception as e:
-            logger.warning(f"[Bund.de] Failed search for '{q}': {e}")
+    if not rows:
+        logger.info("Bund.de scraping completed: 0 validated postings.")
+        return pd.DataFrame(columns=_EMPTY_COLS)
 
-    logger.info(f"🏛️ Bund.de RSS returned {len(raw_items)} candidate postings. Hydrating full descriptions...")
-    if not raw_items:
-        return pd.DataFrame(columns=[
-            "title", "company", "location", "date_posted", "job_url",
-            "description", "missing_keywords", "applicant_count", "scraped_at"
-        ])
-
-    # Concurrent full description fetch
-    with ThreadPoolExecutor(max_workers=6) as executor:
-        future_map = {
-            executor.submit(fetch_bund_job_detail, it["job_url"]): idx
-            for idx, it in enumerate(raw_items)
-        }
-        for future in as_completed(future_map):
-            idx = future_map[future]
-            try:
-                detail = future.result()
-                if detail.get("description"):
-                    raw_items[idx]["description"] = detail["description"]
-                if detail.get("company") and not raw_items[idx]["company"]:
-                    raw_items[idx]["company"] = detail["company"]
-                if detail.get("location") and not raw_items[idx]["location"]:
-                    raw_items[idx]["location"] = detail["location"]
-            except Exception:
-                pass
-
-    df = pd.DataFrame(raw_items)
-    # Filter out empty descriptions
-    df = df[df["description"].str.len() > 50].reset_index(drop=True)
-    logger.info(f"✅ Bund.de scraping completed: {len(df)} validated postings.")
+    df = pd.DataFrame(rows)
+    logger.info(f"Bund.de scraping completed: {len(df)} validated postings.")
     return df
 
 
-def run_scrape_bund(window: str = None, queries: list[str] = None) -> pd.DataFrame:
+def run_scrape_bund(window: str = None, queries: list[str] = None, user_profile: dict | None = None) -> pd.DataFrame:
     """Standard orchestrator runner for Bund.de."""
     from src.scrapers.pipeline import run_filter_and_save
 
     df = scrape_bund(queries=queries)
-    return run_filter_and_save(df, portal="bund", label="Bund.de")
+    return run_filter_and_save(df, portal="bund", label="Bund.de", user_profile=user_profile)

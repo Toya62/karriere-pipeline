@@ -1500,6 +1500,12 @@ def save_jobs_to_db(
                 )
             desc = strip_markdown(clean_text_block(r.get("description", "")))
             scraped = normalize_scraped_at(r.get("scraped_at", r.get("date_posted", "")))
+            if not scraped:
+                # Never store a job with an empty scraped_at: pending-match
+                # queries require a non-empty timestamp, so such rows would
+                # silently never be evaluated.
+                from src.core.utils import get_german_timestamp_str
+                scraped = get_german_timestamp_str()
             p_val = str(r.get("portal") or portal or "").strip().lower() or None
             r_val = r.get("run_id") or cur_run_id
             u_val = r.get("scraped_by_user_id") or r.get("user_id") or cur_user_id

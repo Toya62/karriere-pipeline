@@ -867,10 +867,13 @@ BLOCKED_LOCATIONS_PAT = re.compile(
     r"\b("
     r"österreich|austria|wien|vienna|salzburg|graz|innsbruck|linz|"
     r"schweiz|switzerland|zürich|zurich|bern|basel|geneva|genf|lausanne|"
+    r"winterthur|luzern|lucerne|st\.?\s*gallen|schaffhausen|chur|zug|"
     r"netherlands|niederlande|amsterdam|rotterdam|utrecht|eindhoven|"
-    r"united\s+states|usa|canada|united\s+kingdom|london|ireland|dublin|"
+    r"united\s+states|usa|us|canada|united\s+kingdom|uk|london|ireland|dublin|"
     r"poland|warsaw|france|paris|spain|madrid|barcelona|italy|milan|rome|"
-    r"india|singapore|australia|sydney|japan|tokyo"
+    r"india|singapore|australia|sydney|japan|tokyo|"
+    r"austin|boston|chicago|seattle|toronto|vancouver|montreal|"
+    r"new\s+york|san\s+francisco|los\s+angeles|san\s+diego|denver|atlanta|miami|dallas|houston|phoenix"
     r")\b",
     re.IGNORECASE,
 )
