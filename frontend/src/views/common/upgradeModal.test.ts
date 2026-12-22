@@ -10,7 +10,7 @@ describe("Upgrade Modal", () => {
     const modal = document.querySelector("#kjc-upgrade-modal");
     expect(modal).not.toBeNull();
     const text = modal?.textContent || "";
-    expect(text).toContain("All 9 Job Portals");
+    expect(text).toContain("All 10 Job Portals");
     expect(text).toContain("Unlimited Tailored Applications");
     expect(text).toContain("Deep AI Match Analysis");
     expect(text).toContain("Instant Telegram Alerts");

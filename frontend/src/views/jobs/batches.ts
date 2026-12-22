@@ -45,6 +45,7 @@ export function portalsOf(job: JobRecord): string[] {
   if (url.includes("ashbyhq.com") || url.includes("ashby")) detected.push("ashby");
   if (url.includes("greenhouse.io") || url.includes("gh_jid")) detected.push("greenhouse");
   if (url.includes("arbeitnow")) detected.push("arbeitnow");
+  if (url.includes("freehire")) detected.push("freehire");
   return detected.length > 0 ? detected : ["other"];
 }
 
@@ -161,6 +162,8 @@ export function formatPortalName(portal: string): string {
       return "Arbeitnow";
     case "stepstone":
       return "StepStone";
+    case "freehire":
+      return "Freehire";
     case "approved":
       return "⭐ AI Approved";
     default:

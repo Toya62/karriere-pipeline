@@ -681,6 +681,8 @@ def _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=None, user_
                 matched_portal = "Ashby"
             elif "greenhouse.io" in url:
                 matched_portal = "Greenhouse"
+            elif "freehire" in url:
+                matched_portal = "Freehire"
 
             if matched_portal and matched_portal in portal_breakdown:
                 portal_breakdown[matched_portal]["approved"] += 1

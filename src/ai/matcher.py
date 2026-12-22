@@ -848,6 +848,7 @@ def run_gemini_matcher_on_db(
 
         url_fallbacks = {
             "arbeitnow": "j.url LIKE '%arbeitnow%'",
+            "freehire": "j.url LIKE '%freehire%'",
             "linkedin": "(j.url LIKE '%linkedin%' OR j.url LIKE '%licdn%')",
             "xing": "j.url LIKE '%xing%'",
             "personio": "j.url LIKE '%personio%'",

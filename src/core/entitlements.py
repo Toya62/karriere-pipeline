@@ -30,7 +30,7 @@ TIER_ENTITLEMENTS: dict[str, dict[str, Any]] = {
         "monthly_ai_evaluations": 10000,
         "monthly_ai_evaluations_byok": -1,
         "max_crm_jobs": 10000,
-        "allowed_lookback_days": [1, 2, 3, 7],
+        "allowed_lookback_days": [1, 2, 3, 7, 30],
         "custom_filter_rules": True,
         "r2_storage": True,
         "telegram_alerts": True,

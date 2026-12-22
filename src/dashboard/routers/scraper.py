@@ -237,7 +237,7 @@ def _is_multi_user_mode() -> bool:
 
 ALLOWED_PORTALS = {
     "all", "linkedin", "indeed", "xing", "bund", "ba",
-    "personio", "ashby", "greenhouse", "arbeitnow"
+    "personio", "ashby", "greenhouse", "arbeitnow", "freehire"
 }
 
 
@@ -273,7 +273,34 @@ def run_scraper(
         )
     days = str(days_int)
 
-    from src.core.entitlements import check_feature_entitlement, check_rate_limit, record_usage
+    from src.core.entitlements import (
+        TIER_ENTITLEMENTS,
+        check_feature_entitlement,
+        check_rate_limit,
+        get_user_tier,
+        record_usage,
+    )
+
+    # Lookback window restriction: Free tier only gets 24h. PRO gets longer
+    # presets including 30d (the UI and upgrade copy offer 30d on PRO).
+    user_tier = get_user_tier(current_user)
+    allowed_days = TIER_ENTITLEMENTS.get(user_tier, TIER_ENTITLEMENTS["free"]).get(
+        "allowed_lookback_days", [1]
+    )
+    if days_int not in allowed_days:
+        return JSONResponse(
+            status_code=403,
+            content={
+                "success": False,
+                "error": "tier_restricted",
+                "tier": current_user.get("tier", "free"),
+                "message": (
+                    f"Lookback window of {days_int} days is available on the PRO plan. "
+                    "Free includes 24h only."
+                ),
+                "upgrade_url": "/upgrade",
+            },
+        )
 
     # 1. Tier Portal Restriction Check
     if portal != "all":
@@ -322,11 +349,9 @@ def run_scraper(
 
         user_profile = get_user_profile(user_id) or {}
         from src.scrapers.query_builder import get_candidate_eligible_portals
-        from src.core.entitlements import TIER_ENTITLEMENTS, get_user_tier
         eligible_portals = get_candidate_eligible_portals(user_profile)
-        tier = get_user_tier(current_user)
         allowed_portals = {
-            p.lower() for p in TIER_ENTITLEMENTS.get(tier, TIER_ENTITLEMENTS["free"]).get("allowed_portals", [])
+            p.lower() for p in TIER_ENTITLEMENTS.get(user_tier, TIER_ENTITLEMENTS["free"]).get("allowed_portals", [])
         }
         if portal == "all":
             # "all" must never bypass the tier portal list. Clamp it to the
