@@ -320,3 +320,13 @@ def test_english_cv_dates_accepted_and_prompt_consistent():
         "MM.YYYY" in err
         for err in validate_cv_text(de_cv_with_en_date, language="de")
     )
+
+
+def test_escape_latex_single_pass_no_double_brace_escape():
+    from src.generators.cv_template import _escape_latex
+
+    escaped = _escape_latex(r"A\B {C} & % $ # _ ~ ^")
+    assert r"\textbackslash{}" in escaped
+    assert r"\textbackslash\{\}" not in escaped
+    assert r"\{C\}" in escaped
+    assert r"\& \% \$ \# \_ \textasciitilde{} \textasciicircum{}" in escaped
