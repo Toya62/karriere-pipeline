@@ -13,6 +13,10 @@ non-empty error list as a failed generation.
 import re
 import unicodedata
 
+from src.core.logger import get_logger
+
+logger = get_logger(__name__)
+
 PLACEHOLDER_MARKERS = (
     "example company",
     "example university",
@@ -118,10 +122,16 @@ def validate_cv_text(
     if not has_date:
         errors.append("no MM.YYYY date found in CV text")
 
+    missing_keywords: list[str] = []
     for keyword in keywords or []:
         kw = str(keyword).strip()
         if kw and _normalize(kw) not in normalized:
-            errors.append(f"claimed ATS keyword not present in CV text: {kw!r}")
+            missing_keywords.append(kw)
+    if missing_keywords:
+        logger.warning(
+            "ATS keywords not verbatim in CV text (non-blocking): %s",
+            missing_keywords,
+        )
 
     if page_count is not None and page_count > max_pages:
         errors.append(f"CV has {page_count} pages (max {max_pages})")

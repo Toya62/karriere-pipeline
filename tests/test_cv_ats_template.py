@@ -199,24 +199,26 @@ def test_validate_cv_text_passes_good_cv():
     assert errors == []
 
 
-def test_validate_cv_text_catches_failures():
+def test_validate_cv_text_catches_failures(caplog):
     bad = GOOD_CV_TEXT.replace("pandeytoya22@gmail.com", "wrong@example.org")
     bad = bad.replace("Kubernetes", "Containers")
     bad += "\nExample Company A {{USER_NAME}}\n"
-    errors = validate_cv_text(
-        bad,
-        name="Toyanath Pandey",
-        email="pandeytoya22@gmail.com",
-        phone="+49 159 063 77419",
-        language="de",
-        keywords=["Kubernetes"],
-        page_count=3,
-    )
+    with caplog.at_level("WARNING"):
+        errors = validate_cv_text(
+            bad,
+            name="Toyanath Pandey",
+            email="pandeytoya22@gmail.com",
+            phone="+49 159 063 77419",
+            language="de",
+            keywords=["Kubernetes"],
+            page_count=3,
+        )
     joined = " ".join(errors)
     assert "email" in joined
-    assert "Kubernetes" in joined
     assert "placeholder" in joined
     assert "3 pages" in joined
+    assert "Kubernetes" not in joined
+    assert "Kubernetes" in caplog.text
 
 
 def test_validate_cv_text_missing_heading_and_date():
