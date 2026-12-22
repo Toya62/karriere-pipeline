@@ -154,43 +154,50 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
 
   root.innerHTML = `
     <div class="kjc-view-shell" id="jobs-panel">
-      <header class="kjc-header">
-        <div class="kjc-brand"><span>Opportunities</span></div>
-        <div class="kjc-toolbar">
-          <label class="kjc-field">Match Feed
-            <select id="kjc-dataset" title="Filter candidate opportunity pipeline"${isGuest ? " disabled" : ""}><option value="" disabled selected>${datasetPlaceholder}</option></select>
-          </label>
-          <span class="kjc-toolbar-divider"></span>
-          <label class="kjc-field">Job Portal
-            <select id="kjc-portal" title="Filter by job portal"></select>
-          </label>
-          <span class="kjc-counts" id="kjc-counts">Showing 0 of 0 jobs</span>
-          <button id="kjc-match-btn" type="button" class="kjc-btn kjc-btn-primary" style="margin-left: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;" title="Evaluate pending jobs with AI">
+      <header class="kjc-header kjc-page-header">
+        <div class="kjc-title-block">
+          <span class="kjc-eyebrow">Job discovery</span>
+          <h1 class="kjc-page-title">Opportunities</h1>
+          <p class="kjc-page-subtitle">Search ranked roles across 10 job portals and queue tailored applications.</p>
+        </div>
+        <div class="kjc-header-actions">
+          <button id="kjc-match-btn" type="button" class="kjc-btn kjc-btn-primary" title="Evaluate pending jobs with AI">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            Match with AI <span id="kjc-pending-badge" style="background: rgba(0,0,0,0.3); padding: 1px 6px; border-radius: 10px; font-size: 0.72rem; display: none;"></span>
+            Match with AI <span id="kjc-pending-badge" class="kjc-count-badge" style="display: none;"></span>
           </button>
-          <button id="kjc-scraper-btn" type="button" class="kjc-btn" style="margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;" title="Open Multi-Portal Scraper & Automated Discovery Console">
+          <button id="kjc-scraper-btn" type="button" class="kjc-btn" title="Open Multi-Portal Scraper & Automated Discovery Console">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 4.24 4.24"/><path d="m14.83 9.17 4.24-4.24"/><path d="m14.83 14.83 4.24 4.24"/><path d="m9.17 14.83-4.24 4.24"/></svg>
             Job Scraper
           </button>
         </div>
       </header>
-      <div class="kjc-filters">
-        <input id="kjc-q" type="search" placeholder="Title, skills, company..." />
-        <input id="kjc-loc" type="search" placeholder="Location..." />
-        <button type="button" class="kjc-btn" id="kjc-token-remote" data-remote="toggle" title="Filter 100% remote positions">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-          Remote Only
-        </button>
-        <div class="kjc-date-group" id="kjc-jobs-date-container">
-          <select id="kjc-date" style="display:none;" title="Filter by posting date window">
-            ${DATE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}
-          </select>
-          <span class="kjc-date-window" id="kjc-date-window" style="display:none;"></span>
-          <input id="kjc-exact" type="date" style="display:none;" title="Filter by exact posting date" />
-          <span id="kjc-exact-chip" class="kjc-exact-chip hidden" style="display:none;"></span>
+      <div class="kjc-toolbar kjc-controls-bar">
+        <div class="kjc-controls-top">
+          <label class="kjc-field">Match Feed
+            <select id="kjc-dataset" title="Filter candidate opportunity pipeline"${isGuest ? " disabled" : ""}><option value="" disabled selected>${datasetPlaceholder}</option></select>
+          </label>
+          <label class="kjc-field">Job Portal
+            <select id="kjc-portal" title="Filter by job portal"></select>
+          </label>
+          <span class="kjc-counts" id="kjc-counts">Showing 0 of 0 jobs</span>
         </div>
-        <button id="kjc-clear" type="button" class="kjc-btn">Clear All</button>
+        <div class="kjc-filters kjc-filters-panel">
+          <input id="kjc-q" type="search" placeholder="Search title, skill or company..." aria-label="Search jobs" />
+          <input id="kjc-loc" type="search" placeholder="City or region..." aria-label="Filter by location" />
+          <button type="button" class="kjc-btn" id="kjc-token-remote" data-remote="toggle" title="Filter 100% remote positions">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            Remote Only
+          </button>
+          <div class="kjc-date-group" id="kjc-jobs-date-container">
+            <select id="kjc-date" style="display:none;" title="Filter by posting date window">
+              ${DATE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}
+            </select>
+            <span class="kjc-date-window" id="kjc-date-window" style="display:none;"></span>
+            <input id="kjc-exact" type="date" style="display:none;" title="Filter by exact posting date" />
+            <span id="kjc-exact-chip" class="kjc-exact-chip hidden" style="display:none;"></span>
+          </div>
+          <button id="kjc-clear" type="button" class="kjc-btn kjc-btn-ghost">Clear filters</button>
+        </div>
       </div>
       <div class="kjc-selection hidden" id="kjc-selection">
         <span id="kjc-selected-count">0 selected</span>
@@ -540,6 +547,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
   // --- rendering ---------------------------------------------------------
 
   function applyWindow(): void {
+    viewport.style.setProperty("--kjc-rows-height", `${currentRows.length * ROW_HEIGHT}px`);
     if (currentRows.length === 0) {
       spacer.style.height = "0px";
       rowsEl.innerHTML = `
@@ -557,6 +565,8 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
       return;
     }
 
+    // Reading clientHeight after updating the CSS variable forces layout, so
+    // the window is computed for the final grid height instead of min-height.
     const viewportHeight = viewport.clientHeight || DEFAULT_VIEWPORT_HEIGHT;
     const win = computeWindow({
       scrollTop: viewport.scrollTop,
@@ -597,7 +607,12 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
     titleButton.type = "button";
     titleButton.title = String(job.title ?? "");
     titleButton.addEventListener("click", () => drawer.open(job));
-    titleCell.appendChild(titleButton);
+    const mobileMeta = element(
+      "span",
+      "kjc-row-mobile-meta",
+      [job.company, job.location, jobDate(job)].filter(Boolean).join(" · ")
+    );
+    titleCell.append(titleButton, mobileMeta);
 
     const isClosed = Boolean(
       (job as any).is_closed ||
@@ -622,9 +637,11 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
 
     const companyCell = element("div", "kjc-cell kjc-col-company");
     const compName = String(job.company ?? "");
+    const companyAvatar = element("span", "kjc-row-avatar", (compName.trim().charAt(0) || "?").toUpperCase());
+    companyAvatar.setAttribute("aria-hidden", "true");
     const nameSpan = element("span", "kjc-comp-name", compName);
     nameSpan.title = compName;
-    companyCell.appendChild(nameSpan);
+    companyCell.append(companyAvatar, nameSpan);
 
     const locText = String(job.location ?? "—");
     const locationCell = element("div", "kjc-cell kjc-col-location", locText);

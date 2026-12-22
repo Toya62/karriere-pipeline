@@ -47,11 +47,11 @@ export function mountGmailReviewPanel(
   onRecordsChanged: () => void
 ): void {
   container.innerHTML = `
-    <div id="kjc-gmail-bar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 14px;border-bottom:1px solid var(--border, #2a2f3a);font-size:0.82rem;">
-      <div id="kjc-gmail-status-text" style="opacity:0.85;">Gmail Sync: checking...</div>
-      <div id="kjc-gmail-actions" style="display:flex;gap:8px;align-items:center;"></div>
+    <div id="kjc-gmail-bar" class="kjc-gmail-bar">
+      <div id="kjc-gmail-status-text" class="kjc-gmail-status">Gmail Sync: checking...</div>
+      <div id="kjc-gmail-actions" class="kjc-gmail-actions"></div>
     </div>
-    <div id="kjc-email-review-list" style="display:none;padding:8px 14px;border-bottom:1px solid var(--border, #2a2f3a);gap:8px;flex-direction:column;"></div>
+    <div id="kjc-email-review-list" class="kjc-gmail-reviews" style="display:none;"></div>
   `;
 
   const statusTextEl = container.querySelector<HTMLElement>("#kjc-gmail-status-text");

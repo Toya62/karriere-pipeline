@@ -655,3 +655,617 @@
 .kjs-activity-item {
   border-bottom-color: var(--border);
 }
+
+/* ==========================================================================
+   SCRAPER POLISH (2026-12) — readable console, aligned actions, full labels
+   ========================================================================== */
+.kjs-shell {
+  max-width: var(--content-max-width, 1240px);
+  gap: 16px;
+  padding: 0 0 3rem;
+}
+
+.kjs-target-banner {
+  padding: 18px 20px;
+  border-radius: var(--radius);
+  background:
+    radial-gradient(ellipse 55% 120% at 0% 0%, var(--accent-soft) 0%, transparent 70%),
+    var(--bg-raised);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.kjs-target-discipline {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+  gap: 8px;
+}
+
+.kjs-target-titles {
+  font-size: 12.5px;
+  color: var(--fg-3);
+  line-height: 1.45;
+}
+
+.kjs-target-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.kjs-mode-switcher {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 3px;
+  padding: 4px;
+  margin-bottom: 0;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+
+.kjs-mode-pill {
+  min-height: 34px;
+  padding: 0 14px;
+  gap: 7px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-3);
+  font-size: 12.5px;
+  font-weight: 550;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.kjs-mode-pill:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+
+.kjs-mode-pill.active {
+  background: var(--bg-raised);
+  border-color: var(--border);
+  color: var(--fg);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+.kjs-control-deck {
+  padding: 20px;
+  gap: 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-sm);
+}
+
+.kjs-section-label {
+  color: var(--fg-3);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.kjs-portal-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.kjs-portal-card {
+  min-height: 44px;
+  padding: 10px 12px;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-sunken);
+  color: var(--fg-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  align-items: center;
+}
+
+.kjs-portal-card:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--fg);
+}
+
+.kjs-portal-card.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.kjs-portal-card.kjs-portal-locked {
+  opacity: 0.82;
+  border-style: dashed;
+}
+
+.kjs-portal-card.kjs-portal-locked:hover {
+  border-color: var(--amber-border);
+} 
+
+.kjs-portal-label {
+  gap: 8px;
+  min-width: 0;
+}
+
+.kjs-portal-label > span:not(.kjs-portal-icon) {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+.kjs-portal-icon {
+  color: var(--fg-3);
+}
+
+.kjs-pro-tag,
+.kjs-pill-pro {
+  padding: 1px 6px;
+  border: 1px solid var(--amber-border);
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+.kjs-pill-pro {
+  margin-left: 4px;
+  padding: 0 5px;
+}
+
+.kjs-cron-portal-chip .kjs-pill-pro,
+.kjs-cron-portal-chip span[style*="color:#fbbf24"] {
+  border-color: var(--amber-border);
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber) !important;
+  padding: 1px 6px;
+}
+
+.kjs-action-bar {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 14px;
+  padding-top: 16px;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.kjs-action-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+}
+
+.kjs-lookback-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.kjs-lookback-label {
+  margin: 0;
+}
+
+.kjs-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--fg-2);
+  cursor: pointer;
+  user-select: none;
+}
+
+.kjs-toggle-label input[type="checkbox"],
+.kjs-cron-card input[type="checkbox"],
+.kjs-cron-banner input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.kjs-time-pills {
+  gap: 6px;
+}
+
+.kjs-time-pill {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  color: var(--fg-2);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 550;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.kjs-time-pill:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--fg);
+}
+
+.kjs-time-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.kjs-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.kjs-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  gap: 7px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1;
+  box-shadow: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+
+.kjs-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--fg);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+.kjs-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-on);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.kjs-btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-on);
+}
+
+.kjs-btn.secondary {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.kjs-btn.secondary:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.kjs-btn.danger {
+  background: transparent;
+  border-color: var(--red-border);
+  color: var(--red);
+}
+
+.kjs-btn.danger:hover:not(:disabled) {
+  background: var(--red-soft);
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.kjs-btn:disabled {
+  opacity: 0.4;
+  background: var(--bg-sunken);
+  color: var(--fg-3);
+  border-color: var(--border);
+  box-shadow: none;
+}
+
+.kjs-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+.kjs-state-group {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.kjs-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--fg-2);
+}
+
+.kjs-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fg-3);
+  flex-shrink: 0;
+}
+
+.kjs-dot.running {
+  background: var(--green);
+  box-shadow: 0 0 0 3px var(--green-soft);
+}
+
+.kjs-dot.idle {
+  background: var(--fg-3);
+}
+
+.kjs-dot.unknown {
+  background: var(--amber);
+}
+
+.kjs-message {
+  font-size: 12px;
+  color: var(--fg-2);
+}
+
+.kjs-message.error {
+  color: var(--red);
+}
+
+/* Console deck */
+.kjs-console-deck {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-sm);
+}
+
+.kjs-console-header {
+  padding: 10px 14px;
+  gap: 8px 14px;
+  background: var(--bg-sunken);
+  border-bottom: 1px solid var(--border);
+}
+
+.kjs-console-tabs {
+  gap: 4px;
+}
+
+.kjs-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-3);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+.kjs-tab-btn:hover {
+  background: var(--bg-hover);
+  color: var(--fg-2);
+}
+
+.kjs-tab-btn.active {
+  background: var(--bg-raised);
+  border-color: var(--border);
+  color: var(--fg);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+.kjs-log-count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--fg-3);
+}
+
+.kjs-console-body {
+  min-height: 190px;
+  max-height: 56vh;
+  padding: 16px 18px;
+  background: var(--bg-sunken);
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.kjs-log-line.info {
+  color: var(--accent);
+}
+
+.kjs-log-line.success {
+  color: var(--green);
+}
+
+.kjs-log-line.warn {
+  color: var(--amber);
+}
+
+.kjs-log-line.error {
+  color: var(--red);
+}
+
+.kjs-activity-stream {
+  padding: 14px;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.kjs-activity-item {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-raised);
+}
+
+.kjs-cron-deck {
+  padding: 20px;
+  gap: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-sm);
+}
+
+.kjs-cron-banner {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-sunken);
+}
+
+.kjs-cron-grid {
+  gap: 14px;
+}
+
+.kjs-cron-card {
+  padding: 16px;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-sunken);
+}
+
+.kjs-cron-portal-chip {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  font-size: 12px;
+}
+
+@media (max-width: 1000px) {
+  .kjs-portal-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .kjs-portal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kjs-action-options {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .kjs-shell {
+    gap: 14px;
+    padding-bottom: 2.5rem;
+  }
+  .kjs-target-banner {
+    padding: 14px;
+    gap: 12px;
+  }
+  .kjs-mode-switcher {
+    display: flex;
+    width: 100%;
+  }
+  .kjs-mode-pill {
+    flex: 1 1 0;
+    justify-content: center;
+    padding: 0 8px;
+    gap: 5px;
+    font-size: 11.5px;
+    white-space: normal;
+    line-height: 1.25;
+    min-height: 40px;
+  }
+  .kjs-control-deck {
+    padding: 14px;
+    gap: 14px;
+  }
+  .kjs-action-buttons {
+    width: 100%;
+  }
+  .kjs-action-buttons .kjs-btn {
+    flex: 1 1 auto;
+  }
+  .kjs-console-header {
+    padding: 10px;
+  }
+  .kjs-console-tabs {
+    width: 100%;
+  }
+  .kjs-tab-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .kjs-log-count {
+    padding: 0 2px;
+  }
+  .kjs-console-body {
+    min-height: 160px;
+    padding: 14px;
+  }
+  .kjs-cron-deck {
+    padding: 14px;
+  }
+}
+
+@media (max-width: 480px) {
+  .kjs-portal-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

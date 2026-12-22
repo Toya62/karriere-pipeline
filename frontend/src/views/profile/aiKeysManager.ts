@@ -160,10 +160,10 @@ async function refreshAiKeysView(container: HTMLElement): Promise<void> {
                 ••••••••••••••••••••••••••••••${escapeHtml(geminiKey.key_last4)}
               </div>
               <div style="display: flex; gap: 0.5rem;">
-                <button type="button" id="kjc-test-gemini-btn" class="kjc-upload-btn" style="padding: 6px 12px; font-size: 0.8rem; cursor: pointer; border-radius: 4px;">
+                <button type="button" id="kjc-test-gemini-btn" class="kjc-btn kjc-btn-sm">
                   Test Key
                 </button>
-                <button type="button" id="kjc-remove-gemini-btn" class="kjc-upload-btn" style="padding: 6px 12px; font-size: 0.8rem; cursor: pointer; border-radius: 4px; background: transparent; border: 1px solid var(--accent-danger, #ef4444); color: var(--accent-danger, #ef4444);">
+                <button type="button" id="kjc-remove-gemini-btn" class="kjc-btn kjc-btn-sm kjc-btn-danger">
                   Remove
                 </button>
               </div>
@@ -184,7 +184,7 @@ async function refreshAiKeysView(container: HTMLElement): Promise<void> {
               <input type="password" id="kjc-gemini-key-input" placeholder="AIzaSy... (39 characters)"
                      autocomplete="off" spellcheck="false"
                      style="flex: 1; min-width: 240px; padding: 7px 10px; font-size: 0.85rem; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-canvas, #1a1a1a); color: var(--text-primary);" />
-              <button type="button" id="kjc-save-gemini-btn" class="kjc-upload-btn" style="padding: 7px 14px; font-size: 0.82rem; cursor: pointer; border-radius: 4px; background: var(--accent-primary); color: #fff; border: none; font-weight: 500;">
+              <button type="button" id="kjc-save-gemini-btn" class="kjc-btn kjc-btn-primary">
                 Save & Test Key
               </button>
             </div>

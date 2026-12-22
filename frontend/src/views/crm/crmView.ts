@@ -123,21 +123,25 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
 
   root.innerHTML = `
     <div class="kjc-view-shell" id="crm-panel">
-      <header class="kjc-header">
-        <div class="kjc-brand"><span>Applications</span></div>
-        <div class="kjc-toolbar">
+      <header class="kjc-header kjc-page-header">
+        <div class="kjc-title-block">
+          <span class="kjc-eyebrow">Application pipeline</span>
+          <h1 class="kjc-page-title">Applications</h1>
+          <p class="kjc-page-subtitle">Track every application from prepared to offer in one workspace.</p>
+        </div>
+        <div class="kjc-toolbar kjc-crm-actions">
           <div class="kjc-view-toggle">
             <button type="button" class="kjc-toggle-btn active" id="kjc-toggle-table">Table View</button>
             <button type="button" class="kjc-toggle-btn" id="kjc-toggle-board">Kanban Board</button>
           </div>
-          <button type="button" class="kjc-btn" id="kjc-export-batch" title="Download applications as ZIP bundle" style="display:inline-flex;align-items:center;gap:6px;font-size:0.8rem;padding:4px 10px;font-weight:600;cursor:pointer;">
+          <button type="button" class="kjc-btn" id="kjc-export-batch" title="Download applications as ZIP bundle">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
             Export Batch (ZIP)
           </button>
           <span class="kjc-counts" id="kjc-counts">Showing 0 of 0 applications</span>
         </div>
       </header>
-      <div class="kjc-filters">
+      <div class="kjc-filters kjc-filters-panel">
         <input id="kjc-q" type="search" placeholder="Company, position, notes..." aria-label="Search applications" />
         <input id="kjc-loc" type="search" placeholder="Location..." aria-label="Filter by location" />
         <select id="kjc-status-filter" aria-label="Filter by status"></select>
@@ -471,6 +475,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
   // --- rendering ---------------------------------------------------------
 
   function applyWindow(): void {
+    viewport.style.setProperty("--kjc-rows-height", `${currentRecords.length * CRM_ROW_HEIGHT}px`);
     if (currentRecords.length === 0) {
       spacer.style.height = "0px";
       const activeFilters: string[] = [];

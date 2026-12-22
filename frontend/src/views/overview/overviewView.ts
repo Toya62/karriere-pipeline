@@ -275,11 +275,16 @@ export function renderOverview(
 
   const readySubmit = stats.ready_to_submit ?? [];
   const readyGen = stats.ready_to_generate ?? [];
+  const clampPct = (value: number) => Math.max(0, Math.min(100, Math.round(value)));
+  const matchRate = counts.total_jobs > 0 ? clampPct((counts.total_approved / counts.total_jobs) * 100) : 0;
+  const progressBase = counts.total_approved > 0 ? counts.total_approved : counts.total_jobs;
+  const submitRate = progressBase > 0 ? clampPct((counts.ready_to_submit / progressBase) * 100) : 0;
+  const appliedRate = progressBase > 0 ? clampPct((counts.total_applied / progressBase) * 100) : 0;
 
   container.innerHTML = `
     <!-- Astryx Scorecard KPI Grid -->
     <div class="kjc-kpi-grid kjc-kpi-bento">
-      <div class="kjc-kpi-card">
+      <div class="kjc-kpi-card kjc-kpi-card--discovered">
         <div class="kjc-kpi-header">
           <span class="kjc-kpi-label">Discovered Roles</span>
           <span class="kjc-kpi-icon-chip">
@@ -288,9 +293,10 @@ export function renderOverview(
         </div>
         <div class="kjc-kpi-num">${counts.total_jobs.toLocaleString()}</div>
         <div class="kjc-kpi-sub">${range.preset === "all" ? "Total roles in database" : `${(stats.counts?.total_jobs_all_time ?? counts.total_jobs).toLocaleString()} all time`}</div>
+        <div class="kjc-kpi-meter" aria-hidden="true"><span style="width: 100%"></span></div>
       </div>
 
-      <div class="kjc-kpi-card">
+      <div class="kjc-kpi-card kjc-kpi-card--matches">
         <div class="kjc-kpi-header">
           <span class="kjc-kpi-label">AI Matches</span>
           <span class="kjc-kpi-icon-chip accent">
@@ -298,10 +304,11 @@ export function renderOverview(
           </span>
         </div>
         <div class="kjc-kpi-num">${counts.total_approved.toLocaleString()}</div>
-        <div class="kjc-kpi-sub">Fit score ≥ 80%</div>
+        <div class="kjc-kpi-sub">Fit score ≥ 80% · ${matchRate}% match rate</div>
+        <div class="kjc-kpi-meter" aria-hidden="true"><span style="width: ${matchRate}%"></span></div>
       </div>
 
-      <div class="kjc-kpi-card">
+      <div class="kjc-kpi-card kjc-kpi-card--ready">
         <div class="kjc-kpi-header">
           <span class="kjc-kpi-label">Ready to Submit</span>
           <span class="kjc-kpi-icon-chip warning">
@@ -310,9 +317,10 @@ export function renderOverview(
         </div>
         <div class="kjc-kpi-num">${counts.ready_to_submit.toLocaleString()}</div>
         <div class="kjc-kpi-sub">Application materials ready</div>
+        <div class="kjc-kpi-meter" aria-hidden="true"><span style="width: ${submitRate}%"></span></div>
       </div>
 
-      <div class="kjc-kpi-card">
+      <div class="kjc-kpi-card kjc-kpi-card--applied">
         <div class="kjc-kpi-header">
           <span class="kjc-kpi-label">Marked as applied</span>
           <span class="kjc-kpi-icon-chip success">
@@ -321,10 +329,11 @@ export function renderOverview(
         </div>
         <div class="kjc-kpi-num">${counts.total_applied.toLocaleString()}</div>
         <div class="kjc-kpi-sub">Marked as sent in your CRM (your own record, not proof of delivery)</div>
+        <div class="kjc-kpi-meter" aria-hidden="true"><span style="width: ${appliedRate}%"></span></div>
       </div>
     </div>
 
-    ${stats.computed_at ? `<div style="font-size: 11.5px; color: var(--fg-3); text-align: right; margin: 6px 2px 0;" title="Metrics computed at ${escapeHtml(stats.computed_at)}">Updated ${escapeHtml(new Date(stats.computed_at).toLocaleTimeString())}</div>` : ""}
+    ${stats.computed_at ? `<div class="kjc-overview-updated" title="Metrics computed at ${escapeHtml(stats.computed_at)}">Updated ${escapeHtml(new Date(stats.computed_at).toLocaleTimeString())}</div>` : ""}
 
     <!-- Dual Column Workspace Body -->
     <div class="kjc-dash-grid">
@@ -357,8 +366,9 @@ export function renderOverview(
                 <span class="kjc-row-avatar" aria-hidden="true">${escapeHtml((app.company || "?").charAt(0).toUpperCase())}</span>
                 <div class="kjc-dash-item-info">
                   <div class="kjc-dash-item-title">${escapeHtml(app.position || "Application")}</div>
-                  <div class="kjc-dash-item-sub">${escapeHtml(app.company || "Company")} · Prepared</div>
+                  <div class="kjc-dash-item-sub">${escapeHtml(app.company || "Company")}</div>
                 </div>
+                <span class="kjc-stage-pill accent kjc-row-stage">${escapeHtml(app.status || "Prepared")}</span>
                 <button type="button" class="kjc-dash-action-btn kjc-overview-submit-btn" data-id="${app.id ?? ""}" data-company="${escapeHtml(app.company || "")}">Review ↗</button>
               </div>
             `
@@ -385,17 +395,25 @@ export function renderOverview(
             <div class="kjc-funnel-step">
               <span class="kjc-funnel-label">Discovered Roles</span>
               <span class="kjc-funnel-num">${counts.total_jobs.toLocaleString()}</span>
+              <span class="kjc-funnel-bar"><span style="width: ${counts.total_jobs > 0 ? 100 : 0}%"></span></span>
             </div>
             <span class="kjc-funnel-arrow">→</span>
             <div class="kjc-funnel-step">
               <span class="kjc-funnel-label">AI Approved</span>
               <span class="kjc-funnel-num">${counts.total_approved.toLocaleString()}</span>
+              <span class="kjc-funnel-bar"><span style="width: ${matchRate}%"></span></span>
             </div>
             <span class="kjc-funnel-arrow">→</span>
             <div class="kjc-funnel-step">
               <span class="kjc-funnel-label">Marked applied</span>
               <span class="kjc-funnel-num">${counts.total_applied.toLocaleString()}</span>
+              <span class="kjc-funnel-bar"><span style="width: ${appliedRate}%"></span></span>
             </div>
+          </div>
+          <div class="kjc-funnel-meta">
+            <span><strong>${matchRate}%</strong> match rate</span>
+            <span><strong>${submitRate}%</strong> materials ready</span>
+            <span><strong>${appliedRate}%</strong> marked applied</span>
           </div>
           ${
             counts.total_jobs === 0 && counts.total_approved === 0 && counts.total_applied === 0
@@ -416,8 +434,9 @@ export function renderOverview(
                     <span class="kjc-row-avatar" aria-hidden="true">${escapeHtml((j.company || "?").charAt(0).toUpperCase())}</span>
                     <div class="kjc-dash-item-info">
                       <div class="kjc-dash-item-title" title="${escapeHtml(j.title || "")}">${escapeHtml(j.title || "Job")}</div>
-                      <div class="kjc-dash-item-sub">${escapeHtml(j.company || "")} · Score ${j.score ?? "—"}</div>
+                      <div class="kjc-dash-item-sub">${escapeHtml(j.company || "")}${j.location ? ` · ${escapeHtml(String(j.location))}` : ""}</div>
                     </div>
+                    <span class="kjc-score-pill ${Number(j.score ?? 0) >= 80 ? "hi" : Number(j.score ?? 0) >= 60 ? "md" : "lo"}" title="AI fit score">${j.score != null ? `${j.score}%` : "—"}</span>
                     <button type="button" class="kjc-dash-action-btn kjc-overview-review-btn" data-query="${escapeHtml(j.title || j.company || "")}" data-id="${escapeHtml(String(j.id || ""))}">Review ↗</button>
                   </div>
                 `

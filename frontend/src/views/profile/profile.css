@@ -377,3 +377,88 @@
   transform: translateY(-1px);
   box-shadow: 0 8px 20px -8px rgba(37, 99, 235, 0.65);
 }
+
+/* ==========================================================================
+   PROFILE POLISH (2026-12) — refresh buttons, hero spacing, form controls
+   ========================================================================== */
+.kjc-profile-hero {
+  padding: 24px 26px;
+  gap: 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse 50% 130% at 100% 0%, var(--accent-soft) 0%, transparent 70%),
+    var(--bg-raised);
+  box-shadow: var(--shadow-sm);
+}
+
+.kjc-profile-name {
+  font-family: var(--font-sans);
+  font-size: clamp(1.7rem, 2.4vw, 2.05rem);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  color: var(--fg);
+  line-height: 1.15;
+}
+
+.kjc-profile-target {
+  margin-top: 5px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--accent);
+}
+
+.kjc-profile-meter-box {
+  min-width: 250px;
+  padding: 14px 16px;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-sunken);
+}
+
+.kjc-meter-track {
+  height: 6px;
+  background: var(--bg-hover);
+}
+
+.kjc-meter-fill {
+  background: var(--green);
+}
+
+.kjc-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-on);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+.kjc-upload-btn:hover {
+  opacity: 1;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+@media (max-width: 640px) {
+  .kjc-profile-hero {
+    padding: 18px;
+    gap: 16px;
+  }
+  .kjc-profile-meter-box {
+    width: 100%;
+    min-width: 0;
+  }
+}
+

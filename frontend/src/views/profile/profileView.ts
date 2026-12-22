@@ -73,7 +73,7 @@ export function renderProfile(
       <div>
         <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
           <h1 class="kjc-profile-name" style="margin: 0;">${escapeHtml(personal_info.name || "Candidate Profile")}</h1>
-          <button type="button" id="kjc-reupload-btn" class="kjc-upload-btn" style="padding: 4px 10px; font-size: 0.78rem; background: var(--bg-elevated); border: 1px solid var(--border-color); color: var(--text-secondary); cursor: pointer; border-radius: 4px;">
+          <button type="button" id="kjc-reupload-btn" class="kjc-btn kjc-btn-sm">
             Update / Re-analyze CV
           </button>
         </div>
@@ -116,7 +116,7 @@ export function renderProfile(
               Runs automated daily morning scrape (07:00 UTC) across active portals with Gemini AI match scoring.
             </div>
           </div>
-          <button type="button" id="kjc-open-scraper-from-profile" class="kjc-upload-btn" style="padding: 6px 14px; font-size: 0.8rem; cursor: pointer; border-radius: 4px; display: inline-flex; align-items: center; gap: 6px;">
+          <button type="button" id="kjc-open-scraper-from-profile" class="kjc-btn kjc-btn-primary">
             Configure Scraper &amp; Cron Schedule
           </button>
         </div>
