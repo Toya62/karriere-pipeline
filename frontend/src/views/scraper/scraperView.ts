@@ -420,7 +420,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
       const pId = card.getAttribute("data-portal") || "all";
       if (card.getAttribute("data-locked") === "true") {
         openUpgradeModal();
-        setMessage(`Portal '${pId.toUpperCase()}' is available on the PRO plan. Upgrade to access all 9 portals.`, false);
+        setMessage(`Portal '${pId.toUpperCase()}' is available on the PRO plan. Upgrade to access all 10 portals.`, false);
         return;
       }
       portalCards.forEach((c) => c.classList.remove("active"));

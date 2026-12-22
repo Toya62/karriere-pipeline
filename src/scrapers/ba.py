@@ -157,8 +157,11 @@ def scrape_arbeitsagentur(query: str, max_results: int = 25) -> list[dict]:
     page      = 1
     page_size = min(max_results, 100)
     fetched   = 0
+    seen_refs: set[str] = set()
+    # Guard against an API that ignores `page` and repeats page 1 forever.
+    max_pages = 20
 
-    while fetched < max_results:
+    while fetched < max_results and page <= max_pages:
         params = {
             "was":                 query,
             "wo":                  "Deutschland",
@@ -192,15 +195,21 @@ def scrape_arbeitsagentur(query: str, max_results: int = 25) -> list[dict]:
         if not jobs:
             break
 
+        new_on_page = 0
         for job in jobs:
+            ref_key = str(job.get("referenznummer") or job.get("refnr") or "").strip()
+            if ref_key:
+                if ref_key in seen_refs:
+                    continue
+                seen_refs.add(ref_key)
+            new_on_page += 1
             if fetched >= max_results:
                 break
 
             modified = (
                 job.get("datumErsteVeroeffentlichung") or
                 job.get("aktuelleVeroeffentlichungsdatum") or
-                (job.get("veroeffentlichungszeitraum", {}).get("von") if isinstance(job.get("veroeffentlichungszeitraum"), dict) else "") or
-                job.get("eintrittsdatum", "")
+                (job.get("veroeffentlichungszeitraum", {}).get("von") if isinstance(job.get("veroeffentlichungszeitraum"), dict) else "")
             )
             job_dt = None
             if modified:
@@ -270,6 +279,10 @@ def scrape_arbeitsagentur(query: str, max_results: int = 25) -> list[dict]:
                 "description": description,
             })
             fetched += 1
+
+        if new_on_page == 0:
+            # Same page returned again (API ignored pagination) - stop.
+            break
 
         page += 1
         time.sleep(0.5)

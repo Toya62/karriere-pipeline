@@ -10,7 +10,7 @@ DACH_REGIONS = {
 }
 
 ALL_PORTALS = [
-    "linkedin", "indeed", "ba", "bund", "xing", "personio", "ashby", "greenhouse", "arbeitnow"
+    "linkedin", "indeed", "ba", "bund", "xing", "personio", "ashby", "greenhouse", "arbeitnow", "freehire"
 ]
 
 GLOBAL_PORTALS = [
@@ -31,6 +31,15 @@ COUNTRY_CODE_MAP = {
     "austria": "at",
     "netherlands": "nl",
     "australia": "au",
+    "france": "fr",
+    "belgium": "be",
+    "luxembourg": "lu",
+    "spain": "es",
+    "italy": "it",
+    "poland": "pl",
+    "portugal": "pt",
+    "ireland": "ie",
+    "singapore": "sg",
 }
 
 COUNTRY_INDEED_MAP = {
@@ -57,6 +66,24 @@ COUNTRY_INDEED_MAP = {
     "france": "france",
     "nl": "netherlands",
     "netherlands": "netherlands",
+    "be": "belgium",
+    "belgium": "belgium",
+    "lu": "luxembourg",
+    "luxembourg": "luxembourg",
+    "es": "spain",
+    "spain": "spain",
+    "it": "italy",
+    "italy": "italy",
+    "pl": "poland",
+    "poland": "poland",
+    "pt": "portugal",
+    "portugal": "portugal",
+    "ie": "ireland",
+    "ireland": "ireland",
+    "sg": "singapore",
+    "singapore": "singapore",
+    # Nepal is intentionally absent: Indeed has no Nepal market. It must not
+    # fall back to Germany.
 }
 
 CITY_COUNTRY_INFERENCE = {
@@ -100,11 +127,30 @@ def is_dach_region(target_countries: List[str]) -> bool:
     return any(c.strip().lower() in DACH_REGIONS for c in target_countries)
 
 
+def is_indeed_supported(target_countries: List[str]) -> bool:
+    """True only when at least one target country has an Indeed market mapping."""
+    for country in target_countries or []:
+        key = str(country).strip().lower()
+        if not key:
+            continue
+        if key in COUNTRY_INDEED_MAP:
+            return True
+        code = COUNTRY_CODE_MAP.get(key, "")
+        if code and code in COUNTRY_INDEED_MAP and COUNTRY_INDEED_MAP[code]:
+            return True
+    return False
+
+
 def get_eligible_portals_for_countries(target_countries: List[str]) -> List[str]:
     """Return list of scraping portals relevant for candidate's target markets."""
     if is_dach_region(target_countries):
         return list(ALL_PORTALS)
-    return list(GLOBAL_PORTALS)
+    portals = list(GLOBAL_PORTALS)
+    if not is_indeed_supported(target_countries):
+        # Do not route Indeed to unsupported markets such as Nepal; it would
+        # silently query Germany or return unrelated jobs.
+        portals = [p for p in portals if p != "indeed"]
+    return portals
 
 
 def get_portal_geo_params(
@@ -141,8 +187,9 @@ def get_portal_geo_params(
     if not country:
         country = "Germany"
 
-    c_code = COUNTRY_CODE_MAP.get(country.strip().lower(), "de")
-    country_indeed = COUNTRY_INDEED_MAP.get(country.strip().lower(), COUNTRY_INDEED_MAP.get(c_code, "germany"))
+    country_key = country.strip().lower()
+    c_code = COUNTRY_CODE_MAP.get(country_key, "")
+    country_indeed = COUNTRY_INDEED_MAP.get(country_key, COUNTRY_INDEED_MAP.get(c_code, ""))
 
     if city and country:
         location = f"{city}, {country}"
@@ -194,4 +241,6 @@ def normalize_portal_slug(raw: Optional[str]) -> str:
         return "greenhouse"
     if "arbeitnow" in p:
         return "arbeitnow"
+    if "freehire" in p:
+        return "freehire"
     return p

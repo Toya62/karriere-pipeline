@@ -190,7 +190,9 @@ def scrape_linkedin(
             results_wanted=results_wanted,
             hours_old=hours_old,
             offset=offset,
-            job_type="fulltime",
+            # No server-side full-time filter: tenant profiles for Werkstudent,
+            # internship or part-time roles must receive those jobs too. The
+            # dynamic filter rejects non-full-time roles for full-time seekers.
             linkedin_fetch_description=True,
         )
     except Exception as exc:

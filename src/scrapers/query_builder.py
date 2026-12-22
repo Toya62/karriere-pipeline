@@ -119,7 +119,7 @@ def build_portal_queries(profile: Optional[dict[str, Any]], portal: str) -> list
             queries.append(formatted)
         return queries or list(BOOLEAN_QUERIES)
 
-    elif portal_lower in ("bund", "xing", "ba"):
+    elif portal_lower in ("bund", "xing", "ba", "freehire"):
         # Start from the candidate's own titles, prioritize explicit ba_queries when
         # present on a CS profile, then enrich IT/CS titles with deterministic German
         # equivalents so DACH portals don't starve on English-only titles.
@@ -145,6 +145,7 @@ def build_portal_queries(profile: Optional[dict[str, Any]], portal: str) -> list
                     expanded.append(syn)
 
         limit = 22 if portal_lower == "ba" else 14
+        # Freehire scans its newest feed instead of using query strings.
         return list(dict.fromkeys(expanded))[:limit]
 
     # Default portal queries

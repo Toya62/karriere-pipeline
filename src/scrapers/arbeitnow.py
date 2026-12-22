@@ -94,12 +94,13 @@ def fetch_arbeitnow_jobs(max_pages: int | None = None, max_days: int | None = No
             loc = str(item.get("location", "") or "").strip()
             is_remote = bool(item.get("remote", False))
 
-            # Regional gate: Germany, German cities, or Remote with German context
+            # Regional gate: allowed DACH/Benelux location, or a remote job
+            # with no location at all. Do not accept every global remote job
+            # (the old "" wildcard matched all remote roles worldwide) and do
+            # not invent "Remote (Germany)" as the location.
             is_german_loc = _is_allowed_region(loc)
-            is_german_remote = is_remote and any(
-                g in loc.lower() for g in ("germany", "deutschland", "berlin", "munich", "münchen", "hamburg", "")
-            )
-            if not (is_german_loc or is_german_remote):
+            is_generic_remote = is_remote and not loc
+            if not (is_german_loc or is_generic_remote):
                 continue
 
             title = str(item.get("title", "") or "").strip()
@@ -121,7 +122,8 @@ def fetch_arbeitnow_jobs(max_pages: int | None = None, max_days: int | None = No
                 dt = datetime.fromtimestamp(ts, tz=timezone.utc).astimezone(GERMAN_TZ)
                 date_posted = dt.strftime("%Y-%m-%d")
             except Exception:
-                date_posted = datetime.now(GERMAN_TZ).strftime("%Y-%m-%d")
+                # Unknown posting date stays empty; do not fake today.
+                date_posted = ""
 
             job_types = item.get("job_types", [])
             job_type_str = ", ".join(job_types) if isinstance(job_types, list) else str(job_types)
@@ -129,7 +131,7 @@ def fetch_arbeitnow_jobs(max_pages: int | None = None, max_days: int | None = No
             all_jobs.append({
                 "title": title,
                 "company": company,
-                "location": loc or ("Remote (Germany)" if is_remote else "Germany"),
+                "location": loc or ("Remote" if is_remote else "Germany"),
                 "job_url": job_url,
                 "date_posted": date_posted,
                 "description": clean_desc,
@@ -145,9 +147,9 @@ def fetch_arbeitnow_jobs(max_pages: int | None = None, max_days: int | None = No
     return pd.DataFrame(all_jobs) if all_jobs else pd.DataFrame()
 
 
-def run_scrape_arbeitnow() -> None:
+def run_scrape_arbeitnow(user_profile: dict | None = None) -> None:
     """Orchestrator runner for Arbeitnow scraper."""
-    from src.scrapers.orchestrator import finalise
+    from src.scrapers.orchestrator import _apply_tenant_scrape_filters, finalise
 
     max_days = get_max_days()
     window_tag = get_window_tag()
@@ -161,7 +163,10 @@ def run_scrape_arbeitnow() -> None:
     df = fetch_arbeitnow_jobs(max_days=max_days)
     if not df.empty:
         logger.info(f"\n  Raw Arbeitnow jobs before filtering: {len(df)}")
-        df = apply_filters(df, max_days=max_days, is_linkedin=False)
+        if user_profile:
+            df = _apply_tenant_scrape_filters(df, user_profile, is_linkedin=False)
+        else:
+            df = apply_filters(df, max_days=max_days, is_linkedin=False)
 
     finalise(df, "Arbeitnow", is_linkedin=False)
 

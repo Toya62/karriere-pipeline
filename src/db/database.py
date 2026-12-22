@@ -659,6 +659,21 @@ def _apply_migrations(cursor, is_pg: bool):
             """)
         cursor.execute("INSERT INTO schema_migrations (version) VALUES (?)", ("013_drop_broken_pg_net_user_trigger",))
 
+    # Migration 014: persist real job posting dates
+    if "014_job_dates" not in applied:
+        if is_pg:
+            cursor.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS date_posted TEXT;")
+            cursor.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS source_created_at TEXT;")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_jobs_date_posted ON jobs(date_posted);")
+        else:
+            cursor.execute("PRAGMA table_info(jobs);")
+            job_cols = {r[1] for r in cursor.fetchall()}
+            for col in ("date_posted", "source_created_at"):
+                if col not in job_cols:
+                    cursor.execute(f"ALTER TABLE jobs ADD COLUMN {col} TEXT;")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_jobs_date_posted ON jobs(date_posted);")
+        cursor.execute("INSERT INTO schema_migrations (version) VALUES (?)", ("014_job_dates",))
+
 
 def setup_db(db_path: str | os.PathLike[str] = DB_PATH):
     """Create schema (jobs / evaluations / applications) and covering indexes.
@@ -705,6 +720,8 @@ def setup_db(db_path: str | os.PathLike[str] = DB_PATH):
             location TEXT,
             description TEXT,
             scraped_at TEXT,
+            date_posted TEXT,
+            source_created_at TEXT,
             portal TEXT,
             run_id INTEGER REFERENCES scraper_runs(id) ON DELETE SET NULL,
             scraped_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -938,6 +955,8 @@ def setup_db(db_path: str | os.PathLike[str] = DB_PATH):
         location TEXT,
         description TEXT,
         scraped_at TEXT,
+        date_posted TEXT,
+        source_created_at TEXT,
         portal TEXT,
         run_id INTEGER,
         scraped_by_user_id INTEGER,
@@ -1444,6 +1463,19 @@ def is_direct_ats_url(url: str) -> bool:
     return any(domain in u for domain in _ATS_DOMAINS)
 
 
+def _normalize_job_date(value: Any) -> str:
+    """Normalize a posting/created date to YYYY-MM-DD; return '' when unknown."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value != value:  # NaN
+        return ""
+    raw = str(value).strip()
+    if not raw or raw.lower() in ("nan", "none", "nat", "invalid"):
+        return ""
+    match = re.search(r"\d{4}-\d{2}-\d{2}", raw)
+    return match.group(0) if match else ""
+
+
 def save_jobs_to_db(
     df, 
     db_path: str | os.PathLike[str] = DB_PATH,
@@ -1499,7 +1531,15 @@ def save_jobs_to_db(
                     f"company={c!r} title={t!r} url={u!r}"
                 )
             desc = strip_markdown(clean_text_block(r.get("description", "")))
+            date_posted = _normalize_job_date(r.get("date_posted", ""))
+            source_created = _normalize_job_date(r.get("source_created_at", ""))
             scraped = normalize_scraped_at(r.get("scraped_at", r.get("date_posted", "")))
+            if not scraped:
+                # Never store a job with an empty scraped_at: pending-match
+                # queries require a non-empty timestamp, so such rows would
+                # silently never be evaluated.
+                from src.core.utils import get_german_timestamp_str
+                scraped = get_german_timestamp_str()
             p_val = str(r.get("portal") or portal or "").strip().lower() or None
             r_val = r.get("run_id") or cur_run_id
             u_val = r.get("scraped_by_user_id") or r.get("user_id") or cur_user_id
@@ -1513,6 +1553,18 @@ def save_jobs_to_db(
                     cursor.execute(
                         "UPDATE jobs SET portal = COALESCE(portal, ?), run_id = COALESCE(run_id, ?), scraped_by_user_id = COALESCE(scraped_by_user_id, ?) WHERE id = ?",
                         (p_val, r_val, u_val, existing_id)
+                    )
+
+                # Fill posting dates only when the stored value is unknown.
+                if date_posted:
+                    cursor.execute(
+                        "UPDATE jobs SET date_posted = ? WHERE id = ? AND (date_posted IS NULL OR date_posted = '')",
+                        (date_posted, existing_id),
+                    )
+                if source_created:
+                    cursor.execute(
+                        "UPDATE jobs SET source_created_at = ? WHERE id = ? AND (source_created_at IS NULL OR source_created_at = '')",
+                        (source_created, existing_id),
                     )
 
                 # ATS URL Priority: direct ATS links ALWAYS overwrite aggregator URLs
@@ -1537,10 +1589,10 @@ def save_jobs_to_db(
 
             cursor.execute(
                 """
-                INSERT OR IGNORE INTO jobs (company, title, url, location, description, scraped_at, portal, run_id, scraped_by_user_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT OR IGNORE INTO jobs (company, title, url, location, description, scraped_at, date_posted, source_created_at, portal, run_id, scraped_by_user_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (c, t, u, loc, desc, scraped, p_val, r_val, u_val),
+                (c, t, u, loc, desc, scraped, date_posted, source_created, p_val, r_val, u_val),
             )
             if cursor.rowcount > 0:
                 saved += 1
@@ -1568,6 +1620,7 @@ def dedup_database(db_path: str | os.PathLike[str] = DB_PATH) -> dict[str, int]:
     Returns stats dict: examined, merged, remaining.
     """
     from src.core.dedup import (
+        build_entity_key,
         canonical_job_url,
         normalize_company_entity,
         normalize_title_entity,
@@ -1610,9 +1663,9 @@ def dedup_database(db_path: str | os.PathLike[str] = DB_PATH) -> dict[str, int]:
             # Tier 2: Requisition ID
             elif req_id and req_id in req_to_canon:
                 matched_canon = req_to_canon[req_id]
-            # Tier 3: Canonical Entity Key
-            elif c_norm and t_norm and f"{c_norm}|||{t_norm}" in entity_to_canon:
-                matched_canon = entity_to_canon[f"{c_norm}|||{t_norm}"]
+            # Tier 3: Canonical Entity Key (company + title + location)
+            elif build_entity_key(comp or "", tit or "", loc or "") in entity_to_canon:
+                matched_canon = entity_to_canon[build_entity_key(comp or "", tit or "", loc or "")]
             # Tier 4: Location + Title-token Jaccard Fuzzy Overlap
             elif loc_tokens and len(t_tokens) >= 2:
                 for s_loc_tokens, s_tokens, s_comp, s_canon_id in fuzzy_records:
@@ -1631,8 +1684,9 @@ def dedup_database(db_path: str | os.PathLike[str] = DB_PATH) -> dict[str, int]:
                     url_to_canon[canon_u] = j_id
                 if req_id:
                     req_to_canon[req_id] = j_id
-                if c_norm and t_norm:
-                    entity_to_canon[f"{c_norm}|||{t_norm}"] = j_id
+                entity_key = build_entity_key(comp or "", tit or "", loc or "")
+                if entity_key:
+                    entity_to_canon[entity_key] = j_id
                 if loc_tokens and len(t_tokens) >= 2:
                     fuzzy_records.append((loc_tokens, t_tokens, c_norm, j_id))
 

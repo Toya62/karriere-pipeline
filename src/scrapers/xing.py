@@ -60,6 +60,8 @@ def fetch_xing_job_detail(relative_or_full_url: str, max_days: int = 1) -> dict:
                     if isinstance(item, dict) and item.get("@type") == "JobPosting":
                         title = str(item.get("title", "") or "").strip()
                         comp = item.get("hiringOrganization", {})
+                        if isinstance(comp, list):
+                            comp = comp[0] if comp else {}
                         company = comp.get("name", "") if isinstance(comp, dict) else str(comp)
 
                         loc_obj = item.get("jobLocation", {})
@@ -88,9 +90,10 @@ def fetch_xing_job_detail(relative_or_full_url: str, max_days: int = 1) -> dict:
                         desc_text = soup_desc.get_text(separator="\n").strip()
                         desc_text = re.sub(r"\n{3,}", "\n\n", desc_text)
 
-                        date_posted = str(item.get("datePosted", "") or "")[:10]
-                        if not date_posted:
-                            date_posted = datetime.now(GERMAN_TZ).strftime("%Y-%m-%d")
+                        # Never invent today when XING omits datePosted; an
+                        # unknown date is stored as empty.
+                        raw_posted = str(item.get("datePosted", "") or "")
+                        date_posted = raw_posted[:10] if raw_posted else ""
 
                         # Early cutoff - skip old jobs before parsing description
                         try:
@@ -180,9 +183,9 @@ def scrape_xing(queries: list[str] = None, max_pages: int = 4) -> pd.DataFrame:
     return df
 
 
-def run_scrape_xing(window: str = None, queries: list[str] = None) -> pd.DataFrame:
+def run_scrape_xing(window: str = None, queries: list[str] = None, user_profile: dict | None = None) -> pd.DataFrame:
     """Standard orchestrator runner for XING."""
     from src.scrapers.pipeline import run_filter_and_save
 
     df = scrape_xing(queries=queries)
-    return run_filter_and_save(df, portal="xing", label="XING")
+    return run_filter_and_save(df, portal="xing", label="XING", user_profile=user_profile)

@@ -994,7 +994,7 @@ def get_funnel_stats(
                 uncompiled_count = row[0] if row else 0
 
                 cur.execute("""
-                    SELECT j.id, j.company, j.title, j.location, uj.score, uj.archetype, uj.matched_skills, uj.gaps, j.url, j.scraped_at
+                    SELECT j.id, j.company, j.title, j.location, uj.score, uj.archetype, uj.matched_skills, uj.gaps, j.url, j.scraped_at, j.date_posted
                     FROM jobs j
                     JOIN user_jobs uj ON j.id = uj.job_id AND uj.user_id = ?
                     LEFT JOIN applications a ON j.id = a.job_id AND a.user_id = ?
@@ -1015,7 +1015,7 @@ def get_funnel_stats(
                         "url": row[8],
                         "job_url": row[8],
                         "scraped_at": row[9],
-                        "date_posted": row[9],
+                        "date_posted": row[10] or row[9],
                     })
             else:
                 # Fallback to evaluations if legacy DB

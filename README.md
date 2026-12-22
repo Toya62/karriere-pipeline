@@ -279,7 +279,7 @@ Karriere Pipeline provides a unified CLI tool:
 
 ### 1. Scrape Portals for New Listings
 ```bash
-# Scrape all 9 portals for jobs posted within the last 24 hours
+# Scrape all 10 portals for jobs posted within the last 24 hours
 .venv/bin/python main.py scrape --portal all --days 1
 
 # Scrape only LinkedIn and Bundesagentur without immediately running AI matching

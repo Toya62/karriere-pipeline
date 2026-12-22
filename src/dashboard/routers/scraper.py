@@ -339,11 +339,14 @@ def run_scraper(
                         "success": False,
                         "error": "tier_restricted",
                         "tier": current_user.get("tier", "free"),
-                        "message": "No job portal is available on your current plan. Upgrade to PRO to access all 9 portals.",
+                        "message": "No job portal is available on your current plan. Upgrade to PRO to access all 10 portals.",
                         "upgrade_url": "/upgrade",
                     },
                 )
-            portal = ",".join(portal_list)
+            # Pass "all" to main.py: argparse only accepts known portal
+            # choices, not a comma-separated list. main.py re-applies the same
+            # tier and region gates when --user-id is present.
+            portal = "all"
         elif portal not in eligible_portals:
             target_countries = user_profile.get("job_search_preferences", {}).get("countries", ["Germany"])
             return JSONResponse(
@@ -364,7 +367,10 @@ def run_scraper(
             queries=queries_str,
         )
 
-        cmd = [python_bin, 'main.py', 'scrape', '--portal', portal, '--days', days, '--user-id', str(user_id)]
+        cmd = [
+            python_bin, 'main.py', 'scrape', '--portal', portal, '--days', days,
+            '--user-id', str(user_id), '--quota-prechecked',
+        ]
         if not getattr(body, "auto_match", True):
             cmd.extend(['--no-match', '--no-generate'])
         if run_id:
@@ -467,6 +473,26 @@ def save_scraper_schedule(
     return {"success": True, "schedule": schedule}
 
 
+def _aggregate_portal_stats(rows) -> dict[str, dict[str, Any]]:
+    """Aggregate job counts per portal, splitting merged tags like "ba, linkedin".
+
+    Deduplication stores multiple portal names in one comma-separated `portal`
+    cell. Grouping by that raw string under-counted each portal separately.
+    """
+    stats: dict[str, dict[str, Any]] = {}
+    for raw_portal, count, last_scraped in rows:
+        keys = {p.strip().lower() for p in str(raw_portal or "").split(",") if p.strip()}
+        if not keys:
+            continue
+        last_str = str(last_scraped) if last_scraped else None
+        for key in keys:
+            entry = stats.setdefault(key, {"jobs_count": 0, "last_scraped_at": None})
+            entry["jobs_count"] += int(count or 0)
+            if last_str and (entry["last_scraped_at"] is None or last_str > entry["last_scraped_at"]):
+                entry["last_scraped_at"] = last_str
+    return stats
+
+
 @router.get("/scraper/sources")
 def get_scraper_sources(current_user: dict[str, Any] = Depends(get_current_user)):
     """Return real status, last ingestion timestamp, and total jobs count for all portal sources."""
@@ -484,12 +510,7 @@ def get_scraper_sources(current_user: dict[str, Any] = Depends(get_current_user)
         conn = get_db_connection()
         cur = conn.cursor()
         cur.execute("SELECT portal, COUNT(*), MAX(scraped_at) FROM jobs WHERE portal IS NOT NULL GROUP BY portal;")
-        for row in cur.fetchall():
-            portal_key = (row[0] or "").lower().strip()
-            portal_stats[portal_key] = {
-                "jobs_count": int(row[1]),
-                "last_scraped_at": str(row[2]) if row[2] else None,
-            }
+        portal_stats = _aggregate_portal_stats(cur.fetchall())
     except Exception as e:
         logger.warning(f"Failed to query portal stats: {e}")
     finally:
@@ -506,6 +527,7 @@ def get_scraper_sources(current_user: dict[str, Any] = Depends(get_current_user)
         {"id": "personio", "name": "Personio ATS", "type": "ATS Scraper"},
         {"id": "ashby", "name": "AshbyHQ ATS", "type": "ATS Scraper"},
         {"id": "greenhouse", "name": "Greenhouse ATS", "type": "ATS Scraper"},
+        {"id": "freehire", "name": "Freehire (DE ATS / BA / EURES)", "type": "REST API"},
     ]
 
     sources = []
@@ -647,7 +669,7 @@ def run_matcher(
         python_bin = venv_python if os.path.exists(venv_python) else sys.executable
         cmd = [python_bin, 'main.py', 'match', '--max-age-days', max_age]
         if user_id > 0:
-            cmd.extend(['--user-id', str(user_id)])
+            cmd.extend(['--user-id', str(user_id), '--quota-prechecked'])
         if portal and portal.lower() != "all":
             cmd.extend(['--portal', portal.lower()])
 

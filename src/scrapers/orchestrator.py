@@ -89,8 +89,11 @@ def finalise(
 
     try:
         df["date_posted"] = pd.to_datetime(df["date_posted"], utc=True, errors="coerce").dt.strftime("%Y-%m-%d")
+        df["date_posted"] = df["date_posted"].fillna("")
     except Exception:
         pass
+    if "source_created_at" in df.columns:
+        df["source_created_at"] = df["source_created_at"].fillna("").astype(str).str.slice(0, 10)
 
     from src.core.utils import get_german_timestamp_str
     now_stamp = get_german_timestamp_str()
@@ -337,7 +340,7 @@ def run_scrape_indeed(queries: list[str] = None, location: str = None, country_i
     finalise(df, "Indeed", is_linkedin=False)
 
 
-def run_scrape_ba(queries: list[str] = None):
+def run_scrape_ba(queries: list[str] = None, user_profile: dict = None):
     max_days = get_max_days()
     window_tag = get_window_tag()
     active_queries = queries or BA_BROAD_QUERIES
@@ -375,7 +378,10 @@ def run_scrape_ba(queries: list[str] = None):
     ba_df = pd.concat(ba_frames, ignore_index=True) if ba_frames else pd.DataFrame()
     if not ba_df.empty:
         logger.info(f"\n  Raw Bundesagentur jobs: {len(ba_df)}")
-        ba_df = apply_filters(ba_df, is_linkedin=False)
+        if user_profile:
+            ba_df = _apply_tenant_scrape_filters(ba_df, user_profile, is_linkedin=False)
+        else:
+            ba_df = apply_filters(ba_df, is_linkedin=False)
 
     finalise(ba_df, "Bundesagentur", is_linkedin=False)
 

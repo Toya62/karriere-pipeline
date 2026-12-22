@@ -36,7 +36,8 @@ if __name__ == "__main__":
 from src.scraper import (
     run_scrape_linkedin, run_scrape_indeed, run_scrape_ba,
     run_scrape_bund, run_scrape_xing, run_scrape_personio,
-    run_scrape_arbeitnow, run_scrape_ashby, run_scrape_greenhouse
+    run_scrape_arbeitnow, run_scrape_ashby, run_scrape_greenhouse,
+    run_scrape_freehire
 )
 from src.dashboard.server import DEFAULT_HOST, run as run_server
 from src.config import get_window_tag
@@ -211,8 +212,62 @@ PORTAL_URL_PATTERNS = {
     "bund": ("(j.url LIKE ? OR j.url LIKE ?)", ["%bund.de%", "%interamt.de%"]),
     "ba": ("j.url LIKE ?", ["%arbeitsagentur.de%"]),
     "indeed": ("j.url LIKE ?", ["%indeed%"]),
+    "freehire": ("j.url LIKE ?", ["%freehire%"]),
 }
 ALLOWED_PORTAL_SLUGS = frozenset(PORTAL_URL_PATTERNS)
+
+
+def _count_jobs_for_portal_since(
+    portal_name: str,
+    since_stamp: str,
+    user_id: int | None = None,
+    run_id: int | None = None,
+    db_path: str = "data/karriere.db",
+) -> int:
+    """Count jobs inserted for one portal, one run and one user since a timestamp.
+
+    Replaces the global MAX(id) window: concurrent runs for other users or
+    portals can no longer inflate this run's count, and a row only counts when
+    it was actually scraped inside this run window.
+    """
+    from src.db.database import get_db_connection, is_postgres
+    from src.scrapers.routing import normalize_portal_slug
+
+    if not (is_postgres() or os.path.exists(db_path)):
+        return 0
+    p_slug = normalize_portal_slug(portal_name)
+    if p_slug not in ALLOWED_PORTAL_SLUGS:
+        return 0
+    url_sql, url_params = PORTAL_URL_PATTERNS[p_slug]
+    clauses = [
+        "j.scraped_at IS NOT NULL",
+        "j.scraped_at != ''",
+        "j.scraped_at >= ?",
+        f"(j.portal = ? OR (j.portal IS NULL AND {url_sql}))",
+    ]
+    params: list = [since_stamp, p_slug, *url_params]
+
+    cur_run = run_id
+    if cur_run is None and os.environ.get("CURRENT_RUN_ID", "").isdigit():
+        cur_run = int(os.environ["CURRENT_RUN_ID"])
+    cur_user = user_id
+    if cur_user is None and os.environ.get("CURRENT_USER_ID", "").isdigit():
+        cur_user = int(os.environ["CURRENT_USER_ID"])
+    if cur_run:
+        clauses.append("j.run_id = ?")
+        params.append(int(cur_run))
+    if cur_user:
+        clauses.append("j.scraped_by_user_id = ?")
+        params.append(int(cur_user))
+
+    sql = "SELECT COUNT(*) FROM jobs j WHERE " + " AND ".join(clauses)
+    try:
+        with closing(get_db_connection(db_path)) as conn:
+            row = conn.cursor().execute(sql, tuple(params)).fetchone()
+        return int(row[0]) if row else 0
+    except Exception as e:
+        print(f"[Warning] Failed to count new jobs for {portal_name}: {e}", file=sys.stderr)
+        return 0
 
 
 def _check_ai_quota(user_id: int | None) -> bool:
@@ -255,18 +310,11 @@ def _run_portal_and_ai(
     scraped_count = 0
     approved_count = 0
     db_path = "data/karriere.db"
-    prev_max_id = 0
+    from src.core.utils import GERMAN_TZ
+    from datetime import datetime
+    start_stamp = datetime.now(GERMAN_TZ).strftime("%Y-%m-%d %H:%M:%S")
 
     from src.db.database import get_db_connection, is_postgres
-    if is_postgres() or os.path.exists(db_path):
-        try:
-            # F5: closing() guarantees the connection returns to the pool /
-            # closes even when execute() raises.
-            with closing(get_db_connection(db_path)) as conn:
-                row = conn.cursor().execute("SELECT COALESCE(MAX(id), 0) FROM jobs").fetchone()
-            prev_max_id = row[0] if row else 0
-        except Exception as e:
-            print(f"[Warning] Failed to fetch prev_max_id: {e}", file=sys.stderr)
 
     scrape_kwargs = {}
     if queries:
@@ -287,14 +335,13 @@ def _run_portal_and_ai(
         )
         return {"scraped": 0, "approved": 0, "error": str(e)}
 
-    # Measure newly added jobs in Database
-    if is_postgres() or os.path.exists(db_path):
-        try:
-            with closing(get_db_connection(db_path)) as conn:
-                row = conn.cursor().execute("SELECT COUNT(*) FROM jobs WHERE id > ?", (prev_max_id,)).fetchone()
-            scraped_count = row[0] if row else 0
-        except Exception as e:
-            print(f"[Warning] Failed to count new jobs: {e}", file=sys.stderr)
+    # Measure newly added jobs for this portal, run and user only.
+    scraped_count = _count_jobs_for_portal_since(
+        portal_name,
+        start_stamp,
+        user_id=user_id,
+        db_path=db_path,
+    )
 
     if auto_ai:
         # Check for ANY pending unevaluated jobs for this portal in Database
@@ -318,8 +365,7 @@ def _run_portal_and_ai(
                 "pending-jobs query. Allowed: " + ", ".join(sorted(ALLOWED_PORTAL_SLUGS))
             )
         url_sql, url_params = PORTAL_URL_PATTERNS[p_slug]
-        id_cond = f"j.id > {int(prev_max_id)} OR " if prev_max_id > 0 else ""
-        p_filter = f"AND ({id_cond}j.portal = ? OR {url_sql})"
+        p_filter = f"AND (j.portal = ? OR {url_sql})"
         sql_params = [p_slug, *url_params]
 
         if is_postgres() or os.path.exists(db_path):
@@ -533,28 +579,18 @@ def _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=None, user_
     try:
         from src.scrapers.routing import get_portal_geo_params, normalize_portal_slug
         for p_name, p_func in p_configs:
-            prev_max_id = 0
-            if is_postgres() or os.path.exists(db_path):
-                try:
-                    # F5: closing() guarantees the connection returns to the
-                    # pool / closes even when execute() raises.
-                    with closing(get_db_connection(db_path)) as conn:
-                        row = conn.cursor().execute("SELECT COALESCE(MAX(id), 0) FROM jobs").fetchone()
-                    prev_max_id = row[0] if row else 0
-                except Exception as e:
-                    print(f"[Warning] Failed to fetch prev_max_id: {e}", file=sys.stderr)
-
             print(f"\n{'='*60}")
             print(f"  [Scraping Portal] {p_name}")
             print(f"{'='*60}\n")
 
+            start_stamp = datetime.now(GERMAN_TZ).strftime("%Y-%m-%d %H:%M:%S")
             scraped_count = 0
             err = None
             try:
                 p_key = normalize_portal_slug(p_name)
                 p_geo = get_portal_geo_params(
                     p_key,
-                    user_profile.get("target_preferences", {}) if user_profile else {},
+                    (user_profile.get("job_search_preferences") or {}) if user_profile else {},
                     profile=user_profile,
                 )
                 p_kwargs = {}
@@ -574,13 +610,12 @@ def _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=None, user_
                     f"*Scraper Error on {p_name}*\n\nError: {e}\nCheck run logs for details."
                 )
 
-            if is_postgres() or os.path.exists(db_path):
-                try:
-                    with closing(get_db_connection(db_path)) as conn:
-                        row = conn.cursor().execute("SELECT COUNT(*) FROM jobs WHERE id > ?", (prev_max_id,)).fetchone()
-                    scraped_count = row[0] if row else 0
-                except Exception as e:
-                    print(f"[Warning] Failed to count new jobs: {e}", file=sys.stderr)
+            scraped_count = _count_jobs_for_portal_since(
+                p_name,
+                start_stamp,
+                user_id=user_id,
+                db_path=db_path,
+            )
 
             print(f"✓ {p_name}: Scraped {scraped_count} fresh jobs.")
             stats_entry = {"scraped": scraped_count, "approved": 0, "error": err}
@@ -666,7 +701,7 @@ def handle_scrape(args):
     portal = args.portal.lower()
     auto_ai = not getattr(args, "no_match", False)
     user_id = getattr(args, "user_id", None)
-    if user_id:
+    if user_id and not getattr(args, "quota_prechecked", False):
         from src.db.database import get_user_by_id
         from src.core.entitlements import check_rate_limit, record_usage
         user = get_user_by_id(int(user_id))
@@ -680,8 +715,8 @@ def handle_scrape(args):
 
     user_profile = get_user_profile(user_id) if user_id else None
 
-    from src.scrapers.routing import get_portal_geo_params
-    prefs = user_profile.get("target_preferences", {}) if user_profile else {}
+    from src.scrapers.routing import get_portal_geo_params, normalize_portal_slug
+    prefs = (user_profile.get("job_search_preferences") or {}) if user_profile else {}
     geo = get_portal_geo_params(
         portal,
         prefs,
@@ -689,6 +724,16 @@ def handle_scrape(args):
     )
     loc = geo.get("location")
     c_ind = geo.get("country_indeed")
+
+    if portal == "indeed" and user_profile and not c_ind:
+        target = ", ".join(prefs.get("countries") or ["unknown"])
+        print(
+            f"[Error] Indeed has no job market for target country '{target}'. "
+            "Use LinkedIn, Greenhouse or Ashby instead.",
+            file=sys.stderr,
+        )
+        _release_scrape_lock()
+        sys.exit(1)
 
     portal_breakdown = {}
     total_run_scraped = 0
@@ -797,6 +842,17 @@ def handle_scrape(args):
             user_id=user_id,
         )
         portal_breakdown["Greenhouse"] = stats
+    elif portal == "freehire":
+        stats = _run_portal_and_ai(
+            "Freehire",
+            run_scrape_freehire,
+            auto_ai=auto_ai,
+            queries=_get_queries("freehire"),
+            location=loc,
+            user_profile=user_profile,
+            user_id=user_id,
+        )
+        portal_breakdown["Freehire"] = stats
     elif portal == "all":
         print(f"\n{'='*60}")
         print(f"  Job Scraper - All Portals Orchestrator (with Instant AI Processing)")
@@ -813,6 +869,7 @@ def handle_scrape(args):
             ("Ashby", run_scrape_ashby),
             ("Greenhouse", run_scrape_greenhouse),
             ("Arbeitnow", run_scrape_arbeitnow),
+            ("Freehire", run_scrape_freehire),
         ]
 
         if user_profile:
@@ -828,6 +885,7 @@ def handle_scrape(args):
                 "ashby": "ashby",
                 "greenhouse": "greenhouse",
                 "arbeitnow": "arbeitnow",
+                "freehire": "freehire",
             }
             p_configs = [
                 (p_name, p_func) for p_name, p_func in p_configs
@@ -851,6 +909,7 @@ def handle_scrape(args):
                 "ashby": "ashby",
                 "greenhouse": "greenhouse",
                 "arbeitnow": "arbeitnow",
+                "freehire": "freehire",
             }
             p_configs = [
                 (p_name, p_func) for p_name, p_func in p_configs
@@ -862,16 +921,26 @@ def handle_scrape(args):
             portal_breakdown = _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=user_profile, user_id=user_id)
         else:
             for p_name, p_func in p_configs:
-                p_key = p_name.lower().replace(" (ba)", "").replace(".de", "").strip()
+                p_key = normalize_portal_slug(p_name)
                 p_queries = _get_queries(p_key)
-                stats = _run_portal_and_ai(p_name, p_func, auto_ai=False, queries=p_queries)
+                p_geo = get_portal_geo_params(p_key, prefs, profile=user_profile)
+                stats = _run_portal_and_ai(
+                    p_name,
+                    p_func,
+                    auto_ai=False,
+                    queries=p_queries,
+                    location=p_geo.get("location"),
+                    country_indeed=p_geo.get("country_indeed"),
+                    user_profile=user_profile,
+                    user_id=user_id,
+                )
                 portal_breakdown[p_name] = stats
 
         print(f"\n{'='*60}")
         print("  All portals scraped and evaluated successfully!")
         print(f"{'='*60}\n")
     else:
-        print(f"[ERROR] Unknown portal '{portal}'. Valid options: linkedin, indeed, ba, bund, xing, personio, ashby, greenhouse, arbeitnow, all", file=sys.stderr)
+        print(f"[ERROR] Unknown portal '{portal}'. Valid options: linkedin, indeed, ba, bund, xing, personio, ashby, greenhouse, arbeitnow, freehire, all", file=sys.stderr)
         sys.exit(1)
 
     total_run_scraped = sum(v.get("scraped", 0) for v in portal_breakdown.values())
@@ -888,6 +957,7 @@ def handle_scrape(args):
                 min_score=int(os.environ.get("AUTO_GENERATE_MIN_SCORE", "0")),
                 max_age_days=days_window,
                 notify_telegram=False,  # Consolidated into single summary Telegram alert
+                user_id=user_id or 1,
             )
             print(f"✓ Auto-generation complete: {gen_res['generated_count']} generated, {gen_res['remaining_count']} left.")
         except Exception as gen_err:
@@ -975,7 +1045,7 @@ def handle_match(args):
         effective_age = None if (raw_age is not None and raw_age <= 0) else (raw_age or AUTO_MATCH_MAX_AGE_DAYS)
         user_id = getattr(args, "user_id", None)
         _require_user_id_in_multi_user(user_id, "match")
-        if user_id:
+        if user_id and not getattr(args, "quota_prechecked", False):
             from src.db.database import get_user_by_id
             from src.core.entitlements import check_rate_limit, record_usage
             user = get_user_by_id(int(user_id))
@@ -1005,6 +1075,7 @@ def handle_match(args):
                     min_score=int(os.environ.get("AUTO_GENERATE_MIN_SCORE", "0")),
                     max_age_days=effective_age or 1,
                     notify_telegram=True,
+                    user_id=user_id or 1,
                 )
                 print(f"✓ Auto-generation complete: {gen_res['generated_count']} generated, {gen_res['remaining_count']} left.")
             except Exception as gen_err:
@@ -1131,7 +1202,7 @@ def main():
     scrape_parser = subparsers.add_parser("scrape", help="Run scrapers and automatically evaluate fresh jobs with a configured AI provider")
     scrape_parser.add_argument(
         "--portal",
-        choices=["linkedin", "indeed", "ba", "bund", "xing", "personio", "ashby", "greenhouse", "arbeitnow", "all"],
+        choices=["linkedin", "indeed", "ba", "bund", "xing", "personio", "ashby", "greenhouse", "arbeitnow", "freehire", "all"],
         default="all",
         help="Specify a portal to scrape, or 'all' to scrape everything (default: all)"
     )
@@ -1163,12 +1234,17 @@ def main():
         default=None,
         help="Scraper run ID in database to track status and results"
     )
+    scrape_parser.add_argument(
+        "--quota-prechecked",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
 
     # AUTO parser (Alias)
     auto_parser = subparsers.add_parser("auto", help="Alias for scrape --portal all with automatic AI matching")
     auto_parser.add_argument(
         "--portal",
-        choices=["linkedin", "indeed", "ba", "bund", "xing", "personio", "ashby", "greenhouse", "arbeitnow", "all"],
+        choices=["linkedin", "indeed", "ba", "bund", "xing", "personio", "ashby", "greenhouse", "arbeitnow", "freehire", "all"],
         default="all",
         help="Specify a portal to scrape (default: all)"
     )
@@ -1194,6 +1270,11 @@ def main():
         type=int,
         default=None,
         help="Scraper run ID in database to track status and results"
+    )
+    auto_parser.add_argument(
+        "--quota-prechecked",
+        action="store_true",
+        help=argparse.SUPPRESS,
     )
 
     # Match parser (standalone AI evaluation on SQLite or optional CSV)
@@ -1247,6 +1328,11 @@ def main():
         type=int,
         default=None,
         help="Evaluate pending jobs against specified user ID profile and save to user_jobs"
+    )
+    match_parser.add_argument(
+        "--quota-prechecked",
+        action="store_true",
+        help=argparse.SUPPRESS,
     )
 
     # Generate-approved parser

@@ -867,10 +867,13 @@ BLOCKED_LOCATIONS_PAT = re.compile(
     r"\b("
     r"österreich|austria|wien|vienna|salzburg|graz|innsbruck|linz|"
     r"schweiz|switzerland|zürich|zurich|bern|basel|geneva|genf|lausanne|"
+    r"winterthur|luzern|lucerne|st\.?\s*gallen|schaffhausen|chur|zug|"
     r"netherlands|niederlande|amsterdam|rotterdam|utrecht|eindhoven|"
-    r"united\s+states|usa|canada|united\s+kingdom|london|ireland|dublin|"
+    r"united\s+states|usa|us|canada|united\s+kingdom|uk|london|ireland|dublin|"
     r"poland|warsaw|france|paris|spain|madrid|barcelona|italy|milan|rome|"
-    r"india|singapore|australia|sydney|japan|tokyo"
+    r"india|singapore|australia|sydney|japan|tokyo|"
+    r"austin|boston|chicago|seattle|toronto|vancouver|montreal|"
+    r"new\s+york|san\s+francisco|los\s+angeles|san\s+diego|denver|atlanta|miami|dallas|houston|phoenix"
     r")\b",
     re.IGNORECASE,
 )
@@ -949,6 +952,7 @@ def filter_against_existing_catalog(
     from src.core.dedup import (
         canonical_job_url,
         desc_fingerprint as _desc_fingerprint,
+        extract_location_key,
         extract_req_id,
         normalize_company_entity,
         normalize_title_entity,
@@ -962,11 +966,13 @@ def filter_against_existing_catalog(
 
     seen_urls: set[str] = set()
     seen_title_company: set[str] = set()
+    seen_title_company_loose: set[str] = set()
     seen_entities: set[str] = set()
+    seen_entities_loose: set[str] = set()
     seen_fingerprints: set[str] = set()
     seen_req_ids: set[str] = set()
 
-    def _index_job_entry(raw_u: str, raw_c: str, raw_t: str, raw_d: str) -> None:
+    def _index_job_entry(raw_u: str, raw_c: str, raw_t: str, raw_d: str, raw_l: str = "") -> None:
         if raw_u:
             plain_u = plain_url(str(raw_u)).strip()
             if plain_u:
@@ -975,15 +981,22 @@ def filter_against_existing_catalog(
             if canon_u:
                 seen_urls.add(canon_u)
 
+        loc_key = extract_location_key(str(raw_l or ""))
         norm_t = _norm(str(raw_t or ""))
         norm_c = normalize_company_entity(str(raw_c or ""))
         if norm_t and norm_c:
-            seen_title_company.add(f"{norm_t}|||{norm_c}")
+            base_tc = f"{norm_t}|||{norm_c}"
+            seen_title_company_loose.add(base_tc)
+            if loc_key:
+                seen_title_company.add(f"{base_tc}|||{loc_key}")
 
         ent_c = normalize_company_entity(str(raw_c or ""))
         ent_t = normalize_title_entity(str(raw_t or ""))
         if ent_c and ent_t:
-            seen_entities.add(f"{ent_c}|||{ent_t}")
+            base_ent = f"{ent_c}|||{ent_t}"
+            seen_entities_loose.add(base_ent)
+            if loc_key:
+                seen_entities.add(f"{base_ent}|||{loc_key}")
 
         if raw_d:
             fp = _desc_fingerprint(str(raw_d).strip())
@@ -999,9 +1012,9 @@ def filter_against_existing_catalog(
         try:
             conn = get_db_connection(db_path)
             cursor = conn.cursor()
-            cursor.execute("SELECT url, company, title, description FROM jobs")
-            for u, c, t, d in cursor.fetchall():
-                _index_job_entry(u, c, t, d)
+            cursor.execute("SELECT url, company, title, description, location FROM jobs")
+            for u, c, t, d, loc in cursor.fetchall():
+                _index_job_entry(u, c, t, d, loc)
             conn.close()
         except Exception as exc:
             logger.warning(f"Could not load existing jobs from DB {db_path}: {exc}")
@@ -1016,7 +1029,7 @@ def filter_against_existing_catalog(
         try:
             cat_df = pd.read_csv(
                 file_path,
-                usecols=lambda c: c in ("job_url", "title", "company", "description"),
+                usecols=lambda c: c in ("job_url", "title", "company", "description", "location"),
             )
         except Exception:
             continue
@@ -1030,6 +1043,7 @@ def filter_against_existing_catalog(
                 r.get("company", ""),
                 r.get("title", ""),
                 r.get("description", ""),
+                r.get("location", ""),
             )
 
     df = df.copy()
@@ -1045,18 +1059,35 @@ def filter_against_existing_catalog(
             if canon_u and canon_u in seen_urls:
                 return True
 
-        # Check Title + Company (both normalized and canonical entity)
+        # Check Title + Company (both normalized and canonical entity).
+        # When both sides name a city, the city must match: same company and
+        # title in Berlin and Munich are two different openings. If either
+        # side has no location, fall back to the location-free key.
         raw_t = str(row.get("title", "") or "")
         raw_c = str(row.get("company", "") or "")
+        raw_loc = row.get("location", "")
+        if raw_loc is None or (isinstance(raw_loc, float) and raw_loc != raw_loc):
+            raw_loc = ""
+        loc_key = extract_location_key(str(raw_loc or ""))
         norm_t = _norm(raw_t)
         norm_c = normalize_company_entity(raw_c)
-        if norm_t and norm_c and f"{norm_t}|||{norm_c}" in seen_title_company:
-            return True
+        if norm_t and norm_c:
+            base_tc = f"{norm_t}|||{norm_c}"
+            if loc_key:
+                if f"{base_tc}|||{loc_key}" in seen_title_company:
+                    return True
+            elif base_tc in seen_title_company_loose:
+                return True
 
         ent_c = normalize_company_entity(raw_c)
         ent_t = normalize_title_entity(raw_t)
-        if ent_c and ent_t and f"{ent_c}|||{ent_t}" in seen_entities:
-            return True
+        if ent_c and ent_t:
+            base_ent = f"{ent_c}|||{ent_t}"
+            if loc_key:
+                if f"{base_ent}|||{loc_key}" in seen_entities:
+                    return True
+            elif base_ent in seen_entities_loose:
+                return True
 
         # Check Requisition ID and Description Fingerprint
         desc = str(row.get("description", "") or "").strip()

@@ -335,6 +335,21 @@ def extract_location_key(location: Any) -> str:
     return ""
 
 
+def build_entity_key(company: Any, title: Any, location: Any = "") -> str:
+    """Canonical entity key scoped by location.
+
+    Same company + same title in two different cities are distinct openings
+    and must not collapse. Empty location keeps the legacy company+title key
+    so records without location still dedup against each other.
+    """
+    c_norm = normalize_company_entity(company or "")
+    t_norm = normalize_title_entity(title or "")
+    if not c_norm or not t_norm:
+        return ""
+    loc_key = extract_location_key(location or "")
+    return f"{c_norm}|||{t_norm}|||{loc_key}"
+
+
 # ---------------------------------------------------------------------------
 # 5. Title Tokens & Jaccard Similarity (Fix Bug 3 & 4)
 # ---------------------------------------------------------------------------
@@ -408,7 +423,7 @@ class JobDedupIndex:
 
     Supports:
     1. Canonical URL lookup (O(1))
-    2. Canonical Entity key lookup: company_norm ||| title_norm (O(1))
+    2. Canonical Entity key lookup: company_norm ||| title_norm ||| location_key (O(1))
     3. Requisition ID lookup (O(1))
     4. Location + Title token Jaccard fuzzy match (>= threshold)
     """
@@ -442,8 +457,9 @@ class JobDedupIndex:
 
         c_norm = normalize_company_entity(company)
         t_norm = normalize_title_entity(title)
-        if c_norm and t_norm:
-            self.entity_map[f"{c_norm}|||{t_norm}"] = (job_id, url, actual_desc_len)
+        entity_key = build_entity_key(company, title, location)
+        if entity_key:
+            self.entity_map[entity_key] = (job_id, url, actual_desc_len)
 
         req_id = extract_req_id(desc)
         if req_id:
@@ -468,13 +484,12 @@ class JobDedupIndex:
         if canon_url and canon_url in self.url_map:
             return self.url_map[canon_url]
 
-        # 2. Canonical Entity Key
+        # 2. Canonical Entity Key (company + title + location)
         c_norm = normalize_company_entity(company)
         t_norm = normalize_title_entity(title)
-        if c_norm and t_norm:
-            k = f"{c_norm}|||{t_norm}"
-            if k in self.entity_map:
-                return self.entity_map[k]
+        k = build_entity_key(company, title, location)
+        if k and k in self.entity_map:
+            return self.entity_map[k]
 
         # 3. Requisition ID
         req_id = extract_req_id(desc)
@@ -569,35 +584,36 @@ def dedup_job_dataframe(
             df = pd.concat([df_r, df[~valid_reqs]], ignore_index=True)
         df = df.drop(columns=["_req_id"], errors="ignore")
 
-    # Tier 3 & 4: Canonical Entity Key & Exact Fallback
+    # Tier 3 & 4: Canonical Entity Key & Exact Fallback (location-scoped so
+    # the same role in Berlin and Munich stays two distinct openings)
     comp_col = "company" if "company" in df.columns else None
     title_col = "title" if "title" in df.columns else None
+    loc_col = "location" if "location" in df.columns else None
     if comp_col and title_col and len(df) > 1:
-        df["_entity_key"] = (
-            df[comp_col].apply(normalize_company_entity)
-            + "|||"
-            + df[title_col].apply(normalize_title_entity)
-        )
-        valid_keys = (
-            (df["_entity_key"] != "|||")
-            & (~df["_entity_key"].str.startswith("|||"))
-            & (~df["_entity_key"].str.endswith("|||"))
-        )
+        df["_ent_c"] = df[comp_col].apply(normalize_company_entity)
+        df["_ent_t"] = df[title_col].apply(normalize_title_entity)
+        if loc_col:
+            df["_ent_l"] = df[loc_col].apply(extract_location_key)
+        else:
+            df["_ent_l"] = ""
+        df["_entity_key"] = df["_ent_c"] + "|||" + df["_ent_t"] + "|||" + df["_ent_l"]
+        valid_keys = (df["_ent_c"] != "") & (df["_ent_t"] != "")
         if valid_keys.any():
             df_k = df[valid_keys].drop_duplicates(subset=["_entity_key"], keep="first")
             df = pd.concat([df_k, df[~valid_keys]], ignore_index=True)
-        df = df.drop(columns=["_entity_key"], errors="ignore")
+        df = df.drop(columns=["_entity_key", "_ent_c", "_ent_t", "_ent_l"], errors="ignore")
 
-        # Tier 4: Exact fallback
+        # Tier 4: Exact fallback (also location-scoped)
         df["_raw_key"] = (
             df[title_col].fillna("").astype(str).str.lower().str.strip()
             + "|||"
             + df[comp_col].fillna("").astype(str).str.lower().str.strip()
+            + "|||"
+            + (df[loc_col].apply(extract_location_key) if loc_col else "")
         )
         df = df.drop_duplicates(subset=["_raw_key"], keep="first").drop(columns=["_raw_key"], errors="ignore")
 
     # Tier 5: Location + Title-token Jaccard Fuzzy Overlap
-    loc_col = "location" if "location" in df.columns else None
     if loc_col and title_col and len(df) > 1:
         keep_indices: list[int] = []
         seen_loc_tokens: list[tuple[set[str], set[str], str]] = []

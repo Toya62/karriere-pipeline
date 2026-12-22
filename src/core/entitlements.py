@@ -22,7 +22,7 @@ TIER_ENTITLEMENTS: dict[str, dict[str, Any]] = {
     "pro": {
         "allowed_portals": [
             "linkedin", "indeed", "ba", "bund", "xing",
-            "personio", "ashby", "greenhouse", "arbeitnow"
+            "personio", "ashby", "greenhouse", "arbeitnow", "freehire"
         ],
         "daily_scraper_runs": 50,
         "monthly_applications": 10000,
@@ -89,7 +89,7 @@ def check_feature_entitlement(user: Optional[dict[str, Any]], feature: str) -> t
         allowed = [p.lower() for p in entitlements.get("allowed_portals", [])]
         if portal in allowed:
             return True, ""
-        return False, f"Portal '{portal}' is available exclusively on the PRO plan. Upgrade to access all 9 portals."
+        return False, f"Portal '{portal}' is available exclusively on the PRO plan. Upgrade to access all 10 portals."
 
     if feature in entitlements:
         if entitlements[feature]:

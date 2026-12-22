@@ -16,6 +16,7 @@ from src.core.filters import (
     HIGH_EXP_PATTERNS,
     JUNIOR_PAT,
     NON_FULLTIME_TITLE_PAT,
+    REJECT_JOB_TYPES,
     RESEARCH_ROLE_PAT,
     SENIOR_DESC_PAT,
     ZEITARBEIT_PAT,
@@ -347,6 +348,9 @@ def filter_job_for_user(job: dict[str, Any], ctx: UserFilterContext) -> tuple[bo
 
     # 1c. Non-Fulltime Roles (Werkstudent / Intern / Praktikum / Thesis / Ausbildung)
     if ctx.reject_non_fulltime:
+        raw_jtype = str(job.get("job_type") or "").strip().lower().replace("-", "_").replace(" ", "_")
+        if raw_jtype and raw_jtype in REJECT_JOB_TYPES:
+            return False, f"employment_type: non-fulltime job type '{raw_jtype}'"
         if not RESEARCH_ROLE_PAT.search(title) and NON_FULLTIME_TITLE_PAT.search(title):
             if not re.search(r"\b(vollzeit|full[- ]?time)\b", f"{title}\n{desc}", re.IGNORECASE):
                 return False, f"employment_type: non-fulltime title '{title}'"

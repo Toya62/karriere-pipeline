@@ -2,7 +2,7 @@
 scripts/dedup_database.py — One-time & recurring database deduplication utility.
 
 Groups jobs by canonical entity key:
-  canonical_key = normalize_company_entity(company) + "|||" + normalize_title_entity(title)
+  canonical_key = normalize_company_entity(company) + "|||" + normalize_title_entity(title) + "|||" + extract_location_key(location)
 
 For duplicate clusters:
 1. Selects the canonical winning record:
@@ -22,6 +22,7 @@ import argparse
 from collections import defaultdict
 from src.core.logger import get_logger
 from src.core.utils import normalize_company_entity, normalize_title_entity
+from src.core.dedup import extract_location_key
 from src.db.database import get_db_connection, is_direct_ats_url, DB_PATH
 
 logger = get_logger("dedup_database")
@@ -42,7 +43,7 @@ def deduplicate_database(db_path: str = DB_PATH, dry_run: bool = True) -> dict:
         tk = normalize_title_entity(title)
         if not ck or not tk or len(ck) < 2 or len(tk) < 2:
             continue
-        key = f"{ck}|||{tk}"
+        key = f"{ck}|||{tk}|||{extract_location_key(location or '')}"
         clusters[key].append({
             "id": j_id,
             "company": company,
