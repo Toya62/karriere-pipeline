@@ -97,6 +97,64 @@ def test_pro_user_can_scrape_pro_portals():
         assert resp.status_code != 403
 
 
+def test_pro_user_can_scrape_freehire_portal():
+    import uuid
+    from src.db.database import create_user
+    email = f"pro_freehire_{uuid.uuid4().hex[:8]}@test.com"
+    u = create_user(email, "Pro User", auth_provider="email", tier="pro")
+    token = create_access_token({"user_id": u["id"], "email": u["email"], "role": "user", "tier": "pro"})
+    with patch("subprocess.Popen") as mock_popen, \
+         patch("src.dashboard.routers.scraper.get_user_profile", return_value={"job_search_preferences": {"countries": ["Germany"]}}):
+        mock_proc = MagicMock()
+        mock_proc.poll.return_value = None
+        mock_popen.return_value = mock_proc
+        resp = client.post(
+            "/api/run-scraper",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"portal": "freehire", "days": 1},
+        )
+        assert resp.status_code == 200, resp.text
+        cmd = mock_popen.call_args[0][0]
+        assert "--portal" in cmd
+        assert cmd[cmd.index("--portal") + 1] == "freehire"
+
+
+def test_free_user_cannot_use_extended_lookback():
+    import uuid
+    from src.db.database import create_user
+    email = f"free_lookback_{uuid.uuid4().hex[:8]}@test.com"
+    u = create_user(email, "Free User", auth_provider="email", tier="free")
+    token = create_access_token({"user_id": u["id"], "email": u["email"], "role": "user", "tier": "free"})
+    resp = client.post(
+        "/api/run-scraper",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"portal": "linkedin", "days": 7},
+    )
+    assert resp.status_code == 403
+    data = resp.json()
+    assert data["error"] == "tier_restricted"
+    assert "24h" in data["message"]
+
+
+def test_pro_user_can_use_30_day_lookback():
+    import uuid
+    from src.db.database import create_user
+    email = f"pro_lookback_{uuid.uuid4().hex[:8]}@test.com"
+    u = create_user(email, "Pro User", auth_provider="email", tier="pro")
+    token = create_access_token({"user_id": u["id"], "email": u["email"], "role": "user", "tier": "pro"})
+    with patch("subprocess.Popen") as mock_popen, \
+         patch("src.dashboard.routers.scraper.get_user_profile", return_value={"job_search_preferences": {"countries": ["Germany"]}}):
+        mock_proc = MagicMock()
+        mock_proc.poll.return_value = None
+        mock_popen.return_value = mock_proc
+        resp = client.post(
+            "/api/run-scraper",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"portal": "linkedin", "days": 30},
+        )
+        assert resp.status_code == 200, resp.text
+
+
 def test_free_user_ai_matcher_quota_blocked():
     import uuid
     from src.db.database import create_user

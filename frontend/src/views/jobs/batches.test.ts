@@ -8,6 +8,7 @@ import {
   buildPortalOptions,
   filterByBatch,
   filterByPortal,
+  formatPortalName,
   portalOf,
 } from "./batches";
 
@@ -103,6 +104,15 @@ describe("portals", () => {
   it("classifies Ashby postings as a distinct portal", () => {
     const a = job("2026-11-06 10:00:00", "a", { job_url: "https://jobs.ashbyhq.com/langdock/abc-123" });
     expect(portalOf(a)).toBe("ashby");
+  });
+
+  it("classifies Freehire postings and formats their display name", () => {
+    const f = job("2026-12-22 10:00:00", "f", { job_url: "https://freehire.me/api/v1/go/acme-1" });
+    expect(portalOf(f)).toBe("freehire");
+    expect(formatPortalName("freehire")).toBe("Freehire");
+
+    const tagged = job("2026-12-22 10:00:00", "t", { portal: "freehire", job_url: "https://boards.greenhouse.io/acme/jobs/1" });
+    expect(portalOf(tagged)).toBe("freehire");
   });
 });
 

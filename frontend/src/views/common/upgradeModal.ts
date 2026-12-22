@@ -88,12 +88,12 @@ export function openUpgradeModal(): void {
             <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.1);">
               <td style="padding: 10px 8px; font-weight: 500;">Active Job Portals</td>
               <td style="padding: 10px 8px; color: #94a3b8;">LinkedIn, Indeed</td>
-              <td style="padding: 10px 8px; color: #38bdf8; font-weight: 600;">All 9 Job Portals</td>
+              <td style="padding: 10px 8px; color: #38bdf8; font-weight: 600;">All 10 Job Portals</td>
             </tr>
             <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.1);">
               <td style="padding: 10px 8px; font-weight: 500;">Daily Scraper Runs</td>
               <td style="padding: 10px 8px; color: #94a3b8;">1 run / day (24h)</td>
-              <td style="padding: 10px 8px; color: #38bdf8; font-weight: 600;">Unlimited (24h, 48h, 7d)</td>
+              <td style="padding: 10px 8px; color: #38bdf8; font-weight: 600;">Unlimited (24h, 48h, 7d, 30d)</td>
             </tr>
             <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.1);">
               <td style="padding: 10px 8px; font-weight: 500;">AI Scoring &amp; Match Engine</td>

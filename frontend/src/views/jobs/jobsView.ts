@@ -1163,7 +1163,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
 
   try {
     const rawDatasets = await api.datasets();
-    const portalNames = new Set(["linkedin", "indeed", "xing", "bund", "ba", "stepstone", "personio", "ashby", "greenhouse", "arbeitnow"]);
+    const portalNames = new Set(["linkedin", "indeed", "xing", "bund", "ba", "stepstone", "personio", "ashby", "greenhouse", "arbeitnow", "freehire"]);
     const datasets = rawDatasets.filter((name) => {
       // Hide raw portal names from Dataset dropdown because Source dropdown already handles portal filtering
       return !portalNames.has(name.toLowerCase());

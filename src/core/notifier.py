@@ -390,7 +390,7 @@ def send_welcome_email(email: str, name: str) -> bool:
         <tr>
           <td>Job Portals</td>
           <td>LinkedIn, Indeed</td>
-          <td class="pro-highlight">All 9 Portals (+BA, Xing, Bund, etc.)</td>
+          <td class="pro-highlight">All 10 Portals (+BA, Xing, Bund, Freehire, etc.)</td>
         </tr>
         <tr>
           <td>Daily Scraper Runs</td>
