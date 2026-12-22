@@ -100,7 +100,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
           </div>
         </div>
         <div>
-          <button type="button" class="kjs-btn" id="kjs-btn-profile-shortcut" style="font-size:0.8rem;padding:0.4rem 0.85rem;">
+          <button type="button" class="kjs-btn" id="kjs-btn-profile-shortcut">
             ${renderIcon("User", { size: 14 })} Candidate Profile
           </button>
         </div>
@@ -158,9 +158,9 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
         </div>
 
         <div class="kjs-action-bar">
-          <div style="display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;">
-            <div style="display:flex;align-items:center;gap:0.75rem;">
-              <span class="kjs-section-label" style="margin:0;">Lookback:</span>
+          <div class="kjs-action-options">
+            <div class="kjs-lookback-group">
+              <span class="kjs-section-label kjs-lookback-label">Lookback</span>
               <div class="kjs-time-pills" id="kjs-time-pills">
                 <button type="button" class="kjs-time-pill active" data-days="1">24h</button>
                 <button type="button" class="kjs-time-pill" data-days="2">48h${userTier === "free" ? ' <span class="kjs-pill-pro">PRO</span>' : ''}</button>
@@ -169,8 +169,8 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
               </div>
             </div>
 
-            <label style="display:inline-flex;align-items:center;gap:0.5rem;font-size:0.85rem;color:var(--text-secondary);cursor:pointer;user-select:none;">
-              <input type="checkbox" id="kjs-auto-match" checked style="accent-color:var(--accent-primary);cursor:pointer;width:15px;height:15px;" />
+            <label class="kjs-toggle-label">
+              <input type="checkbox" id="kjs-auto-match" checked />
               <span>Auto-evaluate with AI after scraping</span>
             </label>
           </div>
@@ -194,8 +194,8 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
           </div>
         </div>
 
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;font-size:0.8rem;color:var(--text-muted);border-top:1px solid var(--border-color);padding-top:0.75rem;">
-          <div style="display:flex;gap:1.25rem;">
+        <div class="kjs-status-row">
+          <div class="kjs-state-group">
             <span class="kjs-state"><span id="kjs-scraper-dot" class="kjs-dot unknown"></span><span id="kjs-scraper-state">Scraper: ...</span></span>
             <span class="kjs-state"><span id="kjs-matcher-dot" class="kjs-dot unknown"></span><span id="kjs-matcher-state">AI Matcher: ...</span></span>
           </div>
@@ -303,7 +303,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
               ${renderIcon("History", { size: 13 })} Run History
             </button>
           </div>
-          <div style="font-size:0.75rem;color:var(--text-muted);font-family:monospace;" id="kjs-log-line-count">
+          <div class="kjs-log-count" id="kjs-log-line-count">
             User-Isolated Log Stream
           </div>
         </div>

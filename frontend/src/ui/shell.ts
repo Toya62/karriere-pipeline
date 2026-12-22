@@ -112,20 +112,6 @@ export function mountAppShell(root: HTMLElement, opts: ShellOptions): ShellHandl
               id="kjc-ext-trigger"
               aria-label="Install browser extension"
               title="Download & install Sarathi Chrome Extension"
-              style="
-                background: rgba(56, 189, 248, 0.12);
-                border: 1px solid rgba(56, 189, 248, 0.3);
-                color: #38bdf8;
-                padding: 4px 10px;
-                border-radius: 6px;
-                font-size: 0.78rem;
-                font-weight: 600;
-                display: inline-flex;
-                align-items: center;
-                gap: 5px;
-                cursor: pointer;
-                line-height: 1.2;
-              "
             >
               <span aria-hidden="true" style="display:inline-flex;align-items:center;">${renderIcon("Package", { size: 14 })}</span>
               <span>Extension</span>

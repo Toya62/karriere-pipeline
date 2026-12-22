@@ -50,11 +50,11 @@ export function renderFilterRulesEditor(
               ${rules.discipline ? `Active discipline: <strong style="color: var(--text-primary);">${escapeHtml(rules.discipline)}</strong>. ` : ""}Automated discovery and AI matching operate on these dynamic rules. Edit tags or click Auto-Tune to infer from your CV.
             </div>
           </div>
-          <div style="display: flex; gap: 0.5rem; align-items: center;">
-            <button type="button" id="kjc-auto-tune-rules-btn" class="kjc-btn-secondary" style="padding: 6px 12px; font-size: 0.8rem; background: var(--bg-elevated); border: 1px solid var(--border-color); border-radius: 4px; color: var(--accent-primary); cursor: pointer; display: flex; align-items: center; gap: 4px;">
+          <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+            <button type="button" id="kjc-auto-tune-rules-btn" class="kjc-btn">
               Auto-Tune from Resume
             </button>
-            <button type="button" id="kjc-save-rules-btn" class="kjc-upload-btn" style="padding: 6px 14px; font-size: 0.8rem; cursor: pointer; border-radius: 4px;">
+            <button type="button" id="kjc-save-rules-btn" class="kjc-btn kjc-btn-primary">
               Save Filter Rules
             </button>
           </div>

@@ -8,6 +8,7 @@ import { mountScraperView } from "../scraper/scraperView";
 import { mountProfileView } from "../profile/profileView";
 import { api } from "../../api/client";
 import { escapeHtml } from "../../utils";
+import { renderIcon } from "../../ui/icons";
 
 export type SystemSubTab = "runs" | "sources" | "profile";
 
@@ -53,11 +54,12 @@ export async function mountSystemView(root: HTMLElement): Promise<void> {
 
   if (!isAdmin) {
     root.innerHTML = `
-      <div class="kjc-system-shell" style="padding: 3rem 1.5rem; text-align: center;">
-        <div class="kjc-card" style="max-width: 520px; margin: 0 auto; padding: 2.5rem 2rem;">
-          <span style="font-size: 2.5rem; display: block; margin-bottom: 1rem;"></span>
-          <h2 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem; color: #f8fafc;">Admin Operations Only</h2>
-          <p style="color: var(--text-muted, #94a3b8); font-size: 0.88rem; line-height: 1.5; margin-bottom: 1.5rem;">
+      <div class="kjc-system-shell kjc-system-denied-shell">
+        <div class="kjc-system-denied-card">
+          <div class="kjc-system-denied-icon" aria-hidden="true">${renderIcon("Lock", { size: 22 })}</div>
+          <span class="kjc-eyebrow">Restricted area</span>
+          <h1 class="kjc-system-denied-title">Admin Operations Only</h1>
+          <p class="kjc-system-denied-desc">
             Scraper runs and ingestion source configurations are restricted to system administrators. Automated job discovery runs continuously in the background for all users.
           </p>
           <button type="button" class="kjc-btn kjc-btn-primary" id="kjc-system-back-btn">Go to Opportunities →</button>
