@@ -41,6 +41,7 @@ const PORTALS: PortalConfig[] = [
   { id: "greenhouse", label: "Greenhouse", icon: "Package" },
   { id: "indeed", label: "Indeed", icon: "Search" },
   { id: "arbeitnow", label: "Arbeitnow", icon: "Zap" },
+  { id: "freehire", label: "Freehire", icon: "Search" },
 ];
 
 export async function mountScraperView(root: HTMLElement): Promise<void> {
@@ -91,7 +92,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
           <div class="kjs-target-titles" id="kjs-display-titles">
             ${
               isGuest
-                ? "Enterprise scraping across 9 German & international job networks"
+                ? "Enterprise scraping across 10 German & international job networks"
                 : candidateTitle
                 ? `Active target queries: ${escapeHtml(candidateTitle)}`
                 : "No target titles set yet - upload resume in Candidate Profile"

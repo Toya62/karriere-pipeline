@@ -540,6 +540,7 @@ def _apply_migrations(cursor, is_pg: bool):
             ("ashby", "%ashbyhq%"),
             ("greenhouse", "%greenhouse.io%"),
             ("arbeitnow", "%arbeitnow%"),
+            ("freehire", "%freehire%"),
         ]
         for p_name, pat in portal_patterns:
             cursor.execute("UPDATE jobs SET portal = ? WHERE portal IS NULL AND url LIKE ?", (p_name, pat))

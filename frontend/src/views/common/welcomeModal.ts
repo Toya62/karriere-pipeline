@@ -150,7 +150,7 @@ export function openWelcomeModal(user: UserSession): void {
             <div>
               <div style="font-size: 0.85rem; font-weight: 700; color: #fbbf24;">Unlock PRO Tier</div>
               <div style="font-size: 0.76rem; color: #94a3b8; margin-top: 2px;">
-                All 9 job portals, unlimited scraping, deep AI analysis & unlimited ATS PDF packages.
+                All 10 job portals, unlimited scraping, deep AI analysis & unlimited ATS PDF packages.
               </div>
             </div>
             <button id="kjc-welcome-btn-pro" type="button" style="

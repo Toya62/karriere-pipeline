@@ -511,6 +511,9 @@ def test_freehire_is_wired_into_portals_tiers_and_cli():
     assert "freehire" in main_module.PORTAL_URL_PATTERNS
     assert "freehire" in main_module.ALLOWED_PORTAL_SLUGS
 
+    from src.dashboard.routers.scraper import ALLOWED_PORTALS
+    assert "freehire" in ALLOWED_PORTALS
+
     profile = {
         "archetype": "backend_platform",
         "target_titles": ["Bauingenieur"],
@@ -541,6 +544,13 @@ def test_main_handle_scrape_dispatches_freehire(tmp_path, monkeypatch):
     assert seen
     assert seen[0][0] == "Freehire"
     assert seen[0][1] is main_module.run_scrape_freehire
+
+
+def test_pro_lookback_entitlement_matches_ui_30d_option():
+    from src.core.entitlements import TIER_ENTITLEMENTS
+
+    assert TIER_ENTITLEMENTS["free"]["allowed_lookback_days"] == [1]
+    assert 30 in TIER_ENTITLEMENTS["pro"]["allowed_lookback_days"]
 
 
 def test_dashboard_sources_include_freehire():

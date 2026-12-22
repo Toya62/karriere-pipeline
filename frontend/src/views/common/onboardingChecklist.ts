@@ -42,7 +42,7 @@ export function renderOnboardingChecklist(
       num: 2,
       done: state.hasJobs,
       title: "Discover active engineering opportunities",
-      desc: "Explore verified job matches across 9 German portals.",
+      desc: "Explore verified job matches across 10 job portals.",
       actionLabel: state.hasJobs ? "Done" : "Browse Opportunities",
       onClick: handlers.onImportJobs,
     },

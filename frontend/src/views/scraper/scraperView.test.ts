@@ -172,7 +172,10 @@ describe("scraperView", () => {
 
     // Portal switching
     const cards = root.querySelectorAll<HTMLDivElement>(".kjs-portal-card");
-    expect(cards.length).toBeGreaterThan(5);
+    expect(cards).toHaveLength(11); // All + 10 portals
+    const freehireCard = Array.from(cards).find((c) => c.getAttribute("data-portal") === "freehire");
+    expect(freehireCard).toBeDefined();
+    expect(freehireCard?.textContent).toContain("Freehire");
 
     const baCard = Array.from(cards).find((c) => c.getAttribute("data-portal") === "ba");
     expect(baCard).toBeDefined();
