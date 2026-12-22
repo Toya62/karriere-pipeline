@@ -23,7 +23,7 @@ export function parseStatus(payload: unknown): ScraperStatus {
   return { running: null };
 }
 
-/** /api/scraper-logs returns {success, logs}; logs is the tail of data/scraper_run.log. */
+/** /api/scraper-logs returns {success, logs}; logs is the tail of the user's scraper log. */
 export function parseLogs(payload: unknown): string {
   if (!payload || typeof payload !== "object") return "";
   const logs = (payload as Record<string, unknown>).logs;
@@ -109,4 +109,124 @@ export function isGuestPayload(payload: unknown): boolean {
     return Boolean((payload as Record<string, unknown>).guest);
   }
   return false;
+}
+
+/** One row from GET /api/scraper/sources. */
+export interface PortalSource {
+  id: string;
+  name: string;
+  type: string;
+  status: string;
+  eligible: boolean;
+  jobs_count: number;
+  last_scraped_at: string | null;
+}
+
+/** Parse /api/scraper/sources defensively; unknown shapes become an empty list. */
+export function parseSources(payload: unknown): PortalSource[] {
+  if (!payload || typeof payload !== "object") return [];
+  const raw = (payload as Record<string, unknown>).sources;
+  if (!Array.isArray(raw)) return [];
+
+  const out: PortalSource[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    const id = typeof record.id === "string" ? record.id.toLowerCase() : "";
+    if (!id) continue;
+    const jobsCount = Number(record.jobs_count);
+    out.push({
+      id,
+      name: typeof record.name === "string" ? record.name : id,
+      type: typeof record.type === "string" ? record.type : "",
+      status: typeof record.status === "string" ? record.status : "",
+      eligible: Boolean(record.eligible),
+      jobs_count: Number.isFinite(jobsCount) ? jobsCount : 0,
+      last_scraped_at: typeof record.last_scraped_at === "string" ? record.last_scraped_at : null,
+    });
+  }
+  return out;
+}
+
+/** One row from GET /api/scraper/runs. */
+export interface RunRecord {
+  id: number;
+  portal: string;
+  days: number;
+  queries: string;
+  status: string;
+  started_at: string | null;
+  completed_at: string | null;
+  jobs_scraped: number;
+  jobs_matched: number;
+  error_message: string;
+}
+
+function toFiniteNumber(value: unknown): number {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : 0;
+}
+
+/** Parse run history and normalise legacy aliases (scraped_count / approved_count). */
+export function parseRuns(payload: unknown): RunRecord[] {
+  if (!payload || typeof payload !== "object") return [];
+  const raw = (payload as Record<string, unknown>).runs;
+  if (!Array.isArray(raw)) return [];
+
+  const out: RunRecord[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    out.push({
+      id: toFiniteNumber(r.id),
+      portal: typeof r.portal === "string" ? r.portal : "all",
+      days: toFiniteNumber(r.days ?? 1) || 1,
+      queries: typeof r.queries === "string" ? r.queries : "",
+      status: typeof r.status === "string" ? r.status : "unknown",
+      started_at: typeof r.started_at === "string" ? r.started_at : null,
+      completed_at: typeof r.completed_at === "string" ? r.completed_at : null,
+      jobs_scraped: toFiniteNumber(r.jobs_scraped ?? r.scraped_count),
+      jobs_matched: toFiniteNumber(r.jobs_matched ?? r.approved_count),
+      error_message: typeof r.error_message === "string" ? r.error_message : "",
+    });
+  }
+  return out;
+}
+
+/** Server-reported automation schedule from GET /api/scraper/schedule. */
+export interface ServerCron {
+  active: boolean;
+  system_time_utc: string;
+  description: string;
+}
+
+export function parseServerCron(payload: unknown): ServerCron | null {
+  if (!payload || typeof payload !== "object") return null;
+  const raw = (payload as Record<string, unknown>).server_cron;
+  if (!raw || typeof raw !== "object") return null;
+  const record = raw as Record<string, unknown>;
+  return {
+    active: Boolean(record.active),
+    system_time_utc: typeof record.system_time_utc === "string" ? record.system_time_utc : "",
+    description: typeof record.description === "string" ? record.description : "",
+  };
+}
+
+export type LogLineKind = "" | "info" | "success" | "warn" | "error";
+
+/** Pick a colour class for one log line. Plain lines stay uncoloured. */
+export function classifyLogLine(line: string): LogLineKind {
+  if (!line) return "";
+  if (/\b(error|failed|failure|traceback|exception|fatal)\b/i.test(line)) return "error";
+  if (/\b(warn|warning)\b/i.test(line)) return "warn";
+  if (/[✓✔]|\b(success|completed|approved|done|finished)\b/i.test(line)) return "success";
+  if (/\b(starting|started|launching|scraping|scraped|running|info)\b/i.test(line)) return "info";
+  return "";
+}
+
+/** Human label for a run status word ("completed" -> "Completed"). */
+export function runStatusLabel(status: unknown): string {
+  const word = String(status ?? "").trim().toLowerCase();
+  if (!word) return "Unknown";
+  return word.charAt(0).toUpperCase() + word.slice(1);
 }
