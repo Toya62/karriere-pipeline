@@ -9,6 +9,7 @@ production scrape silently returns zero jobs (like Bund.de did in Dec 2026).
 """
 
 import os
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -29,18 +30,46 @@ TIMEOUT = 20
 
 
 def _get(url: str, **kwargs):
+    timeout = kwargs.pop("timeout", TIMEOUT)
     req_headers = {**HEADERS, **kwargs.pop("headers", {})}
-    return requests.get(url, headers=req_headers, timeout=TIMEOUT, **kwargs)
+    return requests.get(url, headers=req_headers, timeout=timeout, **kwargs)
+
+
+_BUND_FEED_URL = "https://service.bund.de/export/job.json"
+
+
+def _bund_feed_items(query: str = "Python", attempts: int = 3) -> list:
+    """Fetch the Bund.de JSON feed with a longer timeout and transient retries.
+
+    Broad queries such as "Software" return a ~10 MB response that can take
+    longer than 20 seconds. Narrow queries are small and fast. The public
+    endpoint also returns occasional 503 responses, so retry those and timeouts.
+    """
+    last_error = "unknown error"
+    for attempt in range(attempts):
+        try:
+            resp = _get(_BUND_FEED_URL, params={"q": query}, timeout=45)
+            if resp.status_code != 200:
+                last_error = f"HTTP {resp.status_code}"
+            else:
+                try:
+                    items = resp.json()
+                except ValueError as exc:
+                    last_error = f"not JSON: {exc}"
+                else:
+                    if isinstance(items, list):
+                        return items
+                    last_error = f"unexpected JSON type: {type(items).__name__}"
+        except requests.RequestException as exc:
+            last_error = f"request failed: {exc}"
+        if attempt < attempts - 1:
+            time.sleep(2 * (attempt + 1))
+    raise AssertionError(f"Bund feed failed for {query!r} after {attempts} attempts: {last_error}")
 
 
 def test_bund_json_feed_contract():
-    resp = _get("https://service.bund.de/export/job.json", params={"q": "Python"})
-    assert resp.status_code == 200, f"Bund feed HTTP {resp.status_code}"
-    try:
-        items = resp.json()
-    except ValueError as exc:
-        raise AssertionError(f"Bund feed is not JSON: {exc}") from exc
-    assert isinstance(items, list) and items, "Bund feed returned no items"
+    items = _bund_feed_items("Python")
+    assert items, "Bund feed returned no items"
     item = items[0]
     assert "title" in item and "detailUrl" in item, "Bund feed fields changed"
     has_date = any(
@@ -50,11 +79,12 @@ def test_bund_json_feed_contract():
 
 
 def test_bund_json_feed_has_recent_publication_dates():
-    resp = _get("https://service.bund.de/export/job.json", params={"q": "Software"})
-    assert resp.status_code == 200, f"Bund feed HTTP {resp.status_code}"
-    items = resp.json()
-    assert items, "Bund feed returned no Software items"
-    cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+    # Use a narrow, small feed instead of the ~10 MB "Software" feed. A
+    # 14-day window keeps the check stable over weekends and public holidays
+    # while still catching a dead or stale endpoint.
+    items = _bund_feed_items("Python")
+    assert items, "Bund feed returned no Python items"
+    cutoff = datetime.now(timezone.utc) - timedelta(days=14)
     recent = []
     for item in items:
         raw = str(item.get("publicationDate") or "")
@@ -66,7 +96,7 @@ def test_bund_json_feed_has_recent_publication_dates():
             dt = dt.replace(tzinfo=timezone.utc)
         if dt >= cutoff:
             recent.append(dt)
-    assert recent, "Bund feed had no posting from the last 7 days"
+    assert recent, "Bund feed had no posting from the last 14 days"
 
 
 def test_arbeitnow_api_contract():
