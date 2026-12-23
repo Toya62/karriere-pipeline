@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { notifyApplicationGenerated } from "../../events";
 import { escapeHtml } from "../../utils";
 import {
+  collectGenWarnings,
   flattenGenResult,
   isGenInProgressStatus,
   isGenSuccessStatus,
@@ -148,10 +149,15 @@ export function createGenerationDrawer(): GenerationDrawer {
     if (isGenSuccessStatus(result.status)) {
       const heading =
         result.status === "already_exists" ? "✓ Application already exists" : "✓ Application generated";
+      const warnings = collectGenWarnings(result);
+      const warningsHtml = warnings.length
+        ? `<div class="kjc-gen-warnings" role="status"><strong>ATS keyword check</strong><ul>${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul></div>`
+        : "";
       return `
         <div class="kjc-gen-result success">
           <h4>${heading}</h4>
           <p>${escapeHtml(result.message)}</p>
+          ${warningsHtml}
           <div class="kjc-gen-links">
             ${result.cv_path ? `<a href="${safeHref(result.cv_path)}" target="_blank" rel="noopener noreferrer" class="kjc-link-btn">Open CV</a>` : ""}
             ${result.cover_path ? `<a href="${safeHref(result.cover_path)}" target="_blank" rel="noopener noreferrer" class="kjc-link-btn">Open Cover</a>` : ""}

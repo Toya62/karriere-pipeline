@@ -7,7 +7,7 @@ import { notifyApplicationGenerated } from "../../events";
 import { openEmailModal } from "../common/emailModal";
 import { renderIcon } from "../../ui/icons";
 import { escapeHtml } from "../../utils";
-import { normalizePdfHref } from "./generationState";
+import { collectGenWarnings, normalizePdfHref } from "./generationState";
 
 export interface JobGenDrawer {
   element: HTMLElement;
@@ -110,10 +110,15 @@ export function createJobGenDrawer(): JobGenDrawer {
   const renderResult = (raw: any): string => {
     const result = flattenResult(raw);
     if (isSuccessStatus(result.status)) {
+      const warnings = collectGenWarnings(result);
+      const warningsHtml = warnings.length
+        ? `<div class="kjc-gen-warnings" role="status"><strong>ATS keyword check</strong><ul>${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul></div>`
+        : "";
       return `
         <div class="kjc-gen-result success">
           <h4>${result.status === "already_exists" ? "✓ Already exists" : "✓ Generated successfully"}</h4>
           <p>${escapeHtml(result.message)}</p>
+          ${warningsHtml}
           <div class="kjc-gen-links">
             ${result.cv_path ? `<a href="${escapeHtml(normalizePdfHref(result.cv_path))}" target="_blank" class="kjc-link-btn" style="display:inline-flex;align-items:center;gap:5px;">${renderIcon("FileText", { size: 14 })} Open CV</a>` : ""}
             ${result.cover_path ? `<a href="${escapeHtml(normalizePdfHref(result.cover_path))}" target="_blank" class="kjc-link-btn" style="display:inline-flex;align-items:center;gap:5px;">${renderIcon("FileSignature", { size: 14 })} Open Cover Letter</a>` : ""}

@@ -1,0 +1,44 @@
+Test Candidate
+Cloud Engineer
+Musterstraße 1, 10115 Berlin +49 30 1234567 test.candidate@example.org
+linkedin.com/in/test-candidate | github.com/test-candidate | Geb. 01.01.1990
+
+Profil
+Cloud Engineer mit praktischer Erfahrung in Python, FastAPI, Docker, Kubernetes, Terraform, AWS, Linux und
+CI/CD. Entwickelt zuverlässige REST APIs und automatisierte Pipelines.
+
+Technische Kenntnisse
+• Sprachen: Python, SQL, Bash, C++
+• Backend: FastAPI, Flask, REST APIs, GraphQL, Microservices, PostgreSQL, Redis
+• DevOps & Cloud: Docker, Kubernetes, Terraform, GitLab CI, Jenkins, CI/CD, Linux, Git, AWS, S3,
+Lambda, IAM, CloudWatch
+• Monitoring & Sicherheit: Prometheus, Grafana, Splunk, ELK, OWASP, SIEM, Firewalls
+
+Berufserfahrung
+Nordlicht Systems GmbH, Berlin, Deutschland | Cloud Engineer | Jan 2023 – heute
+• Backend: FastAPI Services mit PostgreSQL und Redis in Docker auf AWS betrieben.
+• Infrastruktur: Kubernetes Arbeitslasten mit Terraform und GitLab CI Pipelines ausgerollt.
+• Monitoring: Prometheus und Grafana Überwachung für CI/CD Deployments eingerichtet.
+Hanseatic Data Labs, Hamburg, Deutschland | Junior Software Engineer | Jun 2021 – Dez 2022
+• APIs: REST APIs mit Python, Flask und SQL entwickelt.
+• Testing: Automatisierte Tests geschrieben und Deployment Schritte dokumentiert.
+
+Ausgewählte Projekte
+Open Deployment Toolkit | github.com/test-candidate/deploy-toolkit
+Python, Docker, Terraform, CI/CD
+Kleines Toolkit, das Services paketiert und automatisierte Deployment Prüfungen ausführt.
+
+Ausbildung
+Technische Universität Musterstadt, Berlin, Deutschland | M.Sc. Computer and Systems Engineering | Okt
+2021 – Feb 2025
+• Masterarbeit: Bewertung von Container Orchestrierungsstrategien.
+• Vertiefungsfächer: Verteilte Systeme, Software Architektur.
+Muster University, Berlin, Deutschland | B.Tech Computer Science and Engineering | Aug 2017 – Jun 2021
+
+Zertifizierungen
+• AWS Certified Cloud Practitioner (aktiv)
+
+Sprachen
+Englisch: C1 (Fließend) | Deutsch: B2 (aktiv in Entwicklung)
+
+
