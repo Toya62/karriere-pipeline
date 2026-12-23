@@ -119,6 +119,74 @@ def test_gmail_oauth_connect_callback_status_disconnect(tmp_path, monkeypatch):
     assert client.get("/api/integrations/gmail/status").json()["connected"] is False
 
 
+def test_gmail_oauth_invalid_client_redirects_without_leaking_body(tmp_path, monkeypatch):
+    import io
+    import urllib.error
+
+    monkeypatch.setenv("GOOGLE_GMAIL_CLIENT_ID", "gmail-only-client-id")
+    monkeypatch.setenv("GOOGLE_GMAIL_CLIENT_SECRET", "gmail-only-secret")
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "login-client-id")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "login-secret")
+    monkeypatch.setenv("GOOGLE_GMAIL_REDIRECT_URI", "https://app.example.com/api/integrations/gmail/callback")
+    client, _ = _setup_test_app(tmp_path, monkeypatch)
+
+    st = client.get("/api/integrations/gmail/status").json()
+    assert st["client_id_prefix"] == "gmail-only-c"
+    assert st["redirect_uri"] == "https://app.example.com/api/integrations/gmail/callback"
+    assert "secret" not in str(st).lower()
+
+    conn_resp = client.get("/api/integrations/gmail/connect")
+    auth_url = conn_resp.json()["auth_url"]
+    assert "client_id=gmail-only-client-id" in auth_url
+    state_param = auth_url.split("state=")[1].split("&")[0]
+
+    err = urllib.error.HTTPError(
+        "https://oauth2.googleapis.com/token",
+        401,
+        "Unauthorized",
+        None,
+        io.BytesIO(b'{"error":"invalid_client","error_description":"The provided client secret is invalid."}'),
+    )
+    with patch("src.dashboard.routers.gmail_sync._http_post_form", side_effect=err):
+        cb = client.get(f"/api/integrations/gmail/callback?code=bad&state={state_param}", follow_redirects=False)
+        assert cb.status_code in (302, 307)
+        assert cb.headers["location"] == "/?view=applications&gmail_error=invalid_client"
+
+
+def test_gmail_sync_invalid_grant_clears_stale_token(tmp_path, monkeypatch):
+    import io
+    import urllib.error
+
+    from src.core.key_vault import encrypt_key
+
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "test-client-id")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "test-client-secret")
+    client, db_file = _setup_test_app(tmp_path, monkeypatch)
+
+    with get_db_connection(db_file) as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO user_oauth_tokens (user_id, provider, email_address, encrypted_refresh_token, scopes) "
+            "VALUES (1, 'google_gmail', 'u@example.com', ?, 'gmail.readonly')",
+            (encrypt_key("stale-refresh"),),
+        )
+        conn.commit()
+
+    err = urllib.error.HTTPError(
+        "https://oauth2.googleapis.com/token",
+        400,
+        "Bad Request",
+        None,
+        io.BytesIO(b'{"error":"invalid_grant","error_description":"Token has been expired or revoked."}'),
+    )
+    with patch("src.dashboard.routers.gmail_sync._http_post_form", side_effect=err):
+        resp = client.post("/api/integrations/gmail/sync?days=7")
+        assert resp.status_code == 401
+        assert "reconnect" in resp.json()["error"].lower()
+
+    assert client.get("/api/integrations/gmail/status").json()["connected"] is False
+
+
 def test_review_queue_approve_dismiss_and_ghosted_flag(tmp_path, monkeypatch):
     client, db_file = _setup_test_app(tmp_path, monkeypatch)
 
