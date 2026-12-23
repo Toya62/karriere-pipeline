@@ -246,8 +246,10 @@ def _load_template(
             .replace("Muttersprache", "Native")
         )
 
-    # One consistent date format everywhere: localised short Month Year.
-    content = normalize_cv_dates(content, language)
+    # One consistent date format everywhere in CVs: localised short Month Year.
+    # Cover letters keep their own letter date (e.g. "Dezember 2026").
+    if filename.startswith("cv_"):
+        content = normalize_cv_dates(content, language)
 
     return content
 

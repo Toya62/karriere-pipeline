@@ -162,6 +162,97 @@ _TRAILING_GENDER_RE = re.compile(
 )
 _GENDER_STAR_SUFFIX_RE = re.compile(r"(?<=[A-Za-zÄÖÜäöüß])(?:\*|:|_)in\b", re.IGNORECASE)
 
+# Trailing location / work-mode suffixes that job boards append to titles:
+# "Senior DevOps Engineer | Berlin", "Cloud Engineer - 100% Remote",
+# "Cloud Engineer (Hybrid)". Only stripped at the end of the title.
+_LOCATION_SUFFIX_WORDS = frozenset({
+    "berlin", "hamburg", "münchen", "muenchen", "munich", "köln", "koeln", "cologne",
+    "frankfurt", "frankfurt am main", "stuttgart", "düsseldorf", "duesseldorf", "dortmund",
+    "essen", "leipzig", "bremen", "dresden", "hannover", "hanover", "nürnberg", "nuernberg",
+    "nuremberg", "duisburg", "bochum", "wuppertal", "bielefeld", "bonn", "münster",
+    "muenster", "karlsruhe", "mannheim", "augsburg", "wiesbaden", "aachen", "kiel",
+    "freiburg", "erfurt", "magdeburg", "rostock", "potsdam", "saarbrücken", "saarbruecken",
+    "jena", "ulm", "heidelberg", "regensburg", "würzburg", "wuerzburg", "ingolstadt",
+    "braunschweig", "chemnitz", "halle", "mainz", "lübeck", "luebeck", "krefeld",
+    "oberhausen", "gelsenkirchen", "hagen", "kassel", "hamm", "mönchengladbach",
+    "oldenburg", "osnabrück", "osnabrueck", "leverkusen", "solingen", "darmstadt",
+    "herne", "neuss", "pforzheim", "vienna", "wien", "zurich", "zürich", "basel", "bern",
+    "geneva", "genf", "london", "paris", "amsterdam", "rotterdam", "brussels", "brüssel",
+    "luxembourg", "luxemburg", "madrid", "barcelona", "lisbon", "lissabon", "rome", "rom",
+    "milan", "mailand", "warsaw", "warschau", "prague", "prag", "budapest", "stockholm",
+    "oslo", "copenhagen", "kopenhagen", "helsinki", "dublin", "tallinn", "riga", "vilnius",
+    "new york", "san francisco", "boston", "chicago", "seattle", "austin", "toronto",
+    "vancouver", "singapore", "bangalore", "bengaluru", "pune", "hyderabad", "chennai",
+    "delhi", "mumbai",
+    "germany", "deutschland", "austria", "österreich", "oesterreich", "switzerland",
+    "schweiz", "suisse", "netherlands", "niederlande", "france", "frankreich", "uk",
+    "united kingdom", "usa", "united states", "poland", "polen", "czech republic",
+    "tschechien", "spain", "spanien", "italy", "italien", "portugal", "sweden", "schweden",
+    "denmark", "dänemark", "daenemark", "norway", "norwegen", "finland", "finnland",
+    "europe", "europa", "emea", "dach", "eu",
+})
+
+_WORK_MODE = (
+    r"(?:\d{1,3}\s*%\s*)?(?:remote|hybrid|on[- ]?site|vor\s+ort|home[- ]?office|homeoffice|"
+    r"mobile\s+office|mobiles\s+arbeiten|full[- ]?remote|fully\s+remote)"
+)
+_WORK_MODE_RE = re.compile(
+    rf"{_WORK_MODE}(?:\s*(?:/|&|\+|-|,)\s*{_WORK_MODE})*",
+    re.IGNORECASE,
+)
+_TRAILING_BRACKET_RE = re.compile(r"\s*[\(\[]([^()\[\]]+)[\)\]]\s*$")
+_TRAILING_SUFFIX_SEP_RE = re.compile(r"\s+[-–—]\s+|\s*\|\s*|\s*,\s*|\s+/\s+")
+
+
+def _is_work_mode(text: str) -> bool:
+    return bool(_WORK_MODE_RE.fullmatch(text.strip()))
+
+
+def _is_location_like_suffix(text: str) -> bool:
+    """True when a trailing title segment is a city/country or work mode."""
+    tail = re.sub(r"\s+", " ", text).strip(" \t-–—|/,;:")
+    if not tail:
+        return True
+    match = _TRAILING_BRACKET_RE.search(tail)
+    if match and (
+        _is_work_mode(match.group(1)) or _is_location_like_suffix(match.group(1))
+    ):
+        return _is_location_like_suffix(tail[: match.start()])
+    if _is_work_mode(tail):
+        return True
+    for part in [p.strip(" \t.,;") for p in tail.split(",")]:
+        low = part.casefold()
+        if not low or _is_work_mode(part):
+            continue
+        if low in _LOCATION_SUFFIX_WORDS:
+            continue
+        if all(
+            tok in _LOCATION_SUFFIX_WORDS or re.fullmatch(r"\d{4,5}", tok)
+            for tok in low.split()
+        ):
+            continue
+        return False
+    return True
+
+
+def _strip_trailing_location_suffixes(text: str) -> str:
+    """Strip trailing location/work-mode suffixes, e.g. '| Berlin', '- 100% Remote'."""
+    while text:
+        match = _TRAILING_BRACKET_RE.search(text)
+        if match and (
+            _is_work_mode(match.group(1)) or _is_location_like_suffix(match.group(1))
+        ):
+            text = text[: match.start()].rstrip(" \t-–—|/,;:")
+            continue
+        separators = list(_TRAILING_SUFFIX_SEP_RE.finditer(text))
+        if separators:
+            last = separators[-1]
+            if _is_location_like_suffix(text[last.end():]):
+                text = text[: last.start()].rstrip(" \t-–—|/,;:")
+                continue
+        break
+    return text
+
 # Requisition codes and internal posting IDs: REQ-12345, JR-123, R-1234, (ID 1234).
 _INTERNAL_CODE_BRACKETED_RE = re.compile(
     r"[\(\[]\s*(?:(?:req|ref|id|job|jr|code|pos|vac)[\s.:#_-]*)?"
@@ -267,6 +358,9 @@ def clean_job_title_for_headline(position: str | None) -> str:
     text = re.sub(r"\s+", " ", text)
     text = re.sub(r"^[\s\-–—|/:,;]+|[\s\-–—|/:,;]+$", "", text)
     text = re.sub(r"(?:\s*[-–—|/:]\s*){2,}", " - ", text).strip()
+    text = _strip_trailing_location_suffixes(text)
+    text = re.sub(r"^[\s\-–—|/:,;]+|[\s\-–—|/:,;]+$", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
     if len(re.findall(r"[A-Za-zÀ-ÿ]{2,}", text)) == 0:
         return ""
     text = _title_case_all_caps_title(text)
@@ -351,6 +445,12 @@ _SLASH_MONTH_YEAR_RE = re.compile(r"(?<![\d./-])(0[1-9]|1[0-2])/((?:19|20)\d{2})
 _DOT_MONTH_YEAR_RE = re.compile(r"(?<![\d./-])(0[1-9]|1[0-2])\.((?:19|20)\d{2})(?![\d.])")
 _DOT_FULL_DATE_RE = re.compile(r"(?<![\d.])(\d{1,2}\.\d{1,2}\.(?:19|20)\d{2})\b")
 _DOB_PROTECT_RE = re.compile(r"(?i)\b(Geb\.|Geboren|Born)\s*\d{1,2}\.\d{1,2}\.\d{4}")
+_VERSION_PROTECT_RE = re.compile(
+    r"(?i)\b(?:version|ver\.?|release|build|stand)\s*[:#]?\s*v?\d+(?:\.\d+)+|\bv\d+(?:\.\d+)+"
+)
+_VERSION_PREFIX_RE = re.compile(
+    r"(?i)(?:\bversion|\bver\.?|\brelease|\bbuild|\bstand|\bv)\s*[:#]?[vV]?\s*$"
+)
 _ISO_FULL_DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _DATE_DASH = "--"
 
@@ -381,9 +481,11 @@ def normalize_cv_dates(tex: str, language: str = "de") -> str:
 
     def _protect(match: re.Match) -> str:
         protected.append(match.group(0))
-        return f"@@ATS_DOB_{len(protected) - 1}@@"
+        return f"@@ATS_KEEP_{len(protected) - 1}@@"
 
     text = _DOB_PROTECT_RE.sub(_protect, tex)
+    # Version numbers such as "Version 10.2021" are not dates.
+    text = _VERSION_PROTECT_RE.sub(_protect, text)
 
     def _repl_iso(m: re.Match) -> str:
         return format_cv_month_year(int(m.group(2)), int(m.group(1)), lang)
@@ -411,7 +513,7 @@ def normalize_cv_dates(tex: str, language: str = "de") -> str:
     text = _MONTH_YEAR_NAME_RE.sub(_repl_name, text)
 
     for idx, value in enumerate(protected):
-        text = text.replace(f"@@ATS_DOB_{idx}@@", value)
+        text = text.replace(f"@@ATS_KEEP_{idx}@@", value)
     return text
 
 
@@ -432,11 +534,17 @@ def find_nonconforming_dates(text: str, language: str = "de") -> list[str]:
         if token and token not in found:
             found.append(token)
 
+    def _in_version_context(match_start: int) -> bool:
+        return bool(_VERSION_PREFIX_RE.search(text[max(0, match_start - 24):match_start]))
+
     for regex in (_DOT_MONTH_YEAR_RE, _SLASH_MONTH_YEAR_RE, _ISO_YEAR_MONTH_RE, _ISO_FULL_DATE_RE):
         for m in regex.finditer(text):
-            _add(m.group(0))
+            if not _in_version_context(m.start()):
+                _add(m.group(0))
 
     for m in _DOT_FULL_DATE_RE.finditer(text):
+        if _in_version_context(m.start()):
+            continue
         prefix = text[max(0, m.start() - 16):m.start()]
         if not re.search(r"(?:Geb\.|Geboren|Born)\s*$", prefix, flags=re.IGNORECASE):
             _add(m.group(0))

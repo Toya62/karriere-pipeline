@@ -92,6 +92,31 @@ def has_month_year_date(text: str, language: str = "de") -> bool:
     return bool(re.search(rf"\b(?:{months})\s+(?:19|20)\d{{2}}\b", text or ""))
 
 
+def _location_matches(location: str, normalized_text: str) -> bool:
+    """True when the location, or one of its parts (e.g. city), is in the CV text.
+
+    Profiles often store "Berlin, Germany" while the CV header shows a street
+    address ("Musterstraße 1, 10115 Berlin"). Checking the verbatim full
+    string would fail the hard ship gate for a correct contact block, so
+    accept any comma-separated part or meaningful word token instead.
+    """
+    loc_norm = _normalize(location)
+    if not loc_norm:
+        return True
+    if loc_norm in normalized_text:
+        return True
+    raw = str(location or "")
+    parts = [p for p in re.split(r"[,;/|]+", raw) if p.strip()]
+    candidates = parts if len(parts) > 1 else re.split(r"\s+", raw)
+    for part in candidates:
+        token = _normalize(part)
+        if len(token) < 3:
+            continue
+        if re.search(rf"(?<![a-z0-9]){re.escape(token)}(?![a-z0-9])", normalized_text):
+            return True
+    return False
+
+
 def _heading_line_positions(text: str, language: str = "de") -> list[int]:
     """Line positions of the required headings in standard order (missing skipped)."""
     lines = [ln.strip() for ln in (text or "").splitlines()]
@@ -142,7 +167,7 @@ def validate_cv_text(
         phone_digits = _digits(phone)
         if phone_digits and phone_digits not in _digits(text):
             errors.append(f"candidate phone not found in CV text: {phone!r}")
-    if location and _normalize(location) not in normalized:
+    if location and not _location_matches(location, normalized):
         errors.append(f"candidate location not found in CV text: {location!r}")
     if headline and _normalize(headline) not in normalized:
         errors.append(f"target-role headline not found in CV text: {headline!r}")

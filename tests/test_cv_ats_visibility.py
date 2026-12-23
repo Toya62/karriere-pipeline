@@ -58,6 +58,15 @@ FULL_POSTING = (
         ("Software Engineer m/w/d", "Software Engineer"),
         ("Entwickler*in", "Entwickler"),
         ("CLOUD ENGINEER", "Cloud Engineer"),
+        ("Senior DevOps Engineer | Berlin", "Senior DevOps Engineer"),
+        ("Cloud Engineer - 100% Remote", "Cloud Engineer"),
+        ("Cloud Engineer (Remote)", "Cloud Engineer"),
+        ("Cloud Engineer (Hybrid)", "Cloud Engineer"),
+        ("Cloud Engineer (Remote) | Berlin", "Cloud Engineer"),
+        ("Cloud Engineer | Berlin | Hybrid", "Cloud Engineer"),
+        ("Cloud Engineer - Berlin, Germany", "Cloud Engineer"),
+        ("Cloud Engineer (m/w/d) - 100% Remote", "Cloud Engineer"),
+        ("Backend Engineer | React", "Backend Engineer | React"),
         ("REQ-12345 Cloud Engineer", "Cloud Engineer"),
         ("Cloud Engineer JR-1234", "Cloud Engineer"),
         ("(m/w/d)", ""),
@@ -160,7 +169,7 @@ def test_generation_prompt_requires_exact_headline_and_forbids_hidden_text():
 def test_normalize_cv_dates_converts_mixed_formats_and_keeps_dob():
     mixed = (
         r"01.2023 -- 12.2023; 2019-01; January '19; 01/2019; 2020/03; "
-        r"Januar 2021; Mar 2022; Geb. 22.05.1997"
+        r"Januar 2021; Mar 2022; Geb. 01.01.1990"
     )
     de = normalize_cv_dates(mixed, "de")
     assert "Jan 2023 -- Dez 2023" in de
@@ -168,7 +177,7 @@ def test_normalize_cv_dates_converts_mixed_formats_and_keeps_dob():
     assert "Mär 2020" in de
     assert "Jan 2021" in de
     assert "Mär 2022" in de
-    assert "Geb. 22.05.1997" in de
+    assert "Geb. 01.01.1990" in de
     assert "01.2023" not in de and "2019-01" not in de
     assert "January '19" not in de and "01/2019" not in de
     assert find_nonconforming_dates(de, "de") == []
@@ -179,8 +188,37 @@ def test_normalize_cv_dates_converts_mixed_formats_and_keeps_dob():
     assert "Mar 2020" in en
     assert "Jan 2021" in en
     assert "Mar 2022" in en
-    assert "Geb. 22.05.1997" in en
+    assert "Geb. 01.01.1990" in en
     assert find_nonconforming_dates(en, "en") == []
+
+
+def test_normalize_cv_dates_keeps_version_numbers_and_validator_ignores_them():
+    text = "Version 10.2021 des Tools; Laufzeit Jan 2023 -- Dez 2023."
+    out = normalize_cv_dates(text, "de")
+    assert "Version 10.2021" in out
+    assert "Jan 2023 -- Dez 2023" in out
+    assert find_nonconforming_dates(out, "de") == []
+    assert find_nonconforming_dates("Release 10.2021, v10.2021", "en") == []
+    assert normalize_cv_dates("v10.2021", "en") == "v10.2021"
+
+
+def test_load_template_keeps_cover_letter_date_but_normalizes_cv_dates(
+    tmp_path, monkeypatch
+):
+    (tmp_path / "cv_template.tex").write_text(
+        "\\begin{document}\n01.2023 -- 12.2023\n\\end{document}\n", encoding="utf-8"
+    )
+    (tmp_path / "cl_template_de.tex").write_text(
+        "\\begin{document}\nBerlin, den 15. Dezember 2026\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("KARRIERE_TEMPLATES_DIR", str(tmp_path))
+    candidate = {"personal_info": {"name": "Test Person"}}
+    cv = application._load_template("cv_template.tex", candidate, user_id=42, language="de")
+    assert "Jan 2023 -- Dez 2023" in cv
+    cl = application._load_template("cl_template_de.tex", candidate, user_id=42, language="de")
+    assert "Dezember 2026" in cl
+    assert "Dez 2026" not in cl
 
 
 @pytest.mark.parametrize(
@@ -200,9 +238,27 @@ def test_find_nonconforming_dates_is_language_specific_and_allows_dob():
     assert "Mar 2023" in find_nonconforming_dates("Jan 2020 -- Mar 2023", "de")
     assert "Mär 2023" in find_nonconforming_dates("Jan 2020 -- Mär 2023", "en")
     # DOB stays allowed only in the header form.
-    assert find_nonconforming_dates("Geb. 22.05.1997", "de") == []
-    assert find_nonconforming_dates("Born 22.05.1997", "en") == []
-    assert "22.05.1997" in find_nonconforming_dates("Start 22.05.1997", "de")
+    assert find_nonconforming_dates("Geb. 01.01.1990", "de") == []
+    assert find_nonconforming_dates("Born 01.01.1990", "en") == []
+    assert "01.01.1990" in find_nonconforming_dates("Start 01.01.1990", "de")
+
+
+def test_validate_cv_text_accepts_city_country_location_against_street_header():
+    sample = (FIXTURES_DIR / "sample_cv_de.txt").read_text(encoding="utf-8")
+    common = dict(
+        name="Test Candidate",
+        email="test.candidate@example.org",
+        phone="+49 30 1234567",
+        headline="Cloud Engineer",
+        language="de",
+        keywords=[],
+    )
+    # Profile location is city/country while the CV header shows street + zip + city.
+    assert validate_cv_text(sample, location="Berlin, Germany", **common) == []
+    assert validate_cv_text(sample, location="Berlin", **common) == []
+    assert validate_cv_text(sample, location="10115 Berlin", **common) == []
+    errors = validate_cv_text(sample, location="München, Germany", **common)
+    assert any("candidate location not found" in err for err in errors)
 
 
 def test_validate_cv_text_fails_on_mixed_date_formats():
@@ -323,6 +379,40 @@ def test_coverage_low_warning_names_top_missing_terms_and_profile_suggestions():
     for suggest in coverage["suggested_from_profile"]:
         assert suggest in " ".join(profile["skills"]["languages"])
     assert "Azure" not in coverage["suggested_from_profile"]
+
+
+def test_coverage_scales_target_for_small_postings_and_dedupes_headline():
+    posting = "Cloud Engineer role: Python, Kubernetes, CI/CD, AWS, Terraform."
+    terms = extract_posting_terms(posting, "Cloud Engineer", None)
+    lowered = [t.casefold() for t in terms]
+    assert "cloud engineer" in lowered
+    assert "cloud" not in lowered  # component deduped against full headline term
+    assert len(lowered) == len(set(lowered))
+    assert len(terms) < TARGET_MIN_MATCHED_TERMS
+
+    # Matching every term in a short posting is ok, not low.
+    full = compute_keyword_coverage(
+        cv_text=" ".join(terms),
+        description=posting,
+        position="Cloud Engineer",
+        candidate_profile=None,
+    )
+    assert full["target_min"] == len(terms)
+    assert full["matched_count"] == len(terms)
+    assert full["status"] == "ok"
+    assert full["warnings"] == []
+
+    # Partial coverage on a short posting still warns with the scaled target.
+    partial = compute_keyword_coverage(
+        cv_text="Python Kubernetes",
+        description=posting,
+        position="Cloud Engineer",
+        candidate_profile=None,
+    )
+    assert partial["status"] == "low"
+    assert len(partial["warnings"]) == 1
+    assert f"the posting has {len(terms)} relevant terms" in partial["warnings"][0]
+    assert f"target {len(terms)} matched terms" in partial["warnings"][0]
 
 
 def test_coverage_high_band_emits_stuffing_warning():
@@ -512,7 +602,7 @@ def test_sample_cv_pdf_text_layer_has_contact_info_and_reading_order(language):
     assert "{{" not in text and "Example Company" not in text
     assert "\\" not in text  # no raw LaTeX commands leaked into the PDF text layer
 
-    dob = "Geb. 22.05.1997" if language == "de" else "Born 22.05.1997"
+    dob = "Geb. 01.01.1990" if language == "de" else "Born 01.01.1990"
     assert dob in flat
 
     # Visibility: every contact field is in the body text layer, not only in markup.

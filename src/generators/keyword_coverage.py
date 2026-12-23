@@ -6,7 +6,11 @@ Reuses the repo's existing vocabulary instead of a second taxonomy: the
 candidate's profile skills, archetype relevance keywords, template archetype
 keywords, CS relevance keywords and taxonomy include_skills.
 
-Target band: roughly 25-35 matched terms.
+Target band: roughly 25-35 matched terms. When a posting has fewer than
+25 extractable terms, the minimum scales down to the number of terms in
+the posting so a full match is never flagged low. A shorter term that is
+only a component of a longer extracted term ("Cloud" inside "Cloud
+Engineer") is counted once, not twice.
   - below: warning naming the top missing terms (+ profile-backed suggestions)
   - above: keyword-stuffing warning
   - empty/unreadable posting: visible "error" warning, never a silent pass
@@ -236,33 +240,50 @@ def extract_posting_terms(
         return []
 
     text = f"{title}\n{desc}"
-    found: dict[str, tuple[int, str]] = {}
+    found: dict[str, tuple[int, int, str]] = {}
 
-    def _add(term: str, start: int) -> None:
+    def _add(term: str, start: int, end: int) -> None:
         display = _display_term(term)
         key = display.casefold()
         if not display or key in _STOPWORDS or len(key) < 2:
             return
         if key not in found or start < found[key][0]:
-            found[key] = (start, display)
+            found[key] = (start, end, display)
 
     for key, display in _vocabulary(candidate_profile).items():
         match = _term_pattern(key).search(text)
         if match:
-            _add(display, match.start())
+            _add(display, match.start(), match.end())
 
     headline = clean_job_title_for_headline(title)
     if headline:
         match = _term_pattern(headline).search(text)
-        _add(headline, match.start() if match else 0)
+        if match:
+            _add(headline, match.start(), match.end())
+        else:
+            _add(headline, 0, len(headline))
 
     for match in _GENERIC_TOKEN_RE.finditer(text):
         token = match.group(0).strip(".,;:()[]{}")
         if _is_generic_term(token):
-            _add(token, match.start())
+            _add(token, match.start(), match.end())
 
-    ordered = sorted(found.values(), key=lambda item: (item[0], len(item[1])))
-    return [term for _, term in ordered]
+    # Drop components already covered by a longer extracted term at the same
+    # occurrence: "Cloud" inside "Cloud Engineer", "REST" inside "REST APIs".
+    kept: dict[str, tuple[int, int, str]] = {}
+    for key, (start, end, display) in found.items():
+        covered = False
+        for other_key, (o_start, o_end, o_display) in found.items():
+            if other_key == key or len(other_key) <= len(key):
+                continue
+            if o_start <= start and end <= o_end and _term_pattern(display).search(o_display):
+                covered = True
+                break
+        if not covered:
+            kept[key] = (start, end, display)
+
+    ordered = sorted(kept.values(), key=lambda item: (item[0], len(item[2]), item[2]))
+    return [term for _, _, term in ordered]
 
 
 def count_matched_terms(posting_terms: list[str], cv_text: str | None) -> tuple[list[str], list[str]]:
@@ -287,10 +308,18 @@ def compute_keyword_coverage(
 ) -> dict:
     """Compute deterministic keyword coverage and warnings for a generated CV."""
     posting_terms = extract_posting_terms(description, position, candidate_profile)
+    posting_count = len(posting_terms)
+    # Scale the minimum to the posting: a posting with 7 extractable terms
+    # cannot reach 25, so a full match must count as ok.
+    target_min = (
+        min(TARGET_MIN_MATCHED_TERMS, posting_count)
+        if posting_count
+        else TARGET_MIN_MATCHED_TERMS
+    )
     base = {
-        "target_min": TARGET_MIN_MATCHED_TERMS,
+        "target_min": target_min,
         "target_max": TARGET_MAX_MATCHED_TERMS,
-        "posting_term_count": len(posting_terms),
+        "posting_term_count": posting_count,
         "matched_count": 0,
         "missing_count": 0,
         "coverage_ratio": 0.0,
@@ -320,20 +349,26 @@ def compute_keyword_coverage(
     matched_count = len(matched)
     warnings: list[str] = []
     status = "ok"
-    if matched_count < TARGET_MIN_MATCHED_TERMS:
+    if posting_count < TARGET_MIN_MATCHED_TERMS:
+        band_text = (
+            f"target {target_min} matched terms "
+            f"(the posting has {posting_count} relevant terms)"
+        )
+    else:
+        band_text = f"target {TARGET_MIN_MATCHED_TERMS}-{TARGET_MAX_MATCHED_TERMS}"
+    if matched_count < target_min:
         status = "low"
         top_missing = missing[:MAX_MISSING_TERMS_LISTED]
         if top_missing:
             message = (
                 f"Keyword coverage is low: {matched_count} matched terms "
-                f"(target {TARGET_MIN_MATCHED_TERMS}-{TARGET_MAX_MATCHED_TERMS}). "
+                f"({band_text}). "
                 f"Top missing terms: {', '.join(top_missing)}."
             )
         else:
             message = (
                 f"Keyword coverage is low: {matched_count} matched terms "
-                f"(target {TARGET_MIN_MATCHED_TERMS}-{TARGET_MAX_MATCHED_TERMS}). "
-                "The posting contains fewer relevant terms than the target."
+                f"({band_text})."
             )
         profile_suggestions = suggested[:MAX_MISSING_TERMS_LISTED]
         if profile_suggestions:

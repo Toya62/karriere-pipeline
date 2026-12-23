@@ -6,7 +6,7 @@
     "location": "Musterstraße 1, 10115 Berlin",
     "linkedin_url": "linkedin.com/in/test-candidate",
     "github_url": "github.com/test-candidate",
-    "dob": "22.05.1997"
+    "dob": "01.01.1990"
   },
   "skills": {
     "languages": ["Python", "SQL", "Bash", "C++"],

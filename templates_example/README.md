@@ -68,7 +68,7 @@ German CVs use German month names (`Jan 2020 -- Mär 2023`,
 `Okt 2021 -- heute`). Numeric and mixed formats (`01.2023`, `2019-01`,
 `01/2019`, `January '19`) are rejected by the ship gate. The only
 allowed `DD.MM.YYYY` value is the date of birth in the header
-(`Geb. 22.05.1997` / `Born 22.05.1997`).
+(`Geb. 01.01.1990` / `Born 01.01.1990`).
 
 The headline under the name (`{{USER_HEADLINE}}`) is the exact job
 title from the posting. Gender markers such as `(m/w/d)` are stripped;
@@ -154,7 +154,9 @@ a warning.
 
 After generation, the CV text is compared with the posting using a
 deterministic extractor (no LLM, no keyword insertion). Target band is
-roughly 25-35 matched distinct terms. Below 25 the UI/API returns a
+roughly 25-35 matched distinct terms; when the posting has fewer than 25
+extractable terms, the minimum scales down to the number of terms in the
+posting. Below the minimum the UI/API returns a
 visible warning naming the top missing terms and any missing terms that
 are backed by the candidate profile; above 35 it returns a stuffing
 warning. Coverage problems or check failures are always shown as a

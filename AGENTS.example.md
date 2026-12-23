@@ -37,7 +37,7 @@ Only facts from this section may appear in generated documents.
 | Field     | Value                              |
 |-----------|-------------------------------------|
 | Name      | Candidate Name                    |
-| DOB       | 22.05.1997                         |
+| DOB       | 01.01.1990                         |
 | Address   | Example Street, 12345 City    |
 | Relocation| Ready to relocate anywhere in Germany |
 | Phone     | +123456789                  |
@@ -120,7 +120,7 @@ When generating LaTeX code (for `.tex` CVs or Cover Letters), AI models **must**
    - **NEVER invent** certifications that are not in the verified profile.
 
 6. **Work Experience Formatting Standard**:
-   - **Company & Date Alignment**: ALWAYS one left-aligned line per role: `\textbf{Company Name}, City | \textit{Job Title} | Jan 2020 -- Mär 2023` (German) or `Jan 2020 -- Mar 2023` (English). One localised Month Year format everywhere; never numeric `MM.YYYY`, `2019-01`, `01/2019` or `January '19`. The header date of birth keeps `Geb. 22.05.1997` / `Born 22.05.1997`. NEVER use `\hfill` for dates or locations; right-aligned dates extract out of order in ATS parsers.
+   - **Company & Date Alignment**: ALWAYS one left-aligned line per role: `\textbf{Company Name}, City | \textit{Job Title} | Jan 2020 -- Mär 2023` (German) or `Jan 2020 -- Mar 2023` (English). One localised Month Year format everywhere; never numeric `MM.YYYY`, `2019-01`, `01/2019` or `January '19`. The header date of birth keeps `Geb. 01.01.1990` / `Born 01.01.1990`. NEVER use `\hfill` for dates or locations; right-aligned dates extract out of order in ATS parsers.
    - **Exact Headline**: The header headline uses the exact job title from the posting, with gender markers like `(m/w/d)` stripped. Never change past job titles in work history and never add seniority.
    - **Spacing Between Jobs**: Add `\vspace{5pt}` after each company itemize list so entries never crowd into each other.
    - **Categorized Bullet Points**: Prefix items with bold skill headers, e.g. `\item \textbf{CI/CD \& Monitoring}: ...`.

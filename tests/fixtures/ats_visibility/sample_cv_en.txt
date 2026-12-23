@@ -1,7 +1,7 @@
 Test Candidate
 Cloud Engineer
 Musterstraße 1, 10115 Berlin +49 30 1234567 test.candidate@example.org
-linkedin.com/in/test-candidate | github.com/test-candidate | Born 22.05.1997
+linkedin.com/in/test-candidate | github.com/test-candidate | Born 01.01.1990
 
 Professional Summary
 Cloud Engineer with hands-on experience in Python, FastAPI, Docker, Kubernetes, Terraform, AWS, Linux and

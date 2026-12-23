@@ -106,10 +106,10 @@ def test_load_template_conditional_links_and_metadata(monkeypatch):
             "name": "Test Person",
             "email": "test@example.org",
             "phone": "+49 123 456",
-            "location": "Musterstraße 1, 45144 Essen",
+            "location": "Musterstraße 1, 10115 Berlin",
             "linkedin_url": "",
             "github_url": "https://github.com/testperson",
-            "dob": "22.05.1997",
+            "dob": "01.01.1990",
         }
     }
     tex = _load_template(
@@ -117,7 +117,7 @@ def test_load_template_conditional_links_and_metadata(monkeypatch):
     )
     assert "Test Person" in tex
     assert "Musterstraße 1" in tex  # street stays
-    assert "Geb. 22.05.1997" in tex  # Geb. stays
+    assert "Geb. 01.01.1990" in tex  # Geb. stays
     assert "github.com/testperson" in tex
     assert "linkedin" not in tex.lower()
     assert r"\href{https://}{}" not in tex
@@ -164,15 +164,15 @@ def test_sanitizer_never_renames_degrees(tmp_path):
 GOOD_CV_TEXT = """
 Test Candidate
 DevOps Engineer | Linux, Docker, CI/CD
-Musterstraße 1, 45144 Essen | +49 123 456789 | test.candidate@example.org
-linkedin.com/in/test-candidate | github.com/test-candidate | Geb. 22.05.1997
+Musterstraße 1, 10115 Berlin | +49 123 456789 | test.candidate@example.org
+linkedin.com/in/test-candidate | github.com/test-candidate | Geb. 01.01.1990
 Profil
 DevOps Engineer mit Erfahrung in Linux, Docker und CI/CD Automatisierung
 und Container Umgebungen auf Linux Servern in Produktion.
 Technische Kenntnisse
 Container und DevOps: Docker, Kubernetes, Terraform, Jenkins, GitLab CI
 Berufserfahrung
-Beispiel GmbH, Essen | DevOps Engineer | Nov 2025 -- Okt 2026
+Beispiel GmbH, Berlin | DevOps Engineer | Nov 2025 -- Okt 2026
 Docker Laufzeitumgebungen betrieben und GitLab CI Pipelines aufgebaut.
 Ausgewählte Projekte
 Karriere-Pipeline | github.com/test-candidate/karriere-pipeline
@@ -192,7 +192,7 @@ def test_validate_cv_text_passes_good_cv():
         name="Test Candidate",
         email="test.candidate@example.org",
         phone="+49 123 456789",
-        location="Musterstraße 1, 45144 Essen",
+        location="Musterstraße 1, 10115 Berlin",
         headline="DevOps Engineer",
         language="de",
         keywords=["Docker", "CI/CD", "Kubernetes"],
