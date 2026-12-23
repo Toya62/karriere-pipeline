@@ -1,0 +1,20 @@
+{
+  "personal_info": {
+    "name": "Test Candidate",
+    "email": "test.candidate@example.org",
+    "phone": "+49 30 1234567",
+    "location": "Musterstraße 1, 10115 Berlin",
+    "linkedin_url": "linkedin.com/in/test-candidate",
+    "github_url": "github.com/test-candidate",
+    "dob": "22.05.1997"
+  },
+  "skills": {
+    "languages": ["Python", "SQL", "Bash", "C++"],
+    "backend": ["FastAPI", "Flask", "REST APIs", "GraphQL", "Microservices", "PostgreSQL", "Redis"],
+    "devops": ["Docker", "Kubernetes", "Terraform", "GitLab CI", "Jenkins", "CI/CD", "Linux", "Git"],
+    "cloud": ["AWS", "S3", "Lambda", "IAM", "CloudWatch"],
+    "observability": ["Prometheus", "Grafana", "Splunk", "ELK"],
+    "security": ["OWASP", "SIEM", "Firewalls"]
+  },
+  "experience_summary": "Cloud engineer focused on Python services, Docker, Kubernetes and CI/CD on AWS."
+}

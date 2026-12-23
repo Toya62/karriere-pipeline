@@ -162,23 +162,23 @@ def test_sanitizer_never_renames_degrees(tmp_path):
 
 
 GOOD_CV_TEXT = """
-Toyanath Pandey
+Test Candidate
 DevOps Engineer | Linux, Docker, CI/CD
-Kerckhoffstraße 146, 45144 Essen | +49 159 063 77419 | pandeytoya22@gmail.com
-linkedin.com/in/pandeytoya | github.com/Toya62 | Geb. 22.05.1997
+Musterstraße 1, 45144 Essen | +49 123 456789 | test.candidate@example.org
+linkedin.com/in/test-candidate | github.com/test-candidate | Geb. 22.05.1997
 Profil
 DevOps Engineer mit Erfahrung in Linux, Docker und CI/CD Automatisierung
 und Container Umgebungen auf Linux Servern in Produktion.
 Technische Kenntnisse
 Container und DevOps: Docker, Kubernetes, Terraform, Jenkins, GitLab CI
 Berufserfahrung
-Hochschule Koblenz, Koblenz | Wissenschaftlicher Mitarbeiter | 11.2025 -- 10.2026
+Beispiel GmbH, Essen | DevOps Engineer | Nov 2025 -- Okt 2026
 Docker Laufzeitumgebungen betrieben und GitLab CI Pipelines aufgebaut.
 Ausgewählte Projekte
-Karriere-Pipeline | github.com/Toya62/karriere-pipeline
+Karriere-Pipeline | github.com/test-candidate/karriere-pipeline
 Ausbildung
-Technische Universität Ilmenau | M.Sc. Computer and Systems Engineering | 10.2021 -- 02.2025
-Lovely Professional University | B.Tech Computer Science and Engineering | 08.2017 -- 06.2021
+Technische Universität Musterstadt | M.Sc. Computer and Systems Engineering | Okt 2021 -- Feb 2025
+Muster University | B.Tech Computer Science and Engineering | Aug 2017 -- Jun 2021
 Zertifizierungen
 AWS Certified Security - Specialty (aktiv)
 Sprachen
@@ -189,9 +189,11 @@ Englisch: C1 (Fließend) | Deutsch: B2 (aktiv in Entwicklung)
 def test_validate_cv_text_passes_good_cv():
     errors = validate_cv_text(
         GOOD_CV_TEXT,
-        name="Toyanath Pandey",
-        email="pandeytoya22@gmail.com",
-        phone="+49 159 063 77419",
+        name="Test Candidate",
+        email="test.candidate@example.org",
+        phone="+49 123 456789",
+        location="Musterstraße 1, 45144 Essen",
+        headline="DevOps Engineer",
         language="de",
         keywords=["Docker", "CI/CD", "Kubernetes"],
         page_count=2,
@@ -200,15 +202,15 @@ def test_validate_cv_text_passes_good_cv():
 
 
 def test_validate_cv_text_catches_failures(caplog):
-    bad = GOOD_CV_TEXT.replace("pandeytoya22@gmail.com", "wrong@example.org")
+    bad = GOOD_CV_TEXT.replace("test.candidate@example.org", "wrong@example.org")
     bad = bad.replace("Kubernetes", "Containers")
     bad += "\nExample Company A {{USER_NAME}}\n"
     with caplog.at_level("WARNING"):
         errors = validate_cv_text(
             bad,
-            name="Toyanath Pandey",
-            email="pandeytoya22@gmail.com",
-            phone="+49 159 063 77419",
+            name="Test Candidate",
+            email="test.candidate@example.org",
+            phone="+49 123 456789",
             language="de",
             keywords=["Kubernetes"],
             page_count=3,
@@ -223,13 +225,13 @@ def test_validate_cv_text_catches_failures(caplog):
 
 def test_validate_cv_text_missing_heading_and_date():
     errors = validate_cv_text(
-        "Toyanath Pandey " + "word " * 100,
-        name="Toyanath Pandey",
+        "Test Candidate " + "word " * 100,
+        name="Test Candidate",
         language="de",
     )
     joined = " ".join(errors)
     assert "Berufserfahrung" in joined
-    assert "MM.YYYY" in joined
+    assert "Month Year" in joined
 
 
 def test_compile_refuses_placeholder_template(tmp_path):
@@ -268,6 +270,12 @@ def test_generation_prompt_exact_degrees_and_structure():
     assert "hyphenpenalty" in prompt
     assert "Zertifizierungen" in prompt
     assert "Headline" in prompt
+    # exact target-role headline + one Month Year format
+    assert "DevOps Engineer" in prompt
+    assert "Headline (MANDATORY)" in prompt
+    assert "never add seniority" in prompt
+    assert "Jan 2020 -- Mär 2023" in prompt
+    assert "MM.YYYY" not in prompt
 
 
 def test_english_cv_dates_accepted_and_prompt_consistent():
@@ -282,12 +290,15 @@ def test_english_cv_dates_accepted_and_prompt_consistent():
         candidate_profile="profile",
         user_id=42,
     )
-    assert "10.2025 -- 09.2026" in en_prompt
-    assert "Oct 2025 -- Sep 2026" not in en_prompt
+    assert "Oct 2025 -- Sep 2026" in en_prompt
+    assert "Jan 2020 -- Mar 2023" in en_prompt
+    assert "MM.YYYY" not in en_prompt
+    assert "10.2025 -- 09.2026" not in en_prompt
 
     en_cv = (
         "Jane Doe\n"
-        "jane@example.org | +49 170 1234567\n"
+        "Backend Engineer | Python, FastAPI, Docker\n"
+        "Musterstraße 1, 10115 Berlin | +49 170 1234567 | jane@example.org\n"
         "Professional Summary\n"
         "Backend engineer building Python services and APIs in production.\n"
         "Technical Skills\n"
@@ -306,21 +317,43 @@ def test_english_cv_dates_accepted_and_prompt_consistent():
             name="Jane Doe",
             email="jane@example.org",
             phone="+49 170 1234567",
+            location="Musterstraße 1, 10115 Berlin",
+            headline="Backend Engineer",
             language="en",
             keywords=["Python", "FastAPI", "Docker"],
             page_count=2,
         )
         == []
     )
-    # German CVs must still enforce numeric MM.YYYY dates.
-    de_cv_with_en_date = en_cv.replace("Professional Summary", "Profil").replace(
-        "Technical Skills", "Technische Kenntnisse"
-    ).replace("Work Experience", "Berufserfahrung").replace(
-        "Education", "Ausbildung"
-    ).replace("Languages", "Sprachen")
+
+    # Mixed numeric/slash/apostrophe formats must fail validation (never silent).
+    mixed_en = en_cv.replace("Oct 2025 -- Sep 2026", "2025-10 -- 2026-09").replace(
+        "Oct 2021 -- Feb 2024", "01/2024"
+    )
+    mixed_errors = validate_cv_text(mixed_en, language="en", keywords=[])
+    assert any("date format" in err for err in mixed_errors)
+    apostrophe = en_cv.replace("Oct 2025 -- Sep 2026", "October '25 -- September '26")
     assert any(
-        "MM.YYYY" in err
-        for err in validate_cv_text(de_cv_with_en_date, language="de")
+        "date format" in err
+        for err in validate_cv_text(apostrophe, language="en", keywords=[])
+    )
+
+    # German CVs use German month names; English month abbreviations are flagged.
+    de_cv = (
+        en_cv.replace("Backend Engineer | Python", "Backend Engineer | Python")
+        .replace("Professional Summary", "Profil")
+        .replace("Technical Skills", "Technische Kenntnisse")
+        .replace("Work Experience", "Berufserfahrung")
+        .replace("Education", "Ausbildung")
+        .replace("Languages", "Sprachen")
+        .replace("Oct 2025 -- Sep 2026", "Okt 2025 -- Sep 2026")
+        .replace("Oct 2021 -- Feb 2024", "Okt 2021 -- Feb 2024")
+    )
+    assert validate_cv_text(de_cv, language="de", keywords=[]) == []
+    de_with_english_month = de_cv.replace("Okt 2025 -- Sep 2026", "Oct 2025 -- Sep 2026")
+    assert any(
+        "date format" in err
+        for err in validate_cv_text(de_with_english_month, language="de", keywords=[])
     )
 
 

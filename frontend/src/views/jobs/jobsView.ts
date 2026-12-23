@@ -16,7 +16,7 @@ import { filterJobs, jobDate, selectJobs } from "./filters";
 import { computeWindow } from "./virtualTable";
 import { ensureDescription } from "./description";
 import { flattenResult, isSuccessStatus } from "./jobGenDrawer";
-import { normalizePdfHref } from "./generationState";
+import { collectGenWarnings, normalizePdfHref } from "./generationState";
 import {
   notifyApplicationGenerated,
   onApplicationGenerated,
@@ -438,6 +438,14 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
             coverPath: flat.cover_path,
             message: flat.message || "Generated successfully!",
           });
+          const warnings = collectGenWarnings(flat);
+          if (warnings.length) {
+            statusEl.classList.add("kjc-status-warning");
+            statusEl.textContent = `ATS keyword check: ${warnings.join(" ")}`;
+          } else if (statusEl.classList.contains("kjc-status-warning")) {
+            statusEl.classList.remove("kjc-status-warning");
+            statusEl.textContent = "";
+          }
           notifyApplicationGenerated({
             company: String(res.company || ""),
             position: String(res.position || ""),
@@ -460,6 +468,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
           // Bug #1: the error state used to be deleted after 6s, silently
           // resetting the button to "Queue CV". It now persists until the
           // user retries, and the reason + last provider error stay visible.
+          statusEl.classList.remove("kjc-status-warning");
           statusEl.textContent = `AI generation failed for ${res.company || "this job"}: ${genErrorShortText(reason, message)} - ${message}`;
         }
       } catch {
@@ -502,6 +511,11 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
           coverPath: resp.cover_path,
           message: resp.message || "Application already exists.",
         });
+        const existingWarnings = collectGenWarnings(resp);
+        if (existingWarnings.length) {
+          statusEl.classList.add("kjc-status-warning");
+          statusEl.textContent = `ATS keyword check: ${existingWarnings.join(" ")}`;
+        }
         notifyApplicationGenerated({
           company: String(job.company ?? ""),
           position: String(job.title ?? ""),

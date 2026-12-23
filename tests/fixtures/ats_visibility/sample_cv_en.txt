@@ -1,0 +1,44 @@
+Test Candidate
+Cloud Engineer
+Musterstraße 1, 10115 Berlin +49 30 1234567 test.candidate@example.org
+linkedin.com/in/test-candidate | github.com/test-candidate | Born 22.05.1997
+
+Professional Summary
+Cloud Engineer with hands-on experience in Python, FastAPI, Docker, Kubernetes, Terraform, AWS, Linux and
+CI/CD. Builds reliable REST APIs and automated pipelines.
+
+Technical Skills
+• Languages: Python, SQL, Bash, C++
+• Backend: FastAPI, Flask, REST APIs, GraphQL, Microservices, PostgreSQL, Redis
+• DevOps & Cloud: Docker, Kubernetes, Terraform, GitLab CI, Jenkins, CI/CD, Linux, Git, AWS, S3,
+Lambda, IAM, CloudWatch
+• Observability & Security: Prometheus, Grafana, Splunk, ELK, OWASP, SIEM, Firewalls
+
+Work Experience
+Nordlicht Systems GmbH, Berlin, Germany | Cloud Engineer | Jan 2023 – Present
+• Backend: Built FastAPI services with PostgreSQL and Redis in Docker on AWS.
+• Infrastructure: Deployed Kubernetes workloads with Terraform and GitLab CI pipelines.
+• Observability: Added Prometheus and Grafana monitoring for CI/CD deployments.
+Hanseatic Data Labs, Hamburg, Germany | Junior Software Engineer | Jun 2021 – Dec 2022
+• APIs: Developed REST APIs with Python, Flask and SQL.
+• Testing: Wrote automated tests and documented deployment steps.
+
+Selected Projects
+Open Deployment Toolkit | github.com/test-candidate/deploy-toolkit
+Python, Docker, Terraform, CI/CD
+Small toolkit that packages services and runs automated deployment checks.
+
+Education
+Technische Universität Musterstadt, Berlin, Germany | M.Sc. Computer and Systems Engineering | Oct 2021
+– Feb 2025
+• Thesis: Evaluation of container orchestration strategies.
+• Coursework: Distributed Systems, Software Architecture.
+Muster University, Berlin, Germany | B.Tech Computer Science and Engineering | Aug 2017 – Jun 2021
+
+Certifications
+• AWS Certified Cloud Practitioner (active)
+
+Languages
+English: C1 (Fluent) | German: B2 (Active Development)
+
+

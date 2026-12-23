@@ -24,9 +24,13 @@ import src.config as config
 from src.generators.cv_template import (
     ARCHETYPE_HEADLINES,
     _escape_latex as _escape_latex_text,
+    clean_job_title_for_headline,
     ensure_ats_tex_guard,
+    ensure_cv_headline,
     inject_contact_links,
     inject_pdf_metadata,
+    normalize_cv_dates,
+    resolve_cv_headline,
 )
 
 logger = get_logger("application_generator")
@@ -122,12 +126,15 @@ def _load_template(
     candidate_dict: dict | None = None,
     user_id: int = 1,
     language: str = "de",
+    headline: str | None = None,
 ) -> str:
     """Load a LaTeX template and inject user data.
 
     Non-admin tenant users (user_id > 1) always load generic templates from
     templates_example/ (unless KARRIERE_TEMPLATES_DIR is explicitly set) so
     the admin's private templates/ never leak into other users' CVs.
+    When ``headline`` is given it becomes the target-role headline; otherwise
+    the candidate headline or archetype headline is used as before.
     """
     env_templates_dir = os.environ.get("KARRIERE_TEMPLATES_DIR")
     if env_templates_dir:
@@ -207,7 +214,8 @@ def _load_template(
         content = content.replace('{{USER_STREET}}', _escape_latex_text(loc))
         content = content.replace('{{USER_ZIP_CITY}}', '')
 
-    headline = str(p_info.get("headline") or ARCHETYPE_HEADLINES.get(filename, "Software Engineer"))
+    if headline is None:
+        headline = str(p_info.get("headline") or ARCHETYPE_HEADLINES.get(filename, "Software Engineer"))
     content = content.replace('{{USER_HEADLINE}}', _escape_latex_text(headline))
     content = inject_contact_links(content, linkedin, github)
     doc_kind = "Cover Letter" if filename.startswith("cl_") else "CV"
@@ -238,6 +246,9 @@ def _load_template(
             .replace("Muttersprache", "Native")
         )
 
+    # One consistent date format everywhere: localised short Month Year.
+    content = normalize_cv_dates(content, language)
+
     return content
 
 
@@ -259,10 +270,14 @@ def _build_generation_prompt(
     agents_rules: str,
     candidate_profile: str,
     user_id: int = 1,
+    headline: str | None = None,
 ) -> str:
     """Build the deep ATS-tailored generation prompt for Gemini."""
 
     today_str = datetime.now().strftime("%d. %B %Y") if language == "de" else datetime.now().strftime("%d %B %Y")
+    if headline is None:
+        headline = clean_job_title_for_headline(position)
+    headline_instruction = headline or "the template archetype headline"
 
     if language == "en":
         lang_contract = """=== CRITICAL LANGUAGE CONTRACT (DOCUMENT LANGUAGE: ENGLISH) ===
@@ -274,14 +289,15 @@ def _build_generation_prompt(
   * Use `\\section{Education}` (NEVER `\\section{Ausbildung}`)
   * Use `\\section{Technical Skills}` (NEVER `\\section{Technische Kenntnisse}`)
   * Use `\\section{Certifications}` and `\\section{Languages}` as separate sections
-- All bullet points, summary descriptions, project descriptions, coursework highlights, degree labels, dates/months, and locations MUST be in fluent English (e.g., 'Germany' instead of 'Deutschland', '10.2025 -- 09.2026', 'Research Assistant', 'Working Student'). Keep dates in MM.YYYY format for ATS parsing.
+- All bullet points, summary descriptions, project descriptions, coursework highlights, degree labels, dates/months, and locations MUST be in fluent English (e.g., 'Germany' instead of 'Deutschland', 'Oct 2025 -- Sep 2026', 'Research Assistant', 'Working Student'). Use one date format everywhere: localised short Month Year, e.g. 'Jan 2020 -- Mar 2023'. Never use 01.2020, 2019-01, January '19 or 01/2019.
 - For language proficiencies: use `English: C1 (Fluent) | German: B2 (Active Development)`.
 - ABSOLUTELY NO German words, phrases, or German section headers may appear in the English documents."""
     else:
         lang_contract = """=== LANGUAGE CONTRACT (DOCUMENT LANGUAGE: GERMAN) ===
 - Both CV and Cover Letter must be written in professional German.
 - Keep standard German section headings: Profil, Technische Kenntnisse, Berufserfahrung, Ausgewählte Projekte, Ausbildung, Zertifizierungen, Sprachen.
-- For language proficiencies: use `Englisch: C1 (Fließend) | Deutsch: B2 (aktiv in Entwicklung)`."""
+- For language proficiencies: use `Englisch: C1 (Fließend) | Deutsch: B2 (aktiv in Entwicklung)`.
+- Use one date format everywhere: localised short Month Year, e.g. 'Jan 2020 -- Mär 2023'. Never use 01.2020, 2019-01, January '19 or 01/2019."""
 
     if user_id > 1:
         step2_experience = """  - **Work Experience Depth & Bullets (EXPAND on Page 1 - MANDATORY)**:
@@ -344,16 +360,18 @@ Today's Date: {today_str}
 
 === ATS OPTIMIZATION STRATEGY (CRITICAL FOR INTERVIEW CONVERSION) ===
 
-**Step 1 - ATS Keyword Extraction**: Before writing, mentally extract the Top 10-15 hard skill keywords and
-the Top 5 soft skill phrases from the job description above. These MUST appear naturally in both documents.
+**Step 1 - ATS Keyword Extraction**: Before writing, extract the Top 10-15 hard skill keywords and
+the Top 5 soft skill phrases from the job description above. Use roughly 25-35 distinct relevant posting
+terms verbatim in the CV, only where the verified candidate profile supports them. Never add a keyword
+the candidate cannot back up. Never use white text, hidden text, keyword lists, tables or icons.
 
 **Step 2 - CV Tailoring & Strict 2-Page Layout Architecture**:
   - **Kurzprofil/Summary (REWRITE)**: Write a 2-3 sentence summary that directly addresses the job's #1 requirement
     using only verified facts from the profile. Mirror relevant JD terminology without claiming unverified experience.
-  - **Headline**: Directly under the candidate name, one headline line naming the target role and 2-3 core tools, e.g. `DevOps Engineer | Linux, Docker, CI/CD`. Replace the template headline; never leave the generic archetype headline when the job title differs.
+  - **Headline (MANDATORY)**: Directly under the candidate name, use exactly this target-role headline: `{headline_instruction}` (plus 2-3 verified core tools only if they fit the same line). This is the target-role headline only: never change past job titles in work history and never add seniority the candidate does not hold. Strip gender markers like (m/w/d). If the posting title was missing or junk, keep the template archetype headline.
   - **Skills Matrix (REORDER, directly after Profil)**: The Technical Skills section goes immediately after the summary, before work experience. Place the employer's requested tools FIRST in each skill category line.
     Example: If JD says "Kubernetes, Docker, Terraform" → list them first under DevOps & Cloud.
-  - **Role Lines (LEFT-ALIGNED)**: Each role is one left-aligned line: `\\textbf{{Company}}, City | \\textit{{Job Title}} | MM.YYYY -- MM.YYYY`. NEVER use `\\hfill` for dates or locations; right-aligned dates extract out of order in ATS parsers. Same rule for education and project lines.
+  - **Role Lines (LEFT-ALIGNED)**: Each role is one left-aligned line: `\\textbf{{Company}}, City | \\textit{{Job Title}} | Jan 2020 -- Mar 2023`. NEVER use `\\hfill` for dates or locations; right-aligned dates extract out of order in ATS parsers. Same rule for education and project lines.
   - **No Hyphenation**: Keep `\\hyphenpenalty=10000` and `\\raggedright` in the preamble/body. Hyphenated compounds glue together in PDF text extraction and break keyword matching. Also avoid suspended-hyphen compounds such as `Backend- und API-Entwicklung`; write both words out.
 {step2_experience}
 
@@ -565,7 +583,11 @@ def generate_application(
         "meta_path": "",
         "ats_keywords": [],
         "summary": "",
-        "error": ""
+        "error": "",
+        "headline": "",
+        "headline_source": "",
+        "keyword_coverage": None,
+        "warnings": [],
     }
 
     cand_dict = candidate_profile if isinstance(candidate_profile, dict) else None
@@ -586,12 +608,21 @@ def generate_application(
             language = _detect_language(position, description)
         logger.info(f"Generating application: {company} - {position} [lang={language}]")
 
-        # 2. Select template archetype
+        # 2. Select template archetype and resolve one target-role headline
         archetype = _select_template_archetype(position, description)
         cv_template_file = TEMPLATE_ARCHETYPES[archetype]["cv"]
         cl_template_file = f"cl_template_{language}.tex"
 
-        cv_template = _load_template(cv_template_file, cand_dict, user_id=user_id, language=language)
+        cand_personal = cand_dict.get("personal_info", {}) if isinstance(cand_dict, dict) else {}
+        fallback_headline = str(
+            cand_personal.get("headline")
+            or ARCHETYPE_HEADLINES.get(cv_template_file, "Software Engineer")
+        )
+        headline, headline_source = resolve_cv_headline(position, fallback_headline)
+
+        cv_template = _load_template(
+            cv_template_file, cand_dict, user_id=user_id, language=language, headline=headline
+        )
         cl_template = _load_template(cl_template_file, cand_dict, user_id=user_id, language=language)
         agents_rules = _load_agents_md()
 
@@ -606,6 +637,7 @@ def generate_application(
             agents_rules=agents_rules if user_id <= 1 else "Preserve strict factual accuracy according to the Candidate Profile. Never invent unverified employers, degrees, dates, achievements, or skills.",
             candidate_profile=cand_ctx,
             user_id=user_id,
+            headline=headline,
         )
 
         gemini_result = _call_gemini(prompt, user_id=user_id)
@@ -620,13 +652,17 @@ def generate_application(
             result["error"] = "Gemini returned empty CV or Cover Letter content"
             return result
 
-        # Deterministic ATS guards on AI output: PDF metadata and the
-        # no-hyphenation preamble, regardless of what the model emitted.
-        p_info = cand_dict.get("personal_info", {}) if isinstance(cand_dict, dict) else {}
+        # Deterministic ATS guards on AI output: exact target-role headline,
+        # one date format, PDF metadata and the no-hyphenation preamble,
+        # regardless of what the model emitted.
+        p_info = cand_personal
         cand_name = str(p_info.get("name") or (config.PERSONAL_NAME if user_id <= 1 else "") or "")
         cand_email = str(p_info.get("email") or (config.PERSONAL_EMAIL if user_id <= 1 else "") or "")
         cand_phone = str(p_info.get("phone") or (config.PERSONAL_PHONE if user_id <= 1 else "") or "")
+        cand_location = str(p_info.get("location") or (config.PERSONAL_LOCATION if user_id <= 1 else "") or "")
         cv_title = f"{cand_name} - {position}" if cand_name else position
+        cv_tex = ensure_cv_headline(cv_tex, headline)
+        cv_tex = normalize_cv_dates(cv_tex, language)
         cv_tex = ensure_ats_tex_guard(inject_pdf_metadata(cv_tex, cand_name, cv_title))
         cover_tex = ensure_ats_tex_guard(
             inject_pdf_metadata(cover_tex, cand_name, f"{cand_name} - {company}" if cand_name else company)
@@ -635,9 +671,13 @@ def generate_application(
             "name": cand_name,
             "email": cand_email,
             "phone": cand_phone,
+            "location": cand_location,
+            "headline": headline,
             "language": language,
             "keywords": ats_keywords,
         }
+        result["headline"] = headline
+        result["headline_source"] = headline_source
 
         # 4. Write files to applications/ (partitioned by user_id for multi-tenancy)
         today = datetime.now().strftime("%Y-%m-%d")
@@ -680,8 +720,12 @@ def generate_application(
             "status": "generated",
             "cv_file": f"{base_name}_cv.tex",
             "cover_file": f"{base_name}_cover.tex",
+            "headline": headline,
+            "headline_source": headline_source,
             "ats_keywords": ats_keywords,
             "tailoring_summary": tailoring_summary,
+            "keyword_coverage": None,
+            "warnings": [],
             "notes": f"ATS-tailored via Gemini. Archetype: {used_archetype}. Keywords: {', '.join(ats_keywords[:8])}"
         }
 
@@ -744,6 +788,49 @@ def generate_application(
             result["summary"] = tailoring_summary
             logger.error(f"  ✗ {result['error']}")
             return result
+
+        # 7. Deterministic ATS keyword coverage (warning only, never silent).
+        try:
+            from src.generators.ats_validation import extract_pdf_text
+            from src.generators.keyword_coverage import (
+                compute_keyword_coverage,
+                latex_to_plain_text,
+            )
+
+            if cv_pdf_path:
+                cv_text, _ = extract_pdf_text(cv_pdf_path)
+            else:
+                cv_text = latex_to_plain_text(cv_tex)
+            profile_for_coverage = cand_dict if cand_dict else config.load_candidate_profile()
+            coverage = compute_keyword_coverage(
+                cv_text=cv_text,
+                description=description,
+                position=position,
+                candidate_profile=profile_for_coverage,
+            )
+        except Exception as cov_err:
+            logger.error(f"  ✗ Keyword coverage check failed for {company}: {cov_err}")
+            coverage = {
+                "target_min": 25,
+                "target_max": 35,
+                "posting_term_count": 0,
+                "matched_count": 0,
+                "missing_count": 0,
+                "coverage_ratio": 0.0,
+                "matched_terms": [],
+                "missing_terms": [],
+                "suggested_from_profile": [],
+                "status": "error",
+                "warnings": [f"Keyword coverage check failed: {cov_err}"],
+            }
+        result["keyword_coverage"] = coverage
+        result["warnings"] = list(coverage.get("warnings") or [])
+        meta["keyword_coverage"] = coverage
+        meta["warnings"] = result["warnings"]
+        with open(meta_path, 'w', encoding='utf-8') as f:
+            json.dump(meta, f, indent=2, ensure_ascii=False)
+        for warning in result["warnings"]:
+            logger.warning(f"  ! ATS keyword coverage: {warning}")
 
         result["success"] = True
         result["ats_keywords"] = ats_keywords
