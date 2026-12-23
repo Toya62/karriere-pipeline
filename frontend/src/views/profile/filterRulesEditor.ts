@@ -62,11 +62,12 @@ export function renderFilterRulesEditor(
     placeholder: string,
     countLabel: string
   ): string {
+    const countLabelText = tags.length === 1 ? countLabel.replace(/s$/, "") : countLabel;
     return `
       <div class="kjc-rule-group">
         <div class="kjc-rule-group-head">
           <span class="kjc-rule-label">${label}</span>
-          <span class="kjc-rule-count">${tags.length} ${countLabel}</span>
+          <span class="kjc-rule-count">${tags.length} ${countLabelText}</span>
         </div>
         <div class="kjc-tags-container">
           ${tags.map((tag) => tagPill(tag, category, tone)).join("")}
@@ -120,7 +121,7 @@ export function renderFilterRulesEditor(
         ${tagGroup(
           "target_titles",
           "Target job titles",
-          "Queried across LinkedIn, Bundesagentur, StepStone and XING.",
+          "Used to search connected job portals for matching roles.",
           rules.target_titles,
           "primary",
           "+ Add title (press Enter)",

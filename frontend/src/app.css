@@ -4614,6 +4614,18 @@ textarea:focus {
     overflow-x: auto;
     min-width: 780px;
   }
+  /* With no rows, keep the empty/error message centered in the screen instead
+     of inside the 780px table canvas. */
+  #crm-panel .kjc-grid.kjc-grid--empty {
+    overflow-x: hidden;
+  }
+  #crm-panel .kjc-grid.kjc-grid--empty .kjc-viewport {
+    min-width: 0;
+    overflow-x: hidden;
+  }
+  #crm-panel .kjc-grid.kjc-grid--empty .kjc-grid-head {
+    display: none !important;
+  }
   #crm-panel .kjc-grid-head {
     min-width: 780px;
   }

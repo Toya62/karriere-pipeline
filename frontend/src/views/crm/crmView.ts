@@ -165,6 +165,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
   let statusFilter = statusParam;
   let allRecords: TrackerRecord[] = [];
   let currentRecords: TrackerRecord[] = [];
+  let loadError = "";
   const selected = new Set<string>();
   // Bug #3: per-column "Show more" limits for the Kanban board - the board
   // used to hard-cap every column at 40 cards with no way to reach the rest
@@ -526,9 +527,28 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
   // --- rendering ---------------------------------------------------------
 
   function applyWindow(): void {
-    viewport.style.setProperty("--kjc-rows-height", `${currentRecords.length * CRM_ROW_HEIGHT}px`);
+    // Keep enough height for the empty or error state so copy and buttons are never clipped.
+    viewport.style.setProperty("--kjc-rows-height", `${currentRecords.length === 0 ? 320 : currentRecords.length * CRM_ROW_HEIGHT}px`);
+    gridEl.classList.toggle("kjc-grid--empty", currentRecords.length === 0);
     if (currentRecords.length === 0) {
       spacer.style.height = "0px";
+      if (loadError) {
+        rowsEl.innerHTML = `
+          <div class="kjc-empty-state kjc-crm-empty" role="alert">
+            <div class="kjc-crm-empty-icon" aria-hidden="true">${renderIcon("FileText", { size: 22 })}</div>
+            <h3>Could not load applications</h3>
+            <p>${escapeHtml(loadError)}</p>
+            <button id="kjc-crm-empty-retry" type="button" class="kjc-btn kjc-btn-primary">Retry</button>
+          </div>
+        `;
+        rowsEl.querySelector("#kjc-crm-empty-retry")?.addEventListener("click", () => {
+          loadError = "";
+          statusEl.textContent = "";
+          delete statusEl.dataset.tone;
+          void loadRecords();
+        });
+        return;
+      }
       const activeFilters: string[] = [];
       if (state.loc) activeFilters.push(`location "${escapeHtml(state.loc)}"`);
       if (state.q) activeFilters.push(`query "${escapeHtml(state.q)}"`);
@@ -1264,15 +1284,26 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     }
     try {
       allRecords = await api.tracker();
-      if (!silent) statusEl.textContent = "";
+      loadError = "";
+      if (!silent) {
+        statusEl.textContent = "";
+        delete statusEl.dataset.tone;
+      }
       refreshStatusFilter();
       paint(true);
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
       if (allRecords.length === 0) {
         allRecords = [];
         currentRecords = [];
-        statusEl.textContent = `Failed to load CRM: ${error instanceof Error ? error.message : String(error)}`;
+        loadError = message;
+        statusEl.textContent = `Failed to load CRM: ${message}`;
+        statusEl.dataset.tone = "error";
         renderStageSummary();
+        paint(true);
+      } else if (!silent) {
+        statusEl.textContent = `Failed to refresh CRM: ${message}`;
+        statusEl.dataset.tone = "error";
       }
     }
   }

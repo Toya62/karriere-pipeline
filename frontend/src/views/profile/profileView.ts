@@ -8,6 +8,9 @@ import { mountResumeUploader } from "./resumeUploader";
 import { renderFilterRulesEditor } from "./filterRulesEditor";
 import { renderAiKeysManager } from "./aiKeysManager";
 
+const PROFILE_NAME_PLACEHOLDER = /^your(\s+full)?\s+name$/i;
+const PROFILE_EMAIL_PLACEHOLDER = /^your\.email@example\.com$/i;
+
 export interface ProfileCompletenessInput {
   personal_info?: { name?: string | null; email?: string | null };
   education?: unknown[];
@@ -45,6 +48,10 @@ export function computeProfileCompleteness(
       ? value.some((item) => String(item ?? "").trim().length > 0)
       : String(value ?? "").trim().length > 0
   );
+  const rawName = String(personal.name || "").trim();
+  const rawEmail = String(personal.email || "").trim();
+  const hasName = Boolean(rawName && !PROFILE_NAME_PLACEHOLDER.test(rawName));
+  const hasEmail = Boolean(rawEmail && !PROFILE_EMAIL_PLACEHOLDER.test(rawEmail));
   const rules = p.filter_rules || {};
   const hasRules = Boolean(
     (Array.isArray(rules.target_titles) && rules.target_titles.length > 0) ||
@@ -53,7 +60,7 @@ export function computeProfileCompleteness(
   );
 
   const checks: Array<{ label: string; done: boolean }> = [
-    { label: "contact details", done: Boolean(personal.name || personal.email) },
+    { label: "contact details", done: hasName || hasEmail },
     { label: "education", done: Array.isArray(p.education) && p.education.length > 0 },
     { label: "work experience", done: Array.isArray(p.experience) && p.experience.length > 0 },
     { label: "skills", done: hasSkills },
@@ -91,7 +98,13 @@ export async function mountProfileView(root: HTMLElement): Promise<void> {
   if (!container) return;
 
   try {
-    const profile: CandidateProfileResponse = await api.candidateProfile();
+    // Load the rules in parallel so the completeness meter counts them on first paint.
+    const [profileRes, rulesRes] = await Promise.allSettled([api.candidateProfile(), api.getFilterRules()]);
+    if (profileRes.status === "rejected") throw profileRes.reason;
+    const profile: CandidateProfileResponse = profileRes.value;
+    if (rulesRes.status === "fulfilled" && rulesRes.value && !profile.filter_rules) {
+      profile.filter_rules = rulesRes.value;
+    }
     if (!profile.has_profile) {
       container.innerHTML = "";
       mountResumeUploader(container, {
@@ -197,20 +210,23 @@ function renderProjects(projects: CandidateProfileResponse["projects"]): string 
 
 function renderSkills(skills: CandidateProfileResponse["skills"]): string {
   const entries = skills ? Object.entries(skills) : [];
-  if (entries.length === 0) {
+  const groups = entries
+    .map(([category, list]) => {
+      const arr = Array.isArray(list) ? list : String(list ?? "").split(", ");
+      const items = arr.map((s) => String(s).trim()).filter(Boolean);
+      return { category, items };
+    })
+    .filter((group) => group.items.length > 0);
+  if (groups.length === 0) {
     return `<div class="kjc-profile-empty">No skills detected yet. Upload a CV to build your skill list.</div>`;
   }
-  return entries
-    .map(([category, list]) => {
-      const arr = Array.isArray(list) ? list : String(list).split(", ");
+  return groups
+    .map(({ category, items }) => {
       return `
         <div class="kjc-skill-category">
           <div class="kjc-skill-category-title">${escapeHtml(category.replace(/_/g, " "))}</div>
           <div class="kjc-skill-pills">
-            ${arr
-              .filter((s) => String(s).trim().length > 0)
-              .map((s) => `<span class="kjc-skill-pill">${escapeHtml(String(s).trim())}</span>`)
-              .join("")}
+            ${items.map((s) => `<span class="kjc-skill-pill">${escapeHtml(s)}</span>`).join("")}
           </div>
         </div>
       `;
@@ -229,6 +245,8 @@ export function renderProfile(
   const skills = profile?.skills || {};
   const projects = Array.isArray(profile?.projects) ? profile.projects : [];
   const integrity_status = profile?.integrity_status || "Verified profile facts";
+  const profileName = personal_info.name && !PROFILE_NAME_PLACEHOLDER.test(personal_info.name.trim()) ? personal_info.name.trim() : "";
+  const profileEmail = personal_info.email && !PROFILE_EMAIL_PLACEHOLDER.test(personal_info.email.trim()) ? personal_info.email.trim() : "";
   const hasProfile = Boolean(
     profile?.has_profile ||
       personal_info?.name ||
@@ -244,7 +262,7 @@ export function renderProfile(
         : [];
 
   const targetTitlesText =
-    target_titles.length > 0 ? target_titles.join(" • ") : "Engineering Candidate • Technical Systems";
+    target_titles.length > 0 ? target_titles.join(" • ") : "No target titles set yet";
 
   const completeness = computeProfileCompleteness(profile);
   const percent = hasProfile ? completeness.percent : 0;
@@ -256,8 +274,8 @@ export function renderProfile(
     personal_info.relocation
       ? `<span class="kjc-profile-meta-chip">${renderIcon("Globe", { size: 13 })} ${escapeHtml(personal_info.relocation)}</span>`
       : "",
-    personal_info.email
-      ? `<span class="kjc-profile-meta-chip">${renderIcon("User", { size: 13 })} ${escapeHtml(personal_info.email)}</span>`
+    profileEmail
+      ? `<span class="kjc-profile-meta-chip">${renderIcon("User", { size: 13 })} ${escapeHtml(profileEmail)}</span>`
       : "",
     personal_info.phone
       ? `<span class="kjc-profile-meta-chip">${escapeHtml(personal_info.phone)}</span>`
@@ -275,7 +293,7 @@ export function renderProfile(
       <div class="kjc-profile-hero-main">
         <span class="kjc-eyebrow">Candidate profile</span>
         <div class="kjc-profile-title-row">
-          <h1 class="kjc-profile-name">${escapeHtml(personal_info.name || "Candidate Profile")}</h1>
+          <h1 class="kjc-profile-name">${escapeHtml(profileName || "Candidate Profile")}</h1>
           <button type="button" id="kjc-reupload-btn" class="kjc-btn kjc-btn-sm">
             ${renderIcon("RefreshCw", { size: 13 })} Update / Re-analyze CV
           </button>
@@ -483,7 +501,10 @@ export function setupFilterRulesEditor(
   };
 
   if (initialRules) {
-    return createEditor(initialRules, true);
+    const isAutoTuned = Boolean(
+      initialRules.summary || (initialRules.discipline && initialRules.discipline !== "General Engineering")
+    );
+    return createEditor(initialRules, isAutoTuned);
   }
 
   api

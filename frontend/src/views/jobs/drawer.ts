@@ -238,7 +238,9 @@ export function createDrawer(): Drawer {
           if (descEl2) descEl2.textContent = text || "No description available.";
           if (copyBtn2) {
             copyBtn2.disabled = !text;
-            copyBtn2.textContent = text ? "Copy" : "—";
+            copyBtn2.textContent = text ? "Copy" : "";
+            copyBtn2.hidden = !text;
+            copyBtn2.style.display = text ? "" : "none";
           }
         });
       }
