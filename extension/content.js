@@ -1020,6 +1020,7 @@
   }
 
   // Show in-page toast notification
+  let toastHideTimer = null;
   function showToast(message, type = "success") {
     let toast = document.getElementById("sarathi-toast");
     if (!toast) {
@@ -1027,13 +1028,45 @@
       toast.id = "sarathi-toast";
       document.body.appendChild(toast);
     }
+    if (toastHideTimer) clearTimeout(toastHideTimer);
     toast.className = type;
     toast.textContent = message;
     toast.style.display = "flex";
 
-    setTimeout(() => {
+    toastHideTimer = setTimeout(() => {
       if (toast) toast.style.display = "none";
     }, 4500);
+  }
+
+  function showActionToast(message, type, actionLabel, onAction, timeoutMs = 12000) {
+    let toast = document.getElementById("sarathi-toast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "sarathi-toast";
+      document.body.appendChild(toast);
+    }
+    if (toastHideTimer) clearTimeout(toastHideTimer);
+    toast.className = type;
+    toast.textContent = "";
+    const text = document.createElement("span");
+    text.textContent = message;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "sarathi-toast-undo";
+    btn.className = "sarathi-toast-action";
+    btn.textContent = actionLabel;
+    btn.addEventListener("click", () => {
+      btn.disabled = true;
+      btn.textContent = "...";
+      try {
+        Promise.resolve(onAction()).catch(() => { });
+      } catch { }
+    });
+    toast.append(text, btn);
+    toast.style.display = "flex";
+    toastHideTimer = setTimeout(() => {
+      if (toast) toast.style.display = "none";
+    }, timeoutMs);
   }
 
   // Extract canonical field key with 8-tier label resolution & Workday automation id
@@ -2123,6 +2156,207 @@ function mountFloatingWidget() {
       return parts[0];
     }
     return rawTitle.trim();
+  }
+
+  // ── Auto-mark Prepared → Applied after a confirmed application submit ──
+  const AUTO_MARK_PENDING_KEY = "sarathi_pending_submission";
+  const AUTO_MARK_WINDOW_MS = 45000;
+  const AUTO_MARK_CLICK_RE = /\b(submit application|submit my application|submit|apply now|apply for this job|apply for this position|send application|send my application|bewerbung absenden|bewerbung senden|bewerbung einreichen|jetzt bewerben|absenden|abschicken)\b|^\s*apply\s*$/i;
+  const AUTO_MARK_CONFIRM_URL_RE = /(thank[-_]?you|thanks|success|successful|confirm(?:ation)?|submitted|application[-_]?received|application[-_]?complete|bewerbung[-_]?(?:eingegangen|erfolgreich|erhalten|abgeschlossen))/i;
+  const AUTO_MARK_CONFIRM_TEXT_RE = /(thank\s+you\s+for\s+(?:applying|your\s+application)|application\s+(?:has\s+been\s+)?(?:submitted|received|sent)|submitted\s+successfully|successfully\s+(?:submitted|applied)|we(?:'|’)?ve\s+received\s+your\s+application|we\s+have\s+received\s+your\s+application|your\s+application\s+(?:has\s+been\s+|was\s+)?(?:received|submitted|sent)|bewerbung\s+(?:wurde\s+)?(?:erfolgreich\s+)?(?:eingegangen|erhalten|abgeschickt|gesendet|abgeschlossen)|vielen\s+dank\s+f(?:ü|ue)r\s+(?:ihre|deine)\s+bewerbung|danke\s+f(?:ü|ue)r\s+(?:ihre|deine)\s+bewerbung|wir\s+haben\s+(?:ihre|deine)\s+bewerbung\s+erhalten)/i;
+
+  let pendingSubmission = null;
+  let submissionCheckTimer = null;
+  let autoMarkInFlight = false;
+
+  function isConfirmationUrl() {
+    try {
+      return AUTO_MARK_CONFIRM_URL_RE.test(`${window.location.pathname}${window.location.search}`);
+    } catch { return false; }
+  }
+
+  function getConfirmationTextSignals() {
+    const signals = [];
+    const addSignal = (raw) => {
+      const text = String(raw || "").replace(/\s+/g, " ").trim();
+      if (!text || text.length > 280) return;
+      if (!AUTO_MARK_CONFIRM_TEXT_RE.test(text)) return;
+      const key = text.toLowerCase();
+      if (!signals.includes(key)) signals.push(key);
+    };
+    if (document.title) addSignal(document.title);
+    if (!document.body) return signals;
+    const nodes = document.body.querySelectorAll("h1, h2, h3, h4, h5, p, li, span, strong, div, section, main, article");
+    for (const el of nodes) {
+      if (el.closest("#sarathi-floating-pill, #sarathi-toast, .sarathi-copilot-container")) continue;
+      if (el.style && el.style.display === "none") continue;
+      if (el.offsetWidth === 0 && el.offsetHeight === 0) continue;
+      if (el.children && el.children.length > 6) continue;
+      addSignal(el.textContent);
+    }
+    return signals;
+  }
+
+  function clearPendingSubmission() {
+    pendingSubmission = null;
+    if (submissionCheckTimer) {
+      clearTimeout(submissionCheckTimer);
+      submissionCheckTimer = null;
+    }
+    try { sessionStorage.removeItem(AUTO_MARK_PENDING_KEY); } catch { }
+  }
+
+  function scheduleSubmissionCheck() {
+    if (submissionCheckTimer) clearTimeout(submissionCheckTimer);
+    submissionCheckTimer = null;
+    if (!pendingSubmission) return;
+    submissionCheckTimer = setTimeout(checkPendingSubmission, 800);
+  }
+
+  function restorePendingSubmission() {
+    if (pendingSubmission) return;
+    try {
+      const raw = sessionStorage.getItem(AUTO_MARK_PENDING_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed.ts !== "number" || Date.now() - parsed.ts > AUTO_MARK_WINDOW_MS) {
+        sessionStorage.removeItem(AUTO_MARK_PENDING_KEY);
+        return;
+      }
+      pendingSubmission = {
+        ...parsed,
+        baselineTextSignals: Array.isArray(parsed.baselineTextSignals) ? parsed.baselineTextSignals : [],
+      };
+      scheduleSubmissionCheck();
+    } catch {
+      try { sessionStorage.removeItem(AUTO_MARK_PENDING_KEY); } catch { }
+    }
+  }
+
+  function armSubmissionWatch() {
+    try {
+      if (isAggregatorPortal(detectPortal())) return;
+      if (!isApplicationFormUrl() || !isJobFormPresent()) return;
+      const pending = {
+        ts: Date.now(),
+        submitUrl: window.location.href,
+        referrer: document.referrer || "",
+        company: extractCompanyFromPage() || "",
+        pageTitle: document.title || "",
+        baselineUrlMatch: isConfirmationUrl(),
+        baselineTextSignals: getConfirmationTextSignals(),
+      };
+      pendingSubmission = pending;
+      try { sessionStorage.setItem(AUTO_MARK_PENDING_KEY, JSON.stringify(pending)); } catch { }
+      scheduleSubmissionCheck();
+    } catch { }
+  }
+
+  function checkPendingSubmission() {
+    submissionCheckTimer = null;
+    if (!pendingSubmission) return;
+    if (Date.now() - pendingSubmission.ts > AUTO_MARK_WINDOW_MS) {
+      clearPendingSubmission();
+      return;
+    }
+    if (autoMarkInFlight) {
+      scheduleSubmissionCheck();
+      return;
+    }
+    const urlChangedToConfirmation = isConfirmationUrl() && (
+      window.location.href !== pendingSubmission.submitUrl || !pendingSubmission.baselineUrlMatch
+    );
+    const currentSignals = getConfirmationTextSignals();
+    const baseline = pendingSubmission.baselineTextSignals || [];
+    const hasNewTextSignal = currentSignals.some((signal) => !baseline.includes(signal));
+    if (!urlChangedToConfirmation && !hasNewTextSignal) {
+      scheduleSubmissionCheck();
+      return;
+    }
+    const pending = pendingSubmission;
+    clearPendingSubmission();
+    void markAppliedAfterSubmit(pending);
+  }
+
+  async function markAppliedAfterSubmit(pending) {
+    if (autoMarkInFlight) return;
+    autoMarkInFlight = true;
+    try {
+      const resp = await chrome.runtime.sendMessage({
+        action: "auto_mark_applied",
+        job_url: pending.submitUrl || window.location.href,
+        referrer: pending.referrer || document.referrer || "",
+        company: pending.company || extractCompanyFromPage() || "",
+        page_title: pending.pageTitle || document.title || "",
+      });
+      if (!resp || !resp.success) {
+        showToast(`Application submitted, but status was not updated: ${resp?.error || "Unknown error"}`, "error");
+        return;
+      }
+      const data = resp.data || {};
+      if (data.marked) {
+        const label = data.company ? ` for ${data.company}` : "";
+        showActionToast(`✓ Marked as Applied${label}`, "success", "Undo", () => undoAutoApplied(data), 15000);
+      } else if (data.reason === "already_applied") {
+        // Already Applied or Sent: keep it quiet.
+      } else if (data.reason === "status_kept") {
+        showToast(`Application submitted. Kept current CRM status: ${data.status || "unchanged"}.`, "info");
+      } else if (data.reason === "not_found") {
+        showToast("Application submitted, but no matching CRM application was found.", "warning");
+      } else {
+        showToast("Application submitted, but the CRM status was not changed.", "warning");
+      }
+    } catch (err) {
+      showToast(`Application submitted, but status was not updated: ${err?.message || String(err)}`, "error");
+    } finally {
+      autoMarkInFlight = false;
+    }
+  }
+
+  async function undoAutoApplied(data) {
+    try {
+      const resp = await chrome.runtime.sendMessage({
+        action: "undo_auto_applied",
+        application_id: data.application_id,
+        previous_status: data.previous_status || "Prepared",
+        previous_applied_at: data.previous_applied_at || "",
+      });
+      if (!resp || !resp.success) {
+        showToast(`Could not undo Applied status: ${resp?.error || "Unknown error"}`, "error");
+        return;
+      }
+      const result = resp.data || {};
+      if (result.restored) {
+        showToast(`Status restored to ${result.status || "Prepared"}.`, "info");
+      } else if (result.reason === "status_changed") {
+        showToast(`Status is now ${result.status || "another stage"}. Not undone.`, "warning");
+      } else {
+        showToast("Applied status was not undone.", "warning");
+      }
+    } catch (err) {
+      showToast(`Could not undo Applied status: ${err?.message || String(err)}`, "error");
+    }
+  }
+
+  function installSubmissionTracker() {
+    if (window.__sarathi_submission_tracker_installed) return;
+    window.__sarathi_submission_tracker_installed = true;
+    document.addEventListener("submit", (event) => {
+      const form = event.target;
+      if (!form || form.tagName !== "FORM") return;
+      armSubmissionWatch();
+    }, true);
+    document.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!target || typeof target.closest !== "function") return;
+      const button = target.closest("button, input[type='submit'], input[type='button'], a[role='button'], [role='button']");
+      if (!button) return;
+      if (button.closest("#sarathi-floating-pill, #sarathi-toast, .sarathi-copilot-container, .sarathi-copilot-panel")) return;
+      const type = (button.getAttribute("type") || "").toLowerCase();
+      const text = `${button.textContent || ""} ${button.value || ""} ${button.getAttribute("aria-label") || ""}`.toLowerCase().replace(/\s+/g, " ").trim();
+      if (type !== "submit" && !AUTO_MARK_CLICK_RE.test(text)) return;
+      armSubmissionWatch();
+    }, true);
   }
 
   // Centralized CRM application lookup. Passes both the current URL and the
@@ -3642,6 +3876,8 @@ function mountFloatingWidget() {
     injectCopilotButtons();
     autoDiscoverAtsOnPage();
     checkAggregatorApplyButtons();
+    installSubmissionTracker();
+    restorePendingSubmission();
   }
 
   if (document.readyState === "complete" || document.readyState === "interactive") {
@@ -3659,6 +3895,7 @@ function mountFloatingWidget() {
     observerDebounceTimer = setTimeout(() => {
       mountFloatingWidget();
       injectCopilotButtons();
+      if (pendingSubmission) checkPendingSubmission();
       const currentUrl = window.location.href;
       if (currentUrl !== lastDiscoveryUrl) {
         lastDiscoveryUrl = currentUrl;
