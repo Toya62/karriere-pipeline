@@ -499,6 +499,10 @@
   text-decoration: none;
 }
 
+#crm-panel .kjc-status[data-tone="error"] {
+  color: var(--red);
+}
+
 /* Empty state ------------------------------------------------------------- */
 #crm-panel .kjc-crm-empty {
   display: flex;

@@ -38,7 +38,7 @@ function getInitials(nameOrEmail: string): string {
 
 export async function initAuthHeader(
   headerActionsEl: HTMLElement,
-  onAuthChanged?: () => void,
+  onAuthChanged?: (reason?: "hydrate" | "change") => void,
   onNavigate?: (view: string, sub?: string) => void
 ): Promise<void> {
   let container = headerActionsEl.querySelector<HTMLDivElement>("#kjc-auth-container");
@@ -239,6 +239,11 @@ export async function initAuthHeader(
   let lastAuthUserId: number | null = null;
   await refreshSession();
   lastAuthUserId = currentUser?.id ?? null;
+  // A saved session must also hydrate the shell (admin nav, profile redirect,
+  // welcome modal). Without this, admins only see the System tab after a fresh login.
+  if (currentUser) {
+    onAuthChanged?.("hydrate");
+  }
 
   // Listen for Supabase GoTrue Auth state transitions (e.g. Google OAuth redirect)
   supabase.auth.onAuthStateChange(async (event, session) => {
@@ -250,7 +255,7 @@ export async function initAuthHeader(
       // never on routine token refreshes or tab focus
       if (newUserId !== lastAuthUserId) {
         lastAuthUserId = newUserId;
-        onAuthChanged?.();
+        onAuthChanged?.("change");
       }
     } else if (event === "SIGNED_OUT") {
       setAuthToken(null);
@@ -258,7 +263,7 @@ export async function initAuthHeader(
       if (lastAuthUserId !== null) {
         lastAuthUserId = null;
         await refreshSession();
-        onAuthChanged?.();
+        onAuthChanged?.("change");
       }
     }
   });
@@ -275,7 +280,7 @@ export async function initAuthHeader(
       // Open Auth Modal
       openAuthModal(async () => {
         await refreshSession();
-        onAuthChanged?.();
+        onAuthChanged?.("change");
       });
     }
   });
@@ -294,7 +299,7 @@ export async function initAuthHeader(
     dropdown.style.display = "none";
     userPill.setAttribute("aria-expanded", "false");
     await refreshSession();
-    onAuthChanged?.();
+    onAuthChanged?.("change");
   });
 }
 

@@ -54,7 +54,10 @@ export function formatCandidateGreeting(
   else if (hour < 18) salutation = "Good afternoon";
   else salutation = "Good evening";
 
-  const firstName = name ? name.trim().split(/\s+/)[0] : "";
+  const cleaned = (name || "").trim();
+  // Seeded/blank profiles use "Your Name" as a placeholder; never greet the user as "Your".
+  const isPlaceholder = /^your(\s+full)?\s+name$/i.test(cleaned) || cleaned.includes("@");
+  const firstName = cleaned && !isPlaceholder ? cleaned.split(/\s+/)[0] : "";
   return firstName ? `${salutation}, ${firstName}` : `${salutation}`;
 }
 

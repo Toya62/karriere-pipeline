@@ -31,6 +31,13 @@ const COUNTRY_CHIPS = [
   { name: "Remote (Germany / EU)", label: "🇪🇺 Remote (Germany / EU)" },
 ];
 
+function formatArchetypeLabel(value: string): string {
+  return value
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
 export function mountAiCopilotDialog(
   container: HTMLElement,
   options: AiCopilotDialogOptions
@@ -43,11 +50,11 @@ export function mountAiCopilotDialog(
       ? profile.target_titles
       : recs.titles && recs.titles.length > 0
         ? recs.titles
-        : ["Software Engineer"];
+        : [];
 
   const branch =
     recs.branch ||
-    (profile.archetype ? profile.archetype.replace(/_/g, " ") : "Engineering & Technology");
+    (profile.archetype ? formatArchetypeLabel(profile.archetype) : "Engineering & Technology");
 
   let defaultCountry =
     recs.suggested_countries && recs.suggested_countries.length > 0
@@ -83,8 +90,9 @@ export function mountAiCopilotDialog(
       </div>
 
       <div class="kjc-copilot-hook">
-        <span>Your verified profile fits:</span>
-        <strong>${escapeHtml(targetTitles.join(" • "))}</strong>
+        ${targetTitles.length > 0
+          ? `<span>Your verified profile fits:</span><strong>${escapeHtml(targetTitles.join(" • "))}</strong>`
+          : `<span>Set your target titles below to rank matching roles.</span>`}
       </div>
 
       <p class="kjc-copilot-desc">

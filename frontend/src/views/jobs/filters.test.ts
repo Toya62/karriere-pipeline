@@ -46,6 +46,13 @@ describe("filterJobs", () => {
     expect(result[0].location).toBe("Berlin, DE");
   });
 
+  it("keeps undated jobs under All time but excludes them from dated windows", () => {
+    const rows = [job({ date_posted: "", first_seen: "", title: "Undated" }), job({ date_posted: "2026-10-04" })];
+    expect(filterJobs(rows, { ...DEFAULT_STATE, date: "all" }, NOW)).toHaveLength(2);
+    expect(filterJobs(rows, { ...DEFAULT_STATE, date: "7d" }, NOW)).toHaveLength(1);
+    expect(filterJobs(rows, { ...DEFAULT_STATE, date: "all", exact: "2026-10-04" }, NOW)).toHaveLength(1);
+  });
+
   it("supports exact date and relative ranges", () => {
     const rows = [
       job({ date_posted: "2026-10-06" }),

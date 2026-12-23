@@ -33,6 +33,7 @@ describe("overviewView", () => {
     expect(formatCandidateGreeting("Toyanath Pandey", 14)).toBe("Good afternoon, Toyanath");
     expect(formatCandidateGreeting("Toyanath Pandey", 20)).toBe("Good evening, Toyanath");
     expect(formatCandidateGreeting(undefined, 9)).toBe("Good morning");
+    expect(formatCandidateGreeting("Your Name", 20)).toBe("Good evening");
   });
 
   it("renders 4 KPI scorecard blocks and priority actions", () => {
