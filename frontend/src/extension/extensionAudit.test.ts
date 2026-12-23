@@ -17,6 +17,7 @@ interface LoadedExtension {
 interface LoadOptions {
   profile?: any;
   messageHandler?: (msg: any) => any;
+  session?: Record<string, string>;
 }
 
 const DEFAULT_PROFILE = {
@@ -89,6 +90,15 @@ function loadExtension(url: string, bodyHtml: string, options: LoadOptions = {})
     },
   };
   w.chrome = chrome;
+
+  if (options.session) {
+    for (const [key, value] of Object.entries(options.session)) {
+      w.sessionStorage.setItem(key, value);
+    }
+  }
+
+  // Chrome injects the content script at document_idle, when the DOM is ready.
+  Object.defineProperty(w.document, "readyState", { configurable: true, get: () => "complete" });
 
   w.eval(formEngineCode);
   w.eval(contentCode);
@@ -356,6 +366,249 @@ describe("extension audit — truthful filling", () => {
       expect(aiRequest.fields.length).toBe(35);
       expect(aiRequest.fields[0].id).toBe("q_39");
       expect(aiRequest.fields[0].required).toBe(true);
+    } finally {
+      loaded.dom.window.close();
+    }
+  });
+});
+
+async function waitFor(condition: () => boolean, timeoutMs = 3500): Promise<void> {
+  const start = Date.now();
+  while (!condition()) {
+    if (Date.now() - start > timeoutMs) throw new Error("Timed out waiting for condition");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const MARK_FORM_HTML = `
+<form id="apply-form">
+  <label for="first_name">First Name *</label>
+  <input id="first_name" name="first_name" type="text" required />
+  <button type="submit" id="submit-btn">Submit Application</button>
+</form>
+`;
+
+function markSuccess(appId: number) {
+  return {
+    success: true,
+    data: {
+      success: true,
+      marked: true,
+      reason: "marked_applied",
+      application_id: appId,
+      previous_status: "Prepared",
+      previous_applied_at: "2026-12-20",
+      status: "Applied",
+      company: "Acme GmbH",
+      position: "Backend Engineer",
+      job_url: ATS_URL,
+    },
+  };
+}
+
+describe("extension audit — auto-mark Applied after confirmed submit", () => {
+  it("marks Applied after submit confirmation and Undo restores Prepared", async () => {
+    const markCalls: any[] = [];
+    const undoCalls: any[] = [];
+    const loaded = loadExtension(ATS_URL, MARK_FORM_HTML, {
+      messageHandler: (msg) => {
+        if (msg.action === "auto_mark_applied") {
+          markCalls.push(msg);
+          return markSuccess(11);
+        }
+        if (msg.action === "undo_auto_applied") {
+          undoCalls.push(msg);
+          return { success: true, data: { restored: true, status: "Prepared", application_id: 11 } };
+        }
+        return undefined;
+      },
+    });
+    try {
+      const doc = loaded.window.document;
+      const form = doc.getElementById("apply-form") as HTMLFormElement;
+      form.dispatchEvent(new loaded.window.Event("submit", { bubbles: true, cancelable: true }));
+      doc.body.innerHTML = `<main><h1>Thank you for applying!</h1><p>Your application has been submitted.</p></main>`;
+      await waitFor(() => markCalls.length === 1);
+      expect(markCalls[0].action).toBe("auto_mark_applied");
+      expect(markCalls[0].job_url).toBe(ATS_URL);
+      expect(markCalls[0].company.toLowerCase()).toContain("acme");
+
+      const toast = doc.getElementById("sarathi-toast");
+      expect(toast).not.toBeNull();
+      expect(toast!.textContent).toContain("Marked as Applied");
+      const undoBtn = doc.getElementById("sarathi-toast-undo") as HTMLButtonElement;
+      expect(undoBtn).not.toBeNull();
+      undoBtn.click();
+      await waitFor(() => undoCalls.length === 1);
+      expect(undoCalls[0].application_id).toBe(11);
+      expect(undoCalls[0].previous_status).toBe("Prepared");
+      expect(undoCalls[0].previous_applied_at).toBe("2026-12-20");
+      await waitFor(() => (doc.getElementById("sarathi-toast")?.textContent || "").includes("Status restored to Prepared"));
+    } finally {
+      loaded.dom.window.close();
+    }
+  });
+
+  it("does not mark Applied on auto-fill or static thank-you text without a real submit", async () => {
+    const loaded = loadExtension(ATS_URL, `<p>Thank you for applying!</p>${MARK_FORM_HTML}`);
+    try {
+      await trigger(loaded.listeners, { action: "trigger_auto_fill", mode: "full" });
+      await sleep(900);
+      expect(loaded.messages.some((m) => m.action === "auto_mark_applied")).toBe(false);
+      const doc = loaded.window.document;
+      (doc.getElementById("apply-form") as HTMLFormElement).addEventListener("submit", (e: Event) => e.preventDefault());
+      (doc.getElementById("submit-btn") as HTMLButtonElement).click();
+      await sleep(1000);
+      expect(loaded.messages.some((m) => m.action === "auto_mark_applied")).toBe(false);
+    } finally {
+      loaded.dom.window.close();
+    }
+  });
+
+  it("marks Applied on SPA URL confirmation and sends the original form URL", async () => {
+    const formUrl = "https://boards.greenhouse.io/acme/jobs/123/apply";
+    const markCalls: any[] = [];
+    const loaded = loadExtension(formUrl, MARK_FORM_HTML, {
+      messageHandler: (msg) => {
+        if (msg.action === "auto_mark_applied") {
+          markCalls.push(msg);
+          return markSuccess(12);
+        }
+        return undefined;
+      },
+    });
+    try {
+      const doc = loaded.window.document;
+      const form = doc.getElementById("apply-form") as HTMLFormElement;
+      form.dispatchEvent(new loaded.window.Event("submit", { bubbles: true, cancelable: true }));
+      loaded.window.history.pushState({}, "", "/acme/jobs/123/thank-you");
+      await waitFor(() => markCalls.length === 1, 4000);
+      expect(markCalls[0].job_url).toBe(formUrl);
+    } finally {
+      loaded.dom.window.close();
+    }
+  });
+
+  it("restores a pending submit after a full page load on the confirmation page", async () => {
+    const formUrl = "https://boards.greenhouse.io/acme/jobs/123/apply";
+    const markCalls: any[] = [];
+    const pending = {
+      ts: Date.now(),
+      submitUrl: formUrl,
+      referrer: "",
+      company: "acme",
+      pageTitle: "Application",
+      baselineUrlMatch: false,
+      baselineTextSignals: [],
+    };
+    const loaded = loadExtension(
+      "https://boards.greenhouse.io/acme/jobs/123/thanks",
+      `<main><h1>Application submitted</h1></main>`,
+      {
+        session: { sarathi_pending_submission: JSON.stringify(pending) },
+        messageHandler: (msg) => {
+          if (msg.action === "auto_mark_applied") {
+            markCalls.push(msg);
+            return markSuccess(13);
+          }
+          return undefined;
+        },
+      }
+    );
+    try {
+      await waitFor(() => markCalls.length === 1, 4000);
+      expect(markCalls[0].job_url).toBe(formUrl);
+      expect(loaded.window.sessionStorage.getItem("sarathi_pending_submission")).toBeNull();
+    } finally {
+      loaded.dom.window.close();
+    }
+  });
+
+  it("marks after clicking Submit and accepts a German confirmation", async () => {
+    const markCalls: any[] = [];
+    const loaded = loadExtension(ATS_URL, MARK_FORM_HTML, {
+      messageHandler: (msg) => {
+        if (msg.action === "auto_mark_applied") {
+          markCalls.push(msg);
+          return markSuccess(14);
+        }
+        return undefined;
+      },
+    });
+    try {
+      const doc = loaded.window.document;
+      const form = doc.getElementById("apply-form") as HTMLFormElement;
+      form.addEventListener("submit", (e: Event) => e.preventDefault());
+      (doc.getElementById("submit-btn") as HTMLButtonElement).click();
+      doc.body.innerHTML = `<main><h1>Vielen Dank für Ihre Bewerbung!</h1><p>Ihre Bewerbung wurde erfolgreich eingegangen.</p></main>`;
+      await waitFor(() => markCalls.length === 1);
+      expect(markCalls[0].action).toBe("auto_mark_applied");
+    } finally {
+      loaded.dom.window.close();
+    }
+  });
+
+  it("shows a warning and no Undo when a later CRM stage is kept", async () => {
+    const loaded = loadExtension(ATS_URL, MARK_FORM_HTML, {
+      messageHandler: (msg) => {
+        if (msg.action === "auto_mark_applied") {
+          return {
+            success: true,
+            data: { success: true, marked: false, reason: "status_kept", status: "Interviewed", application_id: 15 },
+          };
+        }
+        return undefined;
+      },
+    });
+    try {
+      const doc = loaded.window.document;
+      (doc.getElementById("apply-form") as HTMLFormElement).dispatchEvent(
+        new loaded.window.Event("submit", { bubbles: true, cancelable: true })
+      );
+      doc.body.innerHTML = `<main><p>Application submitted successfully.</p></main>`;
+      await waitFor(() => (doc.getElementById("sarathi-toast")?.textContent || "").includes("Interviewed"));
+      expect(doc.getElementById("sarathi-toast")!.className).toBe("info");
+      expect(doc.getElementById("sarathi-toast-undo")).toBeNull();
+    } finally {
+      loaded.dom.window.close();
+    }
+  });
+
+  it("shows the server error when marking Applied fails", async () => {
+    const loaded = loadExtension(ATS_URL, MARK_FORM_HTML, {
+      messageHandler: (msg) => {
+        if (msg.action === "auto_mark_applied") {
+          return { success: false, error: "Authentication required. Please sign in to Sarathi." };
+        }
+        return undefined;
+      },
+    });
+    try {
+      const doc = loaded.window.document;
+      (doc.getElementById("apply-form") as HTMLFormElement).dispatchEvent(
+        new loaded.window.Event("submit", { bubbles: true, cancelable: true })
+      );
+      doc.body.innerHTML = `<main><p>Your application has been received.</p></main>`;
+      await waitFor(() => (doc.getElementById("sarathi-toast")?.textContent || "").includes("Authentication required"));
+      expect(doc.getElementById("sarathi-toast")!.className).toBe("error");
+      expect(doc.getElementById("sarathi-toast-undo")).toBeNull();
+    } finally {
+      loaded.dom.window.close();
+    }
+  });
+
+  it("ignores job-board pages even when a form submit and thank-you text appear", async () => {
+    const loaded = loadExtension("https://www.linkedin.com/jobs/view/123", MARK_FORM_HTML);
+    try {
+      const doc = loaded.window.document;
+      (doc.getElementById("apply-form") as HTMLFormElement).dispatchEvent(
+        new loaded.window.Event("submit", { bubbles: true, cancelable: true })
+      );
+      doc.body.innerHTML = `<main><h1>Thank you for applying!</h1></main>`;
+      await sleep(1000);
+      expect(loaded.messages.some((m) => m.action === "auto_mark_applied")).toBe(false);
     } finally {
       loaded.dom.window.close();
     }
