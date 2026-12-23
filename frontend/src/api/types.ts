@@ -217,8 +217,26 @@ export interface CandidateProfileResponse {
   }>;
   experience_summary: string;
   job_search_preferences?: JobSearchPreferences;
+  screening_answers?: ScreeningAnswers;
   filter_rules?: FilterRules;
   integrity_status: string;
+}
+
+export interface ScreeningAnswers {
+  citizenship_status?: "de" | "eu" | "non_eu" | "";
+  visa_sponsorship_required?: boolean | null;
+  security_clearance_eligible?: boolean | null;
+  german_level?: string;
+  english_level?: string;
+  expected_salary_eur?: number | string | null;
+  notice_period?: string;
+  available_from?: string;
+  relocation_willingness?: "yes" | "country_only" | "no" | "";
+  travel_readiness_pct?: number | string | null;
+  driving_license?: "none" | "B" | "BE" | "C" | "other" | "";
+  employment_types?: string[];
+  work_models?: string[];
+  default_source?: string;
 }
 
 export interface JobSearchPreferences {
