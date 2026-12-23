@@ -608,6 +608,7 @@ def get_candidate_profile(current_user: dict[str, Any] = Depends(get_current_use
                 "projects": [],
                 "experience_summary": "",
                 "job_search_preferences": {},
+                "screening_answers": {},
                 "target_titles": [],
                 "archetype": "",
             }
@@ -683,6 +684,7 @@ def get_candidate_profile(current_user: dict[str, Any] = Depends(get_current_use
             "projects": p.get("projects", []),
             "experience_summary": raw_summary,
             "job_search_preferences": p.get("job_search_preferences", {}),
+            "screening_answers": p.get("screening_answers") if isinstance(p.get("screening_answers"), dict) else {},
             "integrity_status": "Verified Candidate Profile • Authenticated" if is_admin else "AI-Extracted Candidate Profile",
         }
     except Exception as e:

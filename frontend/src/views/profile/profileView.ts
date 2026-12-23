@@ -1,6 +1,6 @@
 import "./profile.css";
 import { api } from "../../api/client";
-import type { CandidateProfileResponse, FilterRules } from "../../api/types";
+import type { CandidateProfileResponse, FilterRules, ScreeningAnswers } from "../../api/types";
 import { renderIcon } from "../../ui/icons";
 import { escapeHtml } from "../../utils";
 import { mountAiCopilotDialog } from "./aiCopilotDialog";
@@ -369,6 +369,108 @@ export function renderProfile(
       <div class="kjc-profile-grid kjc-profile-grid--matching">
         <div class="kjc-profile-col">
           <div id="kjc-filter-rules-slot"></div>
+          <section class="kjc-dash-section" id="kjc-screening-answers-section" aria-label="Work authorization and autofill answers">
+            <div class="kjc-section-title">${renderIcon("Lock", { size: 16 })} Work Authorization, Filters &amp; Autofill Answers</div>
+            <p class="kjc-section-desc">Used by job filters, AI matching, and Sarathi form autofill. Unset fields are skipped (never guessed).</p>
+            <div class="kjc-screening-grid">
+              <label class="kjc-screening-field">
+                <span>Citizenship / Work Auth</span>
+                <select id="sa-citizenship" class="kjc-input">
+                  <option value="">Not set</option>
+                  <option value="de">German Citizen (DE)</option>
+                  <option value="eu">EU / EEA Citizen</option>
+                  <option value="non_eu">Non-EU (Visa / Permit)</option>
+                </select>
+              </label>
+              <label class="kjc-screening-field">
+                <span>Visa Sponsorship Required</span>
+                <select id="sa-visa" class="kjc-input">
+                  <option value="">Not set</option>
+                  <option value="false">No</option>
+                  <option value="true">Yes</option>
+                </select>
+              </label>
+              <label class="kjc-screening-field">
+                <span>Security Clearance Eligible (Ü2/SÜ2)</span>
+                <select id="sa-clearance" class="kjc-input">
+                  <option value="">Not set</option>
+                  <option value="false">No</option>
+                  <option value="true">Yes</option>
+                </select>
+              </label>
+              <label class="kjc-screening-field">
+                <span>German Level (CEFR)</span>
+                <select id="sa-german" class="kjc-input">
+                  <option value="">Not set</option>
+                  <option value="none">None</option>
+                  <option value="A1">A1</option>
+                  <option value="A2">A2</option>
+                  <option value="B1">B1</option>
+                  <option value="B2">B2</option>
+                  <option value="C1">C1</option>
+                  <option value="C2">C2</option>
+                  <option value="native">Native</option>
+                </select>
+              </label>
+              <label class="kjc-screening-field">
+                <span>English Level (CEFR)</span>
+                <select id="sa-english" class="kjc-input">
+                  <option value="">Not set</option>
+                  <option value="A1">A1</option>
+                  <option value="A2">A2</option>
+                  <option value="B1">B1</option>
+                  <option value="B2">B2</option>
+                  <option value="C1">C1</option>
+                  <option value="C2">C2</option>
+                  <option value="native">Native</option>
+                </select>
+              </label>
+              <label class="kjc-screening-field">
+                <span>Expected Salary (EUR/yr)</span>
+                <input id="sa-salary" class="kjc-input" type="number" min="0" step="1000" placeholder="e.g. 60000" />
+              </label>
+              <label class="kjc-screening-field">
+                <span>Notice Period</span>
+                <input id="sa-notice" class="kjc-input" type="text" placeholder="e.g. 1 month" />
+              </label>
+              <label class="kjc-screening-field">
+                <span>Available From</span>
+                <input id="sa-available" class="kjc-input" type="text" placeholder="e.g. 2027-02-01" />
+              </label>
+              <label class="kjc-screening-field">
+                <span>Relocation Willingness</span>
+                <select id="sa-relocation" class="kjc-input">
+                  <option value="">Not set</option>
+                  <option value="yes">Yes (Anywhere)</option>
+                  <option value="country_only">Within Germany Only</option>
+                  <option value="no">No</option>
+                </select>
+              </label>
+              <label class="kjc-screening-field">
+                <span>Travel Readiness (%)</span>
+                <input id="sa-travel" class="kjc-input" type="number" min="0" max="100" step="5" placeholder="e.g. 20" />
+              </label>
+              <label class="kjc-screening-field">
+                <span>Driving License</span>
+                <select id="sa-license" class="kjc-input">
+                  <option value="">Not set</option>
+                  <option value="none">None</option>
+                  <option value="B">Class B</option>
+                  <option value="BE">Class BE</option>
+                  <option value="C">Class C</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+              <label class="kjc-screening-field">
+                <span>Default Application Source</span>
+                <input id="sa-source" class="kjc-input" type="text" placeholder="e.g. LinkedIn" />
+              </label>
+            </div>
+            <div class="kjc-screening-actions">
+              <button type="button" id="kjc-save-screening-btn" class="kjc-btn kjc-btn-primary">Save Screening Answers</button>
+              <span id="kjc-screening-status" class="kjc-screening-status" role="status"></span>
+            </div>
+          </section>
         </div>
         <div class="kjc-profile-col">
           <div id="kjc-copilot-slot"></div>
@@ -468,6 +570,7 @@ export function renderProfile(
 
   setupDocumentsManager(container);
   setupFilterRulesEditor(container, profile?.filter_rules);
+  setupScreeningAnswersForm(container, profile);
 
   const aiKeysSlot = container.querySelector<HTMLElement>("#kjc-ai-keys-slot");
   if (aiKeysSlot) {
@@ -644,4 +747,78 @@ async function setupDocumentsManager(container: HTMLElement): Promise<void> {
   }
 
   await refresh();
+}
+
+function parseOptionalBool(value: string): boolean | null {
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return null;
+}
+
+function setupScreeningAnswersForm(container: HTMLElement, profile: CandidateProfileResponse): void {
+  const section = container.querySelector<HTMLElement>("#kjc-screening-answers-section");
+  if (!section) return;
+
+  const sa: ScreeningAnswers = profile?.screening_answers || {};
+  const setVal = (sel: string, val: string) => {
+    const el = section.querySelector<HTMLInputElement | HTMLSelectElement>(sel);
+    if (el) el.value = val;
+  };
+
+  setVal("#sa-citizenship", sa.citizenship_status || "");
+  setVal("#sa-visa", sa.visa_sponsorship_required === true ? "true" : sa.visa_sponsorship_required === false ? "false" : "");
+  setVal("#sa-clearance", sa.security_clearance_eligible === true ? "true" : sa.security_clearance_eligible === false ? "false" : "");
+  setVal("#sa-german", sa.german_level || "");
+  setVal("#sa-english", sa.english_level || "");
+  setVal("#sa-salary", sa.expected_salary_eur != null ? String(sa.expected_salary_eur) : "");
+  setVal("#sa-notice", sa.notice_period || "");
+  setVal("#sa-available", sa.available_from || "");
+  setVal("#sa-relocation", sa.relocation_willingness || "");
+  setVal("#sa-travel", sa.travel_readiness_pct != null ? String(sa.travel_readiness_pct) : "");
+  setVal("#sa-license", sa.driving_license || "");
+  setVal("#sa-source", sa.default_source || "");
+
+  const saveBtn = section.querySelector<HTMLButtonElement>("#kjc-save-screening-btn");
+  const statusEl = section.querySelector<HTMLElement>("#kjc-screening-status");
+  if (!saveBtn) return;
+
+  saveBtn.addEventListener("click", async () => {
+    const getVal = (sel: string) => (section.querySelector<HTMLInputElement | HTMLSelectElement>(sel)?.value || "").trim();
+    const salaryRaw = getVal("#sa-salary");
+    const travelRaw = getVal("#sa-travel");
+
+    const updated: ScreeningAnswers = {
+      ...sa,
+      citizenship_status: getVal("#sa-citizenship") as ScreeningAnswers["citizenship_status"],
+      visa_sponsorship_required: parseOptionalBool(getVal("#sa-visa")),
+      security_clearance_eligible: parseOptionalBool(getVal("#sa-clearance")),
+      german_level: getVal("#sa-german"),
+      english_level: getVal("#sa-english"),
+      expected_salary_eur: salaryRaw ? Number(salaryRaw) : null,
+      notice_period: getVal("#sa-notice"),
+      available_from: getVal("#sa-available"),
+      relocation_willingness: getVal("#sa-relocation") as ScreeningAnswers["relocation_willingness"],
+      travel_readiness_pct: travelRaw ? Number(travelRaw) : null,
+      driving_license: getVal("#sa-license") as ScreeningAnswers["driving_license"],
+      default_source: getVal("#sa-source"),
+    };
+
+    saveBtn.disabled = true;
+    if (statusEl) {
+      statusEl.textContent = "Saving…";
+      statusEl.classList.remove("is-error");
+    }
+    try {
+      await api.saveCandidateProfile({ ...profile, screening_answers: updated });
+      profile.screening_answers = updated;
+      if (statusEl) statusEl.textContent = "Saved.";
+    } catch (err) {
+      if (statusEl) {
+        statusEl.textContent = `Save failed: ${err instanceof Error ? err.message : String(err)}`;
+        statusEl.classList.add("is-error");
+      }
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
 }
