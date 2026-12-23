@@ -661,7 +661,13 @@ TITLE_EXPLICIT_VERIFIED_PAT = re.compile(
 )
 
 CITIZENSHIP_HARD_PAT = re.compile(
-    r"\b(european citizenship|eu citizenship|eu-bürgerschaft|eu-staatsbürgerschaft|französisch erforderlich|spanisch erforderlich|french mandatory|spanish mandatory)\b",
+    r"\b("
+    r"european citizenship|eu citizenship|eu-bürgerschaft|eu-staatsbürgerschaft|"
+    r"german citizenship|deutsche staatsangehörigkeit|deutsche staatsbürgerschaft|"
+    r"staatsangehörigkeit\s*:\s*deutsch|sicherheitsüberprüfung|"
+    r"security clearance|sü[23]|ü[23]|"
+    r"französisch erforderlich|spanisch erforderlich|french mandatory|spanish mandatory"
+    r")\b",
     re.IGNORECASE
 )
 
