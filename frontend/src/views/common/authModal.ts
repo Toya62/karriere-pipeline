@@ -467,6 +467,11 @@ export function openAuthModal(onSuccess?: () => void): void {
 
   setupGoogleSignIn();
 
+  // Polling for the Google script must stop when the script loads, after 5s,
+  // or when the modal closes. Without this, a timer can outlive the page (or
+  // the test DOM) and throw "window is not defined" on its next tick.
+  let stopGsiWatch: (() => void) | null = null;
+
   if (!(window as any).google?.accounts?.id) {
     let gsiScript = document.querySelector<HTMLScriptElement>('script[src="https://accounts.google.com/gsi/client"]');
     if (!gsiScript) {
@@ -476,15 +481,39 @@ export function openAuthModal(onSuccess?: () => void): void {
       gsiScript.defer = true;
       document.head.appendChild(gsiScript);
     }
-    gsiScript.addEventListener("load", setupGoogleSignIn);
 
-    const checkGsi = setInterval(() => {
-      if ((window as any).google?.accounts?.id) {
+    let checkGsi: ReturnType<typeof setInterval> | null = null;
+    let giveUpGsi: ReturnType<typeof setTimeout> | null = null;
+
+    const onGsiLoad = () => {
+      stopGsiWatch?.();
+      setupGoogleSignIn();
+    };
+    gsiScript.addEventListener("load", onGsiLoad);
+
+    stopGsiWatch = () => {
+      if (checkGsi !== null) {
         clearInterval(checkGsi);
+        checkGsi = null;
+      }
+      if (giveUpGsi !== null) {
+        clearTimeout(giveUpGsi);
+        giveUpGsi = null;
+      }
+      gsiScript?.removeEventListener("load", onGsiLoad);
+    };
+
+    checkGsi = setInterval(() => {
+      if (typeof window === "undefined") {
+        stopGsiWatch?.();
+        return;
+      }
+      if ((window as any).google?.accounts?.id) {
+        stopGsiWatch?.();
         setupGoogleSignIn();
       }
     }, 200);
-    setTimeout(() => clearInterval(checkGsi), 5000);
+    giveUpGsi = setTimeout(() => stopGsiWatch?.(), 5000);
   }
 
   if (googleBtn) {
@@ -509,6 +538,7 @@ export function openAuthModal(onSuccess?: () => void): void {
 
   const closeModal = () => {
     modalOverlay.style.display = "none";
+    stopGsiWatch?.();
     window.removeEventListener("keydown", onKeyDown);
     if (releaseFocus) {
       releaseFocus();
