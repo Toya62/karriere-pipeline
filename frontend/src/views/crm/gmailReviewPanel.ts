@@ -46,6 +46,37 @@ async function apiJson<T>(url: string, init: RequestInit = {}): Promise<T> {
 
 const MAIL_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>`;
 
+const GMAIL_ERROR_MESSAGES: Record<string, string> = {
+  invalid_client:
+    "Gmail OAuth credentials are invalid. Check GOOGLE_GMAIL_CLIENT_SECRET / GOOGLE_CLIENT_SECRET on the server.",
+  redirect_uri_mismatch:
+    "Google OAuth redirect URI mismatch. Add this server's /api/integrations/gmail/callback URL in Google Cloud Console.",
+  invalid_grant:
+    "Gmail authorization expired or was revoked. Click Connect Gmail to authorize again.",
+  missing_refresh_token:
+    "Google did not return a refresh token. Revoke app access in your Google Account and reconnect.",
+  access_denied: "Gmail connection was cancelled.",
+  invalid_state: "Gmail connection session expired. Please try Connect Gmail again.",
+  missing_code: "Google did not return an authorization code. Please try again.",
+  not_configured: "Gmail sync is not configured on this server.",
+  token_exchange_failed: "Could not complete Gmail sign-in with Google. Please try again.",
+};
+
+function consumeGmailCallbackParam(): { error?: string; connected?: boolean } {
+  if (typeof window === "undefined") return {};
+  const url = new URL(window.location.href);
+  const err = url.searchParams.get("gmail_error");
+  const gmail = url.searchParams.get("gmail");
+  if (!err && !gmail) return {};
+  url.searchParams.delete("gmail_error");
+  url.searchParams.delete("gmail");
+  window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+  return {
+    error: err || undefined,
+    connected: gmail === "connected",
+  };
+}
+
 export function mountGmailReviewPanel(
   container: HTMLElement,
   onRecordsChanged: () => void
@@ -68,6 +99,8 @@ export function mountGmailReviewPanel(
   const statusTextEl = container.querySelector<HTMLElement>("#kjc-gmail-status-text");
   const actionsEl = container.querySelector<HTMLElement>("#kjc-gmail-actions");
   const reviewListEl = container.querySelector<HTMLElement>("#kjc-email-review-list");
+
+  const callbackNotice = consumeGmailCallbackParam();
 
   function setBarState(state: GmailBarState, message?: string): void {
     if (barEl) barEl.dataset.state = state;
@@ -146,6 +179,18 @@ export function mountGmailReviewPanel(
         actionsEl.append(connectBtn);
       } else {
         setBarState("unconfigured", "Gmail sync is not configured on this server.");
+      }
+
+      if (callbackNotice.error) {
+        const msg =
+          GMAIL_ERROR_MESSAGES[callbackNotice.error] ||
+          `Gmail connection failed (${callbackNotice.error}). Please try again.`;
+        setBarState("error", msg);
+      } else if (callbackNotice.connected && status.connected) {
+        setBarState(
+          "connected",
+          `Gmail connected as ${status.email || "active"}. Click Sync Gmail to fetch replies.`
+        );
       }
 
       const items = reviews.items || [];
