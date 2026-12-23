@@ -5,6 +5,25 @@ These are the shipped fallback templates. A private `templates/`
 directory, when present, takes precedence; keep its structure in sync
 with the rules below or generated CVs will fail the ATS ship gate.
 
+Private `templates/` sync checklist (server-side, not in this repo):
+
+1. Keep the `\begin{center}` header in the document body with
+   `{{USER_NAME}}`, `{{USER_HEADLINE}}`, `{{USER_STREET}}`,
+   `{{USER_ZIP_CITY}}`, `{{USER_PHONE}}`, `{{USER_EMAIL}}` and
+   `{{USER_LINKS_LINE}}{{USER_DOB_LINE}}`; `\pagestyle{empty}` and no
+   `fancyhdr` page header/footer.
+2. Keep the section order and headings below (Profil, Technische
+   Kenntnisse, Berufserfahrung, Ausgewählte Projekte, Ausbildung,
+   Zertifizierungen, Sprachen; English equivalents for EN CVs).
+3. Replace old `MM.YYYY` dates in role/education lines with short
+   localised Month Year (`Jan 2020 -- Mär 2023`, `Jan 2023 -- heute`).
+   The generator also normalises dates and the header headline at
+   compile time, but mixed formats already present in fixed template
+   text must be converted as well.
+4. Keep single-column LaTeX: no `tabular`/`tabularx`/`longtable`,
+   `multicols`, `minipage`, `\includegraphics`, TikZ, icon packages,
+   `\hfill`, `\textcolor{white}`, `\phantom` or hidden text.
+
 ---
 
 ## Files & Archetypes
@@ -40,8 +59,22 @@ They share one structure and preamble.
 Role, education and project lines are left-aligned, one line each:
 
 ```latex
-\textbf{Company}, City | \textit{Job Title} | 01.2023 -- heute\\[2pt]
+\textbf{Company}, City | \textit{Job Title} | Jan 2020 -- Mär 2023\\[2pt]
 ```
+
+One date format everywhere: short localised Month Year. English CVs
+use English month names (`Jan 2020 -- Mar 2023`, `Oct 2021 -- Present`),
+German CVs use German month names (`Jan 2020 -- Mär 2023`,
+`Okt 2021 -- heute`). Numeric and mixed formats (`01.2023`, `2019-01`,
+`01/2019`, `January '19`) are rejected by the ship gate. The only
+allowed `DD.MM.YYYY` value is the date of birth in the header
+(`Geb. 01.01.1990` / `Born 01.01.1990`).
+
+The headline under the name (`{{USER_HEADLINE}}`) is the exact job
+title from the posting. Gender markers such as `(m/w/d)` are stripped;
+missing or junk titles (all caps, internal codes) fall back to the
+archetype headline. Only the target-role headline changes; past job
+titles in work history are never edited and no seniority is added.
 
 Never use `\hfill` for dates or locations. Right-aligned dates extract
 out of order in ATS parsers and can be assigned to the wrong role.
@@ -107,19 +140,36 @@ certifications are marked with the expiry year, for example
 
 ## ATS ship gate
 
-After compilation, the CV PDF text layer is extracted and checked
-before the CV may ship: candidate name, email, phone, the section
-headings above, at least one `MM.YYYY` date, every ATS keyword the
-generator claimed to use, max 2 pages, and no template placeholders.
-A failed check fails the generation; it is not a warning.
+Before compilation, CV `.tex` sources containing placeholder markers or
+layout hazards (tables, multi-column, graphics/icons, white or hidden
+text, `\hfill`, fancy headers) are refused. After compilation, the CV
+PDF text layer is extracted and checked before the CV may ship:
+candidate name, email, phone, location, the exact headline, the section
+headings above in reading order, at least one localised Month Year date,
+no mixed date formats outside the header date of birth, max 2 pages, and
+no template placeholders. A failed check fails the generation; it is not
+a warning.
+
+## Keyword coverage warning
+
+After generation, the CV text is compared with the posting using a
+deterministic extractor (no LLM, no keyword insertion). Target band is
+roughly 25-35 matched distinct terms; when the posting has fewer than 25
+extractable terms, the minimum scales down to the number of terms in the
+posting. Below the minimum the UI/API returns a
+visible warning naming the top missing terms and any missing terms that
+are backed by the candidate profile; above 35 it returns a stuffing
+warning. Coverage problems or check failures are always shown as a
+visible warning, never a silent pass. Coverage is a warning only and
+never blocks the ship gate.
 
 ## ATS checklist for the German market
 
 - [ ] Single-column layout only
-- [ ] No tables, graphics, icons, or coloured text blocks
-- [ ] Headline under the name naming the target role
+- [ ] No tables, graphics, icons, coloured text blocks, or white/hidden text
+- [ ] Headline under the name uses the exact cleaned posting job title
 - [ ] Skills directly after Profil; certifications and languages separate
-- [ ] Left-aligned role lines with `MM.YYYY -- MM.YYYY` dates
+- [ ] Left-aligned role lines with `Jan 2020 -- Mär 2023` (localised Month Year) dates
 - [ ] No hyphenation; check extracted text for glued compound words
 - [ ] Hyperlinks styled black with the URL visible as text
 - [ ] PDF title and author metadata set

@@ -335,14 +335,22 @@ def generate_application(
             cover_rel = paths.cover_rel if os.path.exists(paths.cover_pdf) else ""
             meta_rel = paths.meta_rel if os.path.exists(paths.meta_json) else ""
             notes = "ATS-tailored package (existing)."
+            meta_data: dict[str, Any] = {}
             try:
                 if meta_rel and os.path.exists(paths.meta_json):
                     with open(paths.meta_json, 'r', encoding='utf-8') as mf:
-                        meta_data = json.load(mf)
+                        meta_data = json.load(mf) or {}
                     kws = meta_data.get('ats_keywords') or []
                     notes = format_ats_notes(kws, meta_rel, prefix="ATS-tailored.")
             except Exception:
-                pass
+                meta_data = {}
+            coverage = meta_data.get("keyword_coverage") if isinstance(meta_data, dict) else None
+            warnings = list(meta_data.get("warnings") or []) if isinstance(meta_data, dict) else []
+            if not coverage:
+                warnings.append(
+                    "Keyword coverage was not checked for this existing application. "
+                    "Regenerate the CV to run the ATS keyword check."
+                )
             # Ensure an already-generated package is present in the CRM.
             register_application_in_crm(company, position, job_url, cv_rel, cover_rel, notes, user_id=user_id)
             return {
@@ -353,6 +361,9 @@ def generate_application(
                 "cv_path": cv_rel,
                 "cover_path": cover_rel,
                 "meta_path": meta_rel,
+                "headline": meta_data.get("headline", "") if isinstance(meta_data, dict) else "",
+                "keyword_coverage": coverage,
+                "warnings": warnings,
             }
 
         if task_key in APP_GEN_STATUS and APP_GEN_STATUS[task_key].get("status") in ("running", "queued"):

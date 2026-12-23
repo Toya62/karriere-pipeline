@@ -135,3 +135,459 @@ def ensure_ats_tex_guard(content: str) -> str:
     if r"\spaceskip" in content:
         guard = "\\hyphenpenalty=10000\n\\exhyphenpenalty=10000\n"
     return content.replace(r"\begin{document}", guard + r"\begin{document}", 1)
+
+
+# ---------------------------------------------------------------------------
+# Target-role headline (ATS visibility)
+# ---------------------------------------------------------------------------
+
+# Gender markers used in German job postings: (m/w/d), (w/m/d), (m/f/d), etc.
+_GENDER_MARKER_BRACKETED_RE = re.compile(
+    r"[\(\[]\s*(?:"
+    r"m\s*/\s*[wf]\s*/\s*[dx]"
+    r"|w\s*/\s*m\s*/\s*[dx]"
+    r"|f\s*/\s*m\s*/\s*[dx]"
+    r"|d\s*/\s*m\s*/\s*[dw]"
+    r"|m\s*/\s*f\s*/\s*[dx]"
+    r"|m\s*/\s*w\s*/\s*x"
+    r"|all\s+genders?"
+    r"|any\s+gender"
+    r"|gn"
+    r")\s*[\)\]]",
+    re.IGNORECASE,
+)
+_TRAILING_GENDER_RE = re.compile(
+    r"(?:\s*[-–—|/,]\s*|\s+)(?:m|w|f|d|x)\s*/\s*(?:[mwfdx]\s*/\s*)*[mwfdx]\.?\s*$",
+    re.IGNORECASE,
+)
+_GENDER_STAR_SUFFIX_RE = re.compile(r"(?<=[A-Za-zÄÖÜäöüß])(?:\*|:|_)in\b", re.IGNORECASE)
+
+# Trailing location / work-mode suffixes that job boards append to titles:
+# "Senior DevOps Engineer | Berlin", "Cloud Engineer - 100% Remote",
+# "Cloud Engineer (Hybrid)". Only stripped at the end of the title.
+_LOCATION_SUFFIX_WORDS = frozenset({
+    "berlin", "hamburg", "münchen", "muenchen", "munich", "köln", "koeln", "cologne",
+    "frankfurt", "frankfurt am main", "stuttgart", "düsseldorf", "duesseldorf", "dortmund",
+    "essen", "leipzig", "bremen", "dresden", "hannover", "hanover", "nürnberg", "nuernberg",
+    "nuremberg", "duisburg", "bochum", "wuppertal", "bielefeld", "bonn", "münster",
+    "muenster", "karlsruhe", "mannheim", "augsburg", "wiesbaden", "aachen", "kiel",
+    "freiburg", "erfurt", "magdeburg", "rostock", "potsdam", "saarbrücken", "saarbruecken",
+    "jena", "ulm", "heidelberg", "regensburg", "würzburg", "wuerzburg", "ingolstadt",
+    "braunschweig", "chemnitz", "halle", "mainz", "lübeck", "luebeck", "krefeld",
+    "oberhausen", "gelsenkirchen", "hagen", "kassel", "hamm", "mönchengladbach",
+    "oldenburg", "osnabrück", "osnabrueck", "leverkusen", "solingen", "darmstadt",
+    "herne", "neuss", "pforzheim", "vienna", "wien", "zurich", "zürich", "basel", "bern",
+    "geneva", "genf", "london", "paris", "amsterdam", "rotterdam", "brussels", "brüssel",
+    "luxembourg", "luxemburg", "madrid", "barcelona", "lisbon", "lissabon", "rome", "rom",
+    "milan", "mailand", "warsaw", "warschau", "prague", "prag", "budapest", "stockholm",
+    "oslo", "copenhagen", "kopenhagen", "helsinki", "dublin", "tallinn", "riga", "vilnius",
+    "new york", "san francisco", "boston", "chicago", "seattle", "austin", "toronto",
+    "vancouver", "singapore", "bangalore", "bengaluru", "pune", "hyderabad", "chennai",
+    "delhi", "mumbai",
+    "germany", "deutschland", "austria", "österreich", "oesterreich", "switzerland",
+    "schweiz", "suisse", "netherlands", "niederlande", "france", "frankreich", "uk",
+    "united kingdom", "usa", "united states", "poland", "polen", "czech republic",
+    "tschechien", "spain", "spanien", "italy", "italien", "portugal", "sweden", "schweden",
+    "denmark", "dänemark", "daenemark", "norway", "norwegen", "finland", "finnland",
+    "europe", "europa", "emea", "dach", "eu",
+})
+
+_WORK_MODE = (
+    r"(?:\d{1,3}\s*%\s*)?(?:remote|hybrid|on[- ]?site|vor\s+ort|home[- ]?office|homeoffice|"
+    r"mobile\s+office|mobiles\s+arbeiten|full[- ]?remote|fully\s+remote)"
+)
+_WORK_MODE_RE = re.compile(
+    rf"{_WORK_MODE}(?:\s*(?:/|&|\+|-|,)\s*{_WORK_MODE})*",
+    re.IGNORECASE,
+)
+_TRAILING_BRACKET_RE = re.compile(r"\s*[\(\[]([^()\[\]]+)[\)\]]\s*$")
+_TRAILING_SUFFIX_SEP_RE = re.compile(r"\s+[-–—]\s+|\s*\|\s*|\s*,\s*|\s+/\s+")
+
+
+def _is_work_mode(text: str) -> bool:
+    return bool(_WORK_MODE_RE.fullmatch(text.strip()))
+
+
+def _is_location_like_suffix(text: str) -> bool:
+    """True when a trailing title segment is a city/country or work mode."""
+    tail = re.sub(r"\s+", " ", text).strip(" \t-–—|/,;:")
+    if not tail:
+        return True
+    match = _TRAILING_BRACKET_RE.search(tail)
+    if match and (
+        _is_work_mode(match.group(1)) or _is_location_like_suffix(match.group(1))
+    ):
+        return _is_location_like_suffix(tail[: match.start()])
+    if _is_work_mode(tail):
+        return True
+    for part in [p.strip(" \t.,;") for p in tail.split(",")]:
+        low = part.casefold()
+        if not low or _is_work_mode(part):
+            continue
+        if low in _LOCATION_SUFFIX_WORDS:
+            continue
+        if all(
+            tok in _LOCATION_SUFFIX_WORDS or re.fullmatch(r"\d{4,5}", tok)
+            for tok in low.split()
+        ):
+            continue
+        return False
+    return True
+
+
+def _strip_trailing_location_suffixes(text: str) -> str:
+    """Strip trailing location/work-mode suffixes, e.g. '| Berlin', '- 100% Remote'."""
+    while text:
+        match = _TRAILING_BRACKET_RE.search(text)
+        if match and (
+            _is_work_mode(match.group(1)) or _is_location_like_suffix(match.group(1))
+        ):
+            text = text[: match.start()].rstrip(" \t-–—|/,;:")
+            continue
+        separators = list(_TRAILING_SUFFIX_SEP_RE.finditer(text))
+        if separators:
+            last = separators[-1]
+            if _is_location_like_suffix(text[last.end():]):
+                text = text[: last.start()].rstrip(" \t-–—|/,;:")
+                continue
+        break
+    return text
+
+# Requisition codes and internal posting IDs: REQ-12345, JR-123, R-1234, (ID 1234).
+_INTERNAL_CODE_BRACKETED_RE = re.compile(
+    r"[\(\[]\s*(?:(?:req|ref|id|job|jr|code|pos|vac)[\s.:#_-]*)?"
+    r"(?:[A-Za-z]{0,6}[-_# ]?)?\d{2,}\s*[\)\]]",
+    re.IGNORECASE,
+)
+_INTERNAL_CODE_PREFIX_RE = re.compile(
+    r"\b(?:req|ref|job|jr|code|pos|vac)[\s._-]*[A-Za-z0-9-]*\d[A-Za-z0-9-]*\b",
+    re.IGNORECASE,
+)
+_INTERNAL_CODE_TOKEN_RE = re.compile(r"\b[A-Z]{2,6}[-_]?\d{2,}\b|\b\d{4,}\b")
+
+# Common tech words keep their real casing when an ALL-CAPS title is title-cased.
+_HEADLINE_CASING = {
+    r"\bDevops\b": "DevOps",
+    r"\bDevsecops\b": "DevSecOps",
+    r"\bAws\b": "AWS",
+    r"\bGcp\b": "GCP",
+    r"\bApi\b": "API",
+    r"\bApis\b": "APIs",
+    r"\bRest\b": "REST",
+    r"\bGraphql\b": "GraphQL",
+    r"\bFastapi\b": "FastAPI",
+    r"\bNosql\b": "NoSQL",
+    r"\bPostgresql\b": "PostgreSQL",
+    r"\bMysql\b": "MySQL",
+    r"\bMongodb\b": "MongoDB",
+    r"\bGithub\b": "GitHub",
+    r"\bGitlab\b": "GitLab",
+    r"\bCi/Cd\b": "CI/CD",
+    r"\bSre\b": "SRE",
+    r"\bK8s\b": "K8s",
+    r"\bCmake\b": "CMake",
+    r"\bPyflink\b": "PyFlink",
+    r"\bJavascript\b": "JavaScript",
+    r"\bTypescript\b": "TypeScript",
+    r"\bNode\.Js\b": "Node.js",
+    r"\bVue\.Js\b": "Vue.js",
+    r"\bIt\b": "IT",
+    r"\bQa\b": "QA",
+    r"\bUi\b": "UI",
+    r"\bUx\b": "UX",
+    r"\bMl\b": "ML",
+    r"\bAi\b": "AI",
+    r"\bLlm\b": "LLM",
+    r"\bRag\b": "RAG",
+    r"\bNlp\b": "NLP",
+    r"\bEtl\b": "ETL",
+    r"\bElt\b": "ELT",
+    r"\bOwasp\b": "OWASP",
+    r"\bSiem\b": "SIEM",
+    r"\bElk\b": "ELK",
+    r"\bSql\b": "SQL",
+    r"\bSap\b": "SAP",
+    r"\bAbap\b": "ABAP",
+    r"\bPhp\b": "PHP",
+    r"\bRos2?\b": "ROS",
+    r"\bEcu\b": "ECU",
+    r"\bDtc\b": "DTC",
+    r"\bCan\b": "CAN",
+    r"\bSps\b": "SPS",
+    r"\bPlc\b": "PLC",
+    r"\b\.Net\b": ".NET",
+}
+
+
+def _strip_gender_markers(text: str) -> str:
+    """Remove (m/w/d)-style markers and German *in/:in suffixes."""
+    text = _GENDER_MARKER_BRACKETED_RE.sub(" ", text)
+    text = _TRAILING_GENDER_RE.sub(" ", text)
+    text = _GENDER_STAR_SUFFIX_RE.sub("", text)
+    text = re.sub(r"\(\s*in\s*\)\s*$", "", text, flags=re.IGNORECASE)
+    return text
+
+
+def _title_case_all_caps_title(text: str) -> str:
+    """Title-case an ALL-CAPS job title and restore real tech word casing."""
+    letters = [c for c in text if c.isalpha()]
+    if len(letters) < 2 or text != text.upper():
+        return text
+    text = text.title()
+    for pattern, replacement in _HEADLINE_CASING.items():
+        text = re.sub(pattern, replacement, text)
+    return text
+
+
+def clean_job_title_for_headline(position: str | None) -> str:
+    """Return a clean target-role headline from a posting title, or '' if junk.
+
+    Removes gender markers, internal requisition codes, URLs and e-mail
+    addresses; title-cases ALL-CAPS titles; never adds seniority or other
+    words the posting did not contain.
+    """
+    text = re.sub(r"\s+", " ", str(position or "")).strip()
+    if not text:
+        return ""
+    text = re.sub(r"^(?:job\s*title|position|role)\s*[:\-]\s*", "", text, flags=re.IGNORECASE)
+    text = _strip_gender_markers(text)
+    text = _INTERNAL_CODE_BRACKETED_RE.sub(" ", text)
+    text = _INTERNAL_CODE_PREFIX_RE.sub(" ", text)
+    text = _INTERNAL_CODE_TOKEN_RE.sub(" ", text)
+    text = re.sub(r"(?:https?://|www\.)\S+|\S+@\S+", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"^[\s\-–—|/:,;]+|[\s\-–—|/:,;]+$", "", text)
+    text = re.sub(r"(?:\s*[-–—|/:]\s*){2,}", " - ", text).strip()
+    text = _strip_trailing_location_suffixes(text)
+    text = re.sub(r"^[\s\-–—|/:,;]+|[\s\-–—|/:,;]+$", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(re.findall(r"[A-Za-zÀ-ÿ]{2,}", text)) == 0:
+        return ""
+    text = _title_case_all_caps_title(text)
+    if len(text) > 90 or len(text.split()) > 14 or any(ch in text for ch in "\n\r{}"):
+        return ""
+    alpha = sum(1 for c in text if c.isalpha())
+    if alpha < 3 or alpha / max(1, len(text)) < 0.35:
+        return ""
+    return text
+
+
+def resolve_cv_headline(
+    position: str | None,
+    fallback_headline: str = "Software Engineer",
+) -> tuple[str, str]:
+    """Resolve the CV headline and its source: exact posting title or fallback."""
+    clean = clean_job_title_for_headline(position)
+    if clean:
+        return clean, "job_title"
+    fallback = re.sub(r"\s+", " ", _strip_gender_markers(str(fallback_headline or ""))).strip()
+    fallback = re.sub(r"^[\s\-–—|/:,;]+|[\s\-–—|/:,;]+$", "", fallback).strip()
+    return (fallback or "Software Engineer"), "fallback"
+
+
+def ensure_cv_headline(content: str, headline: str) -> str:
+    """Deterministically set the header target-role headline, leaving work history as is.
+
+    The header headline is the line directly below the candidate name. Only
+    that line is replaced; past job titles in work history are never touched.
+    """
+    if not content or not headline:
+        return content
+    escaped = _escape_latex(headline)
+    if "{{USER_HEADLINE}}" in content:
+        return content.replace("{{USER_HEADLINE}}", escaped)
+    lines = content.splitlines(keepends=True)
+    for idx, line in enumerate(lines):
+        if r"\LARGE\bfseries" not in line:
+            continue
+        j = idx + 1
+        while j < len(lines) and not lines[j].strip():
+            j += 1
+        if j < len(lines) and r"\large" in lines[j]:
+            indent = lines[j][: len(lines[j]) - len(lines[j].lstrip())]
+            ending = "\n" if lines[j].endswith("\n") else ""
+            lines[j] = indent + r"{\large " + escaped + r"}\\[4pt]" + ending
+        break
+    return "".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Date format: one Month Year format everywhere in generated CVs
+# ---------------------------------------------------------------------------
+
+MONTH_ABBREVIATIONS = {
+    "de": ("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"),
+    "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+}
+
+_MONTH_ALIASES = {
+    "jan": 1, "january": 1, "januar": 1,
+    "feb": 2, "february": 2, "februar": 2,
+    "mar": 3, "march": 3, "mär": 3, "märz": 3, "maerz": 3, "mrz": 3,
+    "apr": 4, "april": 4,
+    "may": 5, "mai": 5,
+    "jun": 6, "june": 6, "juni": 6,
+    "jul": 7, "july": 7, "juli": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10, "okt": 10, "oktober": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12, "dez": 12, "dezember": 12,
+}
+
+_MONTH_ALT = "|".join(sorted((re.escape(k) for k in _MONTH_ALIASES), key=len, reverse=True))
+_MONTH_YEAR_NAME_RE = re.compile(
+    r"(?i)\b(?P<month>" + _MONTH_ALT + r")\.?\s+"
+    r"(?:(?P<ap>['’])\s*(?P<yy>\d{2})|(?P<year>(?:19|20)\d{2}))\b"
+)
+_ISO_YEAR_MONTH_RE = re.compile(r"(?<![\d./-])((?:19|20)\d{2})[-/](0[1-9]|1[0-2])(?![\d./-])")
+_SLASH_MONTH_YEAR_RE = re.compile(r"(?<![\d./-])(0[1-9]|1[0-2])/((?:19|20)\d{2})(?![\d./-])")
+_DOT_MONTH_YEAR_RE = re.compile(r"(?<![\d./-])(0[1-9]|1[0-2])\.((?:19|20)\d{2})(?![\d.])")
+_DOT_FULL_DATE_RE = re.compile(r"(?<![\d.])(\d{1,2}\.\d{1,2}\.(?:19|20)\d{2})\b")
+_DOB_PROTECT_RE = re.compile(r"(?i)\b(Geb\.|Geboren|Born)\s*\d{1,2}\.\d{1,2}\.\d{4}")
+_VERSION_PROTECT_RE = re.compile(
+    r"(?i)\b(?:version|ver\.?|release|build|stand)\s*[:#]?\s*v?\d+(?:\.\d+)+|\bv\d+(?:\.\d+)+"
+)
+_VERSION_PREFIX_RE = re.compile(
+    r"(?i)(?:\bversion|\bver\.?|\brelease|\bbuild|\bstand|\bv)\s*[:#]?[vV]?\s*$"
+)
+_ISO_FULL_DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+_DATE_DASH = "--"
+
+
+def _month_lang(language: str) -> str:
+    return "en" if str(language or "").lower().startswith("en") else "de"
+
+
+def format_cv_month_year(month: int, year: int, language: str = "de") -> str:
+    """Format month/year as localised short Month Year (Jan 2020 / Mär 2020)."""
+    months = MONTH_ABBREVIATIONS[_month_lang(language)]
+    if 1 <= int(month) <= 12:
+        return f"{months[int(month) - 1]} {int(year)}"
+    return f"{months[0]} {int(year)}"
+
+
+def normalize_cv_dates(tex: str, language: str = "de") -> str:
+    """Rewrite every CV date to the single Month Year format.
+
+    Converts 2020-01, 01/2020, 01.2020, January '20, Januar 2020 and full
+    month names to localised short Month Year (Jan 2020 / Mär 2020).
+    The protected date of birth line (Geb. / Born DD.MM.YYYY) stays as is.
+    """
+    if not tex:
+        return tex
+    lang = _month_lang(language)
+    protected: list[str] = []
+
+    def _protect(match: re.Match) -> str:
+        protected.append(match.group(0))
+        return f"@@ATS_KEEP_{len(protected) - 1}@@"
+
+    text = _DOB_PROTECT_RE.sub(_protect, tex)
+    # Version numbers such as "Version 10.2021" are not dates.
+    text = _VERSION_PROTECT_RE.sub(_protect, text)
+
+    def _repl_iso(m: re.Match) -> str:
+        return format_cv_month_year(int(m.group(2)), int(m.group(1)), lang)
+
+    def _repl_slash(m: re.Match) -> str:
+        return format_cv_month_year(int(m.group(1)), int(m.group(2)), lang)
+
+    def _repl_dot(m: re.Match) -> str:
+        return format_cv_month_year(int(m.group(1)), int(m.group(2)), lang)
+
+    def _repl_name(m: re.Match) -> str:
+        month = _MONTH_ALIASES.get(m.group("month").lower())
+        if not month:
+            return m.group(0)
+        if m.group("yy"):
+            yy = int(m.group("yy"))
+            year = 1900 + yy if yy >= 70 else 2000 + yy
+        else:
+            year = int(m.group("year"))
+        return format_cv_month_year(month, year, lang)
+
+    text = _ISO_YEAR_MONTH_RE.sub(_repl_iso, text)
+    text = _SLASH_MONTH_YEAR_RE.sub(_repl_slash, text)
+    text = _DOT_MONTH_YEAR_RE.sub(_repl_dot, text)
+    text = _MONTH_YEAR_NAME_RE.sub(_repl_name, text)
+
+    for idx, value in enumerate(protected):
+        text = text.replace(f"@@ATS_KEEP_{idx}@@", value)
+    return text
+
+
+def find_nonconforming_dates(text: str, language: str = "de") -> list[str]:
+    """Return date tokens that are not in the localised short Month Year format.
+
+    DD.MM.YYYY is allowed only directly after Geb. / Geboren / Born (date of
+    birth, kept in the header by decision). Everything else is mixed format.
+    """
+    if not text:
+        return []
+    lang = _month_lang(language)
+    allowed_months = {m.casefold() for m in MONTH_ABBREVIATIONS[lang]}
+    found: list[str] = []
+
+    def _add(token: str) -> None:
+        token = token.strip()
+        if token and token not in found:
+            found.append(token)
+
+    def _in_version_context(match_start: int) -> bool:
+        return bool(_VERSION_PREFIX_RE.search(text[max(0, match_start - 24):match_start]))
+
+    for regex in (_DOT_MONTH_YEAR_RE, _SLASH_MONTH_YEAR_RE, _ISO_YEAR_MONTH_RE, _ISO_FULL_DATE_RE):
+        for m in regex.finditer(text):
+            if not _in_version_context(m.start()):
+                _add(m.group(0))
+
+    for m in _DOT_FULL_DATE_RE.finditer(text):
+        if _in_version_context(m.start()):
+            continue
+        prefix = text[max(0, m.start() - 16):m.start()]
+        if not re.search(r"(?:Geb\.|Geboren|Born)\s*$", prefix, flags=re.IGNORECASE):
+            _add(m.group(0))
+
+    for m in _MONTH_YEAR_NAME_RE.finditer(text):
+        month_token = m.group("month").casefold()
+        if m.group("yy") or month_token not in allowed_months:
+            _add(m.group(0))
+
+    return found
+
+
+# ---------------------------------------------------------------------------
+# Layout guardrails: single column, no tables/graphics/icons/hidden text
+# ---------------------------------------------------------------------------
+
+_LAYOUT_VIOLATION_PATTERNS = (
+    ("table layout", re.compile(r"\\begin\{[^}]*(?:tabular|longtable|tabu|array)[^}]*\}|\\begin\{tabular\*?\}", re.IGNORECASE)),
+    ("multi-column layout", re.compile(r"\\begin\{multicols?\*?\}|\\twocolumn\b|\\begin\{minipage\}|\\begin\{multicol\}", re.IGNORECASE)),
+    ("graphics or icons", re.compile(r"\\includegraphics|\\begin\{tikzpicture\}|\\begin\{picture\}|\\fontawesome|\\fa[A-Z][a-zA-Z]*\b|\\icon\b", re.IGNORECASE)),
+    (
+        "white or hidden text",
+        re.compile(
+            r"\\(?:textcolor|color)\s*\{\s*white\s*\}|\\colorbox\s*\{\s*white\s*\}"
+            r"|\\phantom\b|\\hphantom\b|\\vphantom\b"
+            r"|\\fontsize\s*\{\s*0(?:\.0+)?\s*(?:pt)?\s*\}"
+            r"|\\begin\{comment\}|\\iffalse\b|\\catcode",
+            re.IGNORECASE,
+        ),
+    ),
+    ("right-aligned dates", re.compile(r"\\hfill\b")),
+    (
+        "page header/footer",
+        re.compile(r"\\usepackage(?:\[[^\]]*\])?\{fancyhdr\}|\\pagestyle\s*\{fancy\}|\\thispagestyle\s*\{fancy\}", re.IGNORECASE),
+    ),
+)
+
+
+def find_layout_violations(tex: str) -> list[str]:
+    """Return layout/visibility hazards in CV LaTeX source (empty = clean)."""
+    violations: list[str] = []
+    for label, pattern in _LAYOUT_VIOLATION_PATTERNS:
+        match = pattern.search(tex or "")
+        if match:
+            violations.append(f"{label}: {match.group(0).strip()[:48]!r}")
+    return violations

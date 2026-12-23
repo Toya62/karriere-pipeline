@@ -18,7 +18,7 @@ import { filterJobs, jobDate, selectJobs } from "./filters";
 import { computeWindow } from "./virtualTable";
 import { ensureDescription } from "./description";
 import { flattenResult, isSuccessStatus } from "./jobGenDrawer";
-import { normalizePdfHref } from "./generationState";
+import { collectGenWarnings, normalizePdfHref } from "./generationState";
 import {
   notifyApplicationGenerated,
   onApplicationGenerated,
@@ -304,9 +304,10 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
   shell?.appendChild(drawer.element);
   shell?.appendChild(jobGenDrawer.element);
 
-  function setStatus(text: string, tone: "" | "loading" | "error" | "info" = ""): void {
+  function setStatus(text: string, tone: "" | "loading" | "error" | "info" | "warning" = ""): void {
     statusEl.textContent = text;
-    if (tone) statusEl.dataset.tone = tone;
+    statusEl.classList.toggle("kjc-status-warning", tone === "warning");
+    if (tone && tone !== "warning") statusEl.dataset.tone = tone;
     else delete statusEl.dataset.tone;
   }
 
@@ -490,6 +491,12 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
             coverPath: flat.cover_path,
             message: flat.message || "Generated successfully!",
           });
+          const warnings = collectGenWarnings(flat);
+          if (warnings.length) {
+            setStatus(`ATS keyword check: ${warnings.join(" ")}`, "warning");
+          } else if (statusEl.classList.contains("kjc-status-warning")) {
+            setStatus("");
+          }
           notifyApplicationGenerated({
             company: String(res.company || ""),
             position: String(res.position || ""),
@@ -554,6 +561,10 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
           coverPath: resp.cover_path,
           message: resp.message || "Application already exists.",
         });
+        const existingWarnings = collectGenWarnings(resp);
+        if (existingWarnings.length) {
+          setStatus(`ATS keyword check: ${existingWarnings.join(" ")}`, "warning");
+        }
         notifyApplicationGenerated({
           company: String(job.company ?? ""),
           position: String(job.title ?? ""),

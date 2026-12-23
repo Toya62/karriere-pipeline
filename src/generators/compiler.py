@@ -17,8 +17,11 @@ from src.generators.ats_validation import find_tex_placeholders, validate_cv_pdf
 from src.generators.cv_template import (
     ARCHETYPE_HEADLINES,
     ensure_ats_tex_guard,
+    find_layout_violations,
     inject_contact_links,
     inject_pdf_metadata,
+    normalize_cv_dates,
+    resolve_cv_headline,
 )
 
 logger = get_logger(__name__)
@@ -462,14 +465,28 @@ def compile_single_tex(
     # unreplaced {{...}} fields must never compile into a shippable PDF.
     try:
         with open(tex_path, 'r', encoding='utf-8') as f:
-            placeholders = find_tex_placeholders(f.read())
+            tex_source = f.read()
     except OSError:
-        placeholders = []
+        tex_source = ""
+    placeholders = find_tex_placeholders(tex_source)
     if placeholders:
         logger.error(f"  ✗ Refusing to compile {tex_path}: template placeholders remain: {placeholders}")
         if raise_on_error:
             raise ValueError(f"Template placeholders remain in {tex_path}: {placeholders}")
         return None
+
+    # Layout guardrail: CVs stay single-column with visible text only. Tables,
+    # graphics, icons, white/hidden text, right-aligned dates and fancy page
+    # headers must not reach a shippable PDF.
+    if "_cv" in os.path.basename(tex_path):
+        layout_violations = find_layout_violations(tex_source)
+        if layout_violations:
+            logger.error(
+                f"  ✗ Refusing to compile {tex_path}: layout violations: {layout_violations}"
+            )
+            if raise_on_error:
+                raise ValueError(f"Layout violations in {tex_path}: {layout_violations}")
+            return None
 
     if compiler_type == 'tectonic':
         cmd = [compiler_bin, tex_path, '--outdir', out_dir]
@@ -938,8 +955,9 @@ def generate_application_package(
         dob_line = f"\\quad|\\quad Geb. {esc_latex(dob)}" if dob else ""
         content = content.replace('{{USER_DOB_LINE}}', dob_line)
         content = content.replace('{{USER_DOB}}', esc_latex(dob))
-        headline = ARCHETYPE_HEADLINES.get(os.path.basename(template_cv_path), "Software Engineer")
-        content = content.replace('{{USER_HEADLINE}}', headline)
+        fallback_headline = ARCHETYPE_HEADLINES.get(os.path.basename(template_cv_path), "Software Engineer")
+        headline, _ = resolve_cv_headline(title, fallback_headline)
+        content = content.replace('{{USER_HEADLINE}}', esc_latex(headline))
         content = inject_contact_links(
             content,
             getattr(config, 'LINKEDIN_URL', '') or '',
@@ -952,6 +970,7 @@ def generate_application_package(
         return content
 
     cv_content = inject_user_headers(cv_content)
+    cv_content = normalize_cv_dates(cv_content, language)
 
     with open(cv_tex_path, "w", encoding="utf-8") as f:
         f.write(cv_content)

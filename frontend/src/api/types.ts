@@ -37,6 +37,21 @@ export interface GenerateApplicationRequest {
   tone?: string | null;
 }
 
+/** Deterministic ATS keyword coverage result (warning only, never a hard block). */
+export interface KeywordCoverageResult {
+  status?: "ok" | "low" | "high" | "error" | string;
+  target_min?: number;
+  target_max?: number;
+  posting_term_count?: number;
+  matched_count?: number;
+  missing_count?: number;
+  coverage_ratio?: number;
+  matched_terms?: string[];
+  missing_terms?: Array<{ term: string; in_profile?: boolean }>;
+  suggested_from_profile?: string[];
+  warnings?: string[];
+}
+
 /** Generate Application response (POST /api/generate-application). */
 export interface GenerateApplicationResponse {
   success: boolean;
@@ -47,6 +62,9 @@ export interface GenerateApplicationResponse {
   cv_path?: string;
   cover_path?: string;
   meta_path?: string;
+  headline?: string;
+  keyword_coverage?: KeywordCoverageResult | null;
+  warnings?: string[];
 }
 
 /** Generation status response (GET /api/generate-application/status). */
@@ -57,6 +75,17 @@ export interface GenerationStatusResponse {
   position?: string;
   queue_position?: number;
   started_at?: string;
+  headline?: string;
+  keyword_coverage?: KeywordCoverageResult | null;
+  warnings?: string[];
+  result?: {
+    headline?: string;
+    headline_source?: string;
+    keyword_coverage?: KeywordCoverageResult | null;
+    warnings?: string[];
+    cv_path?: string;
+    cover_path?: string;
+  };
 }
 
 /** Generate Email request (POST /api/generate-email). */

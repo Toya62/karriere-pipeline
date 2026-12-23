@@ -638,6 +638,10 @@ button, input, select, textarea { font-family: inherit; }
   margin-bottom: 6px;
 }
 
+.kjc-status.kjc-status-warning {
+  color: var(--accent-warning);
+}
+
 /* ═══════════════════════════════════════════════════════════════
    VIRTUALIZED GRID
 ═══════════════════════════════════════════════════════════════ */
@@ -1653,6 +1657,30 @@ button, input, select, textarea { font-family: inherit; }
 .kjc-gen-result.error { background: var(--accent-danger-soft); border-color: rgba(239,88,117,0.3); color: #fca5b5; }
 
 .kjc-gen-links { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+
+.kjc-gen-warnings {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-warning-soft);
+  border: 1px solid var(--amber-border);
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.kjc-gen-warnings strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--accent-warning);
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.kjc-gen-warnings ul { margin: 0; padding-left: 18px; }
+.kjc-gen-warnings li { margin-top: 4px; overflow-wrap: anywhere; }
 
 /* ═══════════════════════════════════════════════════════════════
    LOADING / EMPTY STATES
