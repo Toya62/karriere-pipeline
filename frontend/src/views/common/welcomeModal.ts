@@ -146,7 +146,11 @@ export function openWelcomeModal(user: UserSession): void {
             <span style="font-size: 0.75rem; color: #94a3b8;">${isPro ? "All portals and full quotas" : "1 run/day • 25 AI matches/mo"}</span>
           </div>
 
-          <div style="${isPro ? "display:none;" : ""}background: linear-gradient(135deg, rgba(251, 191, 36, 0.08), rgba(245, 158, 11, 0.04)); border: 1px dashed rgba(251, 191, 36, 0.3); border-radius: 8px; padding: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+          ${
+            isPro
+              ? ""
+              : `
+          <div style="background: linear-gradient(135deg, rgba(251, 191, 36, 0.08), rgba(245, 158, 11, 0.04)); border: 1px dashed rgba(251, 191, 36, 0.3); border-radius: 8px; padding: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
             <div>
               <div style="font-size: 0.85rem; font-weight: 700; color: #fbbf24;">Unlock PRO Tier</div>
               <div style="font-size: 0.76rem; color: #94a3b8; margin-top: 2px;">
@@ -166,7 +170,8 @@ export function openWelcomeModal(user: UserSession): void {
             ">
               Explore PRO
             </button>
-          </div>
+          </div>`
+          }
         </div>
       </div>
 

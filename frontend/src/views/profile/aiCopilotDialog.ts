@@ -1,6 +1,7 @@
 import { api } from "../../api/client";
 import type { CandidateProfileResponse, JobSearchPreferences } from "../../api/types";
 import { escapeHtml } from "../../utils";
+import { renderIcon } from "../../ui/icons";
 
 export interface AiCopilotDialogOptions {
   profile: CandidateProfileResponse;
@@ -22,6 +23,21 @@ const GLOBAL_COUNTRIES = [
   { name: "Remote (Germany / EU)", flag: "🇪🇺" },
 ];
 
+const COUNTRY_CHIPS = [
+  { name: "Germany", label: "🇩🇪 Germany" },
+  { name: "Canada", label: "🇨🇦 Canada" },
+  { name: "United States", label: "🇺🇸 United States" },
+  { name: "Nepal", label: "🇳🇵 Nepal" },
+  { name: "Remote (Germany / EU)", label: "🇪🇺 Remote (Germany / EU)" },
+];
+
+function formatArchetypeLabel(value: string): string {
+  return value
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
 export function mountAiCopilotDialog(
   container: HTMLElement,
   options: AiCopilotDialogOptions
@@ -30,20 +46,20 @@ export function mountAiCopilotDialog(
   const recs = options.recommendations || profile.job_search_preferences || {};
 
   const targetTitles: string[] =
-    (profile.target_titles && profile.target_titles.length > 0)
+    profile.target_titles && profile.target_titles.length > 0
       ? profile.target_titles
-      : (recs.titles && recs.titles.length > 0)
-      ? recs.titles
-      : ["Software Engineer"];
+      : recs.titles && recs.titles.length > 0
+        ? recs.titles
+        : [];
 
   const branch =
     recs.branch ||
-    (profile.archetype ? profile.archetype.replace(/_/g, " ") : "Engineering & Technology");
+    (profile.archetype ? formatArchetypeLabel(profile.archetype) : "Engineering & Technology");
 
   let defaultCountry =
     recs.suggested_countries && recs.suggested_countries.length > 0
       ? recs.suggested_countries[0]
-      : (profile.job_search_preferences?.countries?.[0] || "Germany");
+      : profile.job_search_preferences?.countries?.[0] || "Germany";
 
   const loc = (profile.personal_info?.location || "").toLowerCase();
   if (!recs.suggested_countries || recs.suggested_countries.length === 0) {
@@ -53,49 +69,50 @@ export function mountAiCopilotDialog(
   }
 
   const defaultCities =
-    (recs.cities && recs.cities.length > 0)
+    recs.cities && recs.cities.length > 0
       ? recs.cities.join(", ")
       : (profile.job_search_preferences?.cities || []).join(", ");
 
   const defaultMode = recs.default_mode || recs.remote || "hybrid";
 
+  const isCountryActive = (name: string) =>
+    name.toLowerCase().includes("remote")
+      ? defaultCountry.toLowerCase().includes("remote")
+      : defaultCountry.toLowerCase() === name.toLowerCase();
+
   container.innerHTML = `
-    <div class="kjc-copilot-card">
+    <section class="kjc-dash-section kjc-copilot-card" aria-label="AI career copilot">
       <div class="kjc-copilot-header">
         <span class="kjc-copilot-badge">
-          <span></span> AI Career Copilot
+          ${renderIcon("Sparkles", { size: 12 })} AI Career Copilot
         </span>
-        <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 500;">
-          Profile Match Active
-        </span>
+        <span class="kjc-copilot-status-tag">Profile match active</span>
       </div>
 
       <div class="kjc-copilot-hook">
-        You have a strong verified profile for:
-        <br />
-        <strong style="color: var(--accent-primary); font-size: 1.05rem;">
-          ${escapeHtml(targetTitles.join(" • "))}
-        </strong>
+        ${targetTitles.length > 0
+          ? `<span>Your verified profile fits:</span><strong>${escapeHtml(targetTitles.join(" • "))}</strong>`
+          : `<span>Set your target titles below to rank matching roles.</span>`}
       </div>
 
-      <div style="font-size: 0.82rem; color: var(--text-secondary); line-height: 1.45;">
-        Configure your target parameters below. Our AI discovery engine will monitor job feeds tailored precisely to your background.
-      </div>
+      <p class="kjc-copilot-desc">
+        Save your target role, titles, country and work model. We use them to rank new jobs in Opportunities.
+      </p>
 
       <form id="kjc-copilot-form" class="kjc-copilot-form" onsubmit="return false;">
         <div class="kjc-copilot-field">
-          <label class="kjc-copilot-label">Target Industry / Domain</label>
+          <label class="kjc-copilot-label" for="kjc-copilot-branch">Target industry / domain</label>
           <input
             type="text"
             id="kjc-copilot-branch"
             class="kjc-copilot-input"
-            value="${escapeHtml(branch)}"
+            value="${escapeHtml(String(branch))}"
             placeholder="e.g. Mechanical Engineering, Cloud DevOps, AI/ML"
           />
         </div>
 
         <div class="kjc-copilot-field">
-          <label class="kjc-copilot-label">Job Titles Extracted From CV</label>
+          <label class="kjc-copilot-label" for="kjc-copilot-titles">Job titles from your CV</label>
           <input
             type="text"
             id="kjc-copilot-titles"
@@ -106,25 +123,32 @@ export function mountAiCopilotDialog(
         </div>
 
         <div class="kjc-copilot-field">
-          <label class="kjc-copilot-label" for="kjc-copilot-country-select">Target Country / Region</label>
-          <select id="kjc-copilot-country-select" class="kjc-copilot-input" style="cursor: pointer; font-size: 0.88rem; font-weight: 500; margin-bottom: 0.5rem;">
-            ${GLOBAL_COUNTRIES.map((c) => `
-              <option value="${c.name}" ${defaultCountry.toLowerCase() === c.name.toLowerCase() ? "selected" : ""}>
-                ${c.flag} ${c.name}
-              </option>
-            `).join("")}
+          <label class="kjc-copilot-label" for="kjc-copilot-country-select">Target country / region</label>
+          <select id="kjc-copilot-country-select" class="kjc-copilot-input kjc-copilot-select">
+            ${GLOBAL_COUNTRIES.map(
+              (c) => `
+                <option value="${c.name}" ${defaultCountry.toLowerCase() === c.name.toLowerCase() ? "selected" : ""}>
+                  ${c.flag} ${c.name}
+                </option>
+              `
+            ).join("")}
           </select>
-          <div class="kjc-copilot-chips" id="kjc-country-chips">
-            <span class="kjc-copilot-chip ${defaultCountry.toLowerCase() === 'germany' ? 'active' : ''}" data-country="Germany">🇩🇪 Germany</span>
-            <span class="kjc-copilot-chip ${defaultCountry.toLowerCase() === 'canada' ? 'active' : ''}" data-country="Canada">🇨🇦 Canada</span>
-            <span class="kjc-copilot-chip ${defaultCountry.toLowerCase() === 'united states' ? 'active' : ''}" data-country="United States">🇺🇸 United States</span>
-            <span class="kjc-copilot-chip ${defaultCountry.toLowerCase() === 'nepal' ? 'active' : ''}" data-country="Nepal">🇳🇵 Nepal</span>
-            <span class="kjc-copilot-chip ${defaultCountry.toLowerCase().includes('eu') ? 'active' : ''}" data-country="Remote (Germany / EU)">🇪🇺 Remote (EU)</span>
+          <div class="kjc-copilot-chips" id="kjc-country-chips" role="group" aria-label="Suggested countries">
+            ${COUNTRY_CHIPS.map(
+              (c) => `
+                <button
+                  type="button"
+                  class="kjc-copilot-chip${isCountryActive(c.name) ? " active" : ""}"
+                  data-country="${escapeHtml(c.name)}"
+                  aria-pressed="${isCountryActive(c.name)}"
+                >${c.label}</button>
+              `
+            ).join("")}
           </div>
         </div>
 
         <div class="kjc-copilot-field">
-          <label class="kjc-copilot-label">Preferred Cities (optional)</label>
+          <label class="kjc-copilot-label" for="kjc-copilot-cities">Preferred cities (optional)</label>
           <input
             type="text"
             id="kjc-copilot-cities"
@@ -135,21 +159,21 @@ export function mountAiCopilotDialog(
         </div>
 
         <div class="kjc-copilot-field">
-          <label class="kjc-copilot-label">Work Model</label>
-          <div class="kjc-copilot-chips" id="kjc-mode-chips">
-            <span class="kjc-copilot-chip ${defaultMode === 'hybrid' ? 'active' : ''}" data-mode="hybrid">Hybrid</span>
-            <span class="kjc-copilot-chip ${defaultMode === 'remote' ? 'active' : ''}" data-mode="remote">100% Remote</span>
-            <span class="kjc-copilot-chip ${defaultMode === 'on-site' ? 'active' : ''}" data-mode="on-site">On-Site</span>
+          <span class="kjc-copilot-label">Work model</span>
+          <div class="kjc-copilot-chips" id="kjc-mode-chips" role="group" aria-label="Work model">
+            <button type="button" class="kjc-copilot-chip${defaultMode === "hybrid" ? " active" : ""}" data-mode="hybrid" aria-pressed="${defaultMode === "hybrid"}">Hybrid</button>
+            <button type="button" class="kjc-copilot-chip${defaultMode === "remote" ? " active" : ""}" data-mode="remote" aria-pressed="${defaultMode === "remote"}">100% Remote</button>
+            <button type="button" class="kjc-copilot-chip${defaultMode === "on-site" ? " active" : ""}" data-mode="on-site" aria-pressed="${defaultMode === "on-site"}">On-Site</button>
           </div>
         </div>
 
         <button type="button" id="kjc-copilot-scrape-btn" class="kjc-copilot-cta">
-          <span>Find Matching Opportunities</span>
+          Find Matching Opportunities
         </button>
 
-        <div id="kjc-copilot-status" style="display: none; font-size: 0.82rem; text-align: center; margin-top: 0.25rem;"></div>
+        <div id="kjc-copilot-status" class="kjc-copilot-status" role="status" hidden></div>
       </form>
-    </div>
+    </section>
   `;
 
   // State
@@ -157,21 +181,27 @@ export function mountAiCopilotDialog(
   let selectedMode = defaultMode;
 
   const countrySelect = container.querySelector<HTMLSelectElement>("#kjc-copilot-country-select");
-  const countryChips = container.querySelectorAll<HTMLElement>("#kjc-country-chips .kjc-copilot-chip");
+  const countryChips = Array.from(container.querySelectorAll<HTMLButtonElement>("#kjc-country-chips .kjc-copilot-chip"));
 
   if (countrySelect) {
     countrySelect.addEventListener("change", () => {
       selectedCountry = countrySelect.value;
-      countryChips.forEach((c) => {
-        c.classList.toggle("active", (c.dataset.country || "").toLowerCase() === selectedCountry.toLowerCase());
+      countryChips.forEach((chip) => {
+        const active = (chip.dataset.country || "").toLowerCase() === selectedCountry.toLowerCase();
+        chip.classList.toggle("active", active);
+        chip.setAttribute("aria-pressed", String(active));
       });
     });
   }
 
   countryChips.forEach((chip) => {
     chip.addEventListener("click", () => {
-      countryChips.forEach((c) => c.classList.remove("active"));
+      countryChips.forEach((c) => {
+        c.classList.remove("active");
+        c.setAttribute("aria-pressed", "false");
+      });
       chip.classList.add("active");
+      chip.setAttribute("aria-pressed", "true");
       selectedCountry = chip.dataset.country || "Germany";
       if (countrySelect) {
         countrySelect.value = selectedCountry;
@@ -179,11 +209,15 @@ export function mountAiCopilotDialog(
     });
   });
 
-  const modeChips = container.querySelectorAll<HTMLElement>("#kjc-mode-chips .kjc-copilot-chip");
+  const modeChips = Array.from(container.querySelectorAll<HTMLButtonElement>("#kjc-mode-chips .kjc-copilot-chip"));
   modeChips.forEach((chip) => {
     chip.addEventListener("click", () => {
-      modeChips.forEach((c) => c.classList.remove("active"));
+      modeChips.forEach((c) => {
+        c.classList.remove("active");
+        c.setAttribute("aria-pressed", "false");
+      });
       chip.classList.add("active");
+      chip.setAttribute("aria-pressed", "true");
       selectedMode = chip.dataset.mode || "hybrid";
     });
   });
@@ -196,13 +230,17 @@ export function mountAiCopilotDialog(
 
   if (!scrapeBtn) return;
 
+  const setStatus = (message: string, tone: "info" | "success" | "error") => {
+    if (!statusEl) return;
+    statusEl.hidden = !message;
+    statusEl.textContent = message;
+    statusEl.classList.toggle("is-success", tone === "success");
+    statusEl.classList.toggle("is-error", tone === "error");
+  };
+
   scrapeBtn.addEventListener("click", async () => {
     scrapeBtn.disabled = true;
-    if (statusEl) {
-      statusEl.style.display = "block";
-      statusEl.style.color = "var(--text-muted)";
-      statusEl.textContent = "Saving search preferences and discovering jobs...";
-    }
+    setStatus("Saving search preferences and finding jobs…", "info");
 
     const titlesRaw = titlesInput?.value || "";
     const titles = titlesRaw
@@ -228,17 +266,13 @@ export function mountAiCopilotDialog(
 
     try {
       await api.saveProfilePreferences(prefs);
-      if (statusEl) {
-        statusEl.style.color = "var(--accent-success)";
-        statusEl.textContent = "✓ Preferences saved! Redirecting to Opportunities...";
-      }
+      setStatus("Preferences saved. Opening Opportunities…", "success");
 
       setTimeout(() => {
         const primaryTitle = titles[0] || targetTitles[0] || "";
         if (options.onNavigateToScraper) {
           options.onNavigateToScraper(primaryTitle, titles, selectedCountry);
         } else {
-          // Standard tab navigation to Opportunities view with pre-filled title parameter
           const params = new URLSearchParams(window.location.search);
           params.set("view", "opportunities");
           if (primaryTitle) params.set("q", primaryTitle);
@@ -247,10 +281,7 @@ export function mountAiCopilotDialog(
       }, 700);
     } catch (err: any) {
       scrapeBtn.disabled = false;
-      if (statusEl) {
-        statusEl.style.color = "var(--accent-danger)";
-        statusEl.textContent = `Failed to save preferences: ${err?.message || String(err)}`;
-      }
+      setStatus(`Failed to save preferences: ${err?.message || String(err)}`, "error");
     }
   });
 }

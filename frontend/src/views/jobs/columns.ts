@@ -14,7 +14,7 @@ export const COLUMNS: JobsColumn[] = [
   { key: "location", label: "Location", sortable: true, className: "kjc-col-location" },
   { key: "score", label: "AI Fit", sortable: true, className: "kjc-col-score" },
   { key: "date_posted", label: "Date", sortable: true, className: "kjc-col-date" },
-  { key: "actions", label: "Link", sortable: false, className: "kjc-col-actions" },
+  { key: "actions", label: "Actions", sortable: false, className: "kjc-col-actions" },
 ];
 
 export const ROW_HEIGHT = 44;

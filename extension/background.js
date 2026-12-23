@@ -16,6 +16,11 @@ async function safeFetch(url, options = {}, timeoutMs = 10000) {
     return resp;
   } catch (err) {
     clearTimeout(timer);
+    if (err && (err.name === "AbortError" || err.code === 20)) {
+      const timeoutErr = new Error(`Request timed out after ${Math.max(1, Math.round(timeoutMs / 1000))}s. Check the Sarathi server and try again.`);
+      timeoutErr.errorType = "TIMEOUT";
+      throw timeoutErr;
+    }
     throw err;
   }
 }
@@ -59,7 +64,17 @@ async function getDashboardUrl() {
  * Automatically inspects browser cookies or open dashboard tabs to harvest JWT token
  * without requiring the user to manually type credentials into the extension popup.
  */
+let inFlightSessionSync = null;
+
 async function syncSessionFromActiveTabs(baseUrl) {
+  if (inFlightSessionSync) return inFlightSessionSync;
+  inFlightSessionSync = syncSessionFromActiveTabsInner(baseUrl).finally(() => {
+    inFlightSessionSync = null;
+  });
+  return inFlightSessionSync;
+}
+
+async function syncSessionFromActiveTabsInner(baseUrl) {
   // 1. Try checking chrome.cookies for access_token or session
   try {
     if (chrome.cookies) {
@@ -275,10 +290,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       case "auth_me": {
         try {
-          // Attempt seamless session sync first from cloud dashboard tabs
-          await syncSessionFromActiveTabs(baseUrl);
-          const headers = await getAuthHeaders();
-          const resp = await safeFetch(`${baseUrl}/api/auth/me`, { method: "GET", headers });
+          // Only sync when the cached token is missing or expired (handled in getAuthHeaders).
+          let headers = await getAuthHeaders();
+          let resp = await safeFetch(`${baseUrl}/api/auth/me`, { method: "GET", headers });
+          if (resp.status === 401) {
+            await clearAuthToken();
+            const syncRes = await syncSessionFromActiveTabs(baseUrl);
+            if (syncRes.success && syncRes.token) {
+              headers = await getAuthHeaders();
+              resp = await safeFetch(`${baseUrl}/api/auth/me`, { method: "GET", headers });
+            }
+          }
           if (resp.ok) {
             const data = await resp.json();
             if (data.user) {
@@ -390,8 +412,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           let binary = "";
           const bytes = new Uint8Array(buffer);
           const len = bytes.byteLength;
-          for (let i = 0; i < len; i++) {
-            binary += String.fromCharCode(bytes[i]);
+          const chunkSize = 0x8000;
+          for (let i = 0; i < len; i += chunkSize) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
           }
           const base64 = btoa(binary);
           return { success: true, base64 };
@@ -444,7 +467,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }),
           }, 35000);
           const data = await resp.json();
-          if (!resp.ok) {
+          if (!resp.ok || data.success === false) {
             throw new Error(data.message || data.error || data.detail || `HTTP ${resp.status}`);
           }
           return { success: true, resolutions: data.resolutions || [], data };

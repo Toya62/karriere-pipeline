@@ -68,8 +68,8 @@ def generate_form_answer(
         cand_ctx = candidate_profile
         name = candidate_name or "the candidate"
     else:
-        cand_ctx = getattr(config, "CANDIDATE_PROFILE_CONTEXT", "")
-        name = candidate_name or getattr(config, "PERSONAL_NAME", "") or "the candidate"
+        cand_ctx = ""
+        name = candidate_name or "the candidate"
 
     is_primary_admin = "toyanath" in name.lower() or (isinstance(candidate_profile, dict) and candidate_profile.get("user_id") == 1)
 
@@ -77,27 +77,20 @@ def generate_form_answer(
         agents_rules = _load_agents_md()
     else:
         agents_rules = f"""- Ground every statement strictly in {name}'s verified profile facts.
-- Never invent technologies, credentials, or experiences not explicitly present in the candidate profile.
+- Never invent technologies, credentials, education, language levels, or experience not explicitly present in the candidate profile.
 - Answer truthfully, professionally, and concisely."""
     lang_instruction = "German (Deutsch)" if language == "de" else "English"
 
-    honesty_instructions = """
-   - Ground every statement strictly in Toyanath's verified background (M.Sc. TU Ilmenau, Bosch AAD, Hochschule Koblenz, RE DEPOSIT, CloudSewa).
-   - If asked "Why this company / Why this role?": Reference specific technical challenges, products, or stacks from the job description and connect them directly to verified achievements (e.g. CI/CD, Python/C++ tools, API pipelines, stream processing).
-   - If asked about availability/notice period: Immediately available / ready to start on short notice, 100% willing to relocate anywhere in Germany.
-   - If asked about salary expectations: Range 60.000 € – 68.000 € gross per annum (or negotiable based on overall benefits and responsibility).
-   - If asked about German language: State "Deutsch: B2 (aktiv in Entwicklung)". Never claim C1 or business fluent in German. English is C1 (fluent).
-   - If asked about a tool not in the profile: Frame it as strong CS fundamentals enabling rapid onboarding without pretending to have production experience.
-""" if is_primary_admin else f"""
-   - Ground every statement strictly in {name}'s verified background and facts provided in the candidate profile.
-   - If asked "Why this company / Why this role?": Connect the company's stack and challenges directly to verified achievements in the profile.
-   - If asked about availability/notice period: State readiness to onboard quickly.
-   - If asked about a tool not in the profile: Frame foundational knowledge enabling rapid onboarding without inventing experience.
+    honesty_instructions = f"""
+   - Ground every statement strictly in the verified candidate profile above{f" and AGENTS.md" if is_primary_admin else ""}.
+   - If asked "Why this company / Why this role?": Reference specific technical challenges, products, or stacks from the job description and connect them to verified achievements in the profile.
+   - If asked about availability, notice period, salary, work authorization, relocation, or language level and the profile does not state it, do not guess. Keep the answer neutral or say the exact details are in the CV.
+   - If asked about a tool not in the profile: Frame strong CS fundamentals enabling rapid onboarding without pretending to have production experience.
 """
 
     prompt = f"""You are drafting a concise, high-impact answer to an application form question for candidate {name}.
 
-=== ABSOLUTE TRUTH RULES (FROM AGENTS.MD - NEVER VIOLATE) ===
+=== ABSOLUTE TRUTH RULES (NEVER VIOLATE) ===
 {agents_rules}
 
 === VERIFIED CANDIDATE PROFILE ===
@@ -124,50 +117,55 @@ Job Description Excerpt:
     from src.ai.matcher import get_gemini_client
     from src.ai.router import get_ai_router, PREFERRED_GEMINI_MODELS, user_has_active_byok
 
-    client = None if user_has_active_byok(user_id) else get_gemini_client()
+    if user_has_active_byok(user_id):
+        client = None
+    else:
+        try:
+            client = get_gemini_client(timeout_ms=10000)
+        except TypeError as te:
+            if "timeout_ms" in str(te):
+                client = get_gemini_client()
+            else:
+                raise
     models_to_try = list(PREFERRED_GEMINI_MODELS)
 
     last_error = ""
     if client:
-        for model_name in models_to_try:
-            try:
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                    config={
-                        "temperature": 0.3,
-                        "max_output_tokens": 500,
-                    },
-                )
-                raw_answer = (response.text or "").strip()
-                # Clean any accidental wrapping quotes or fences
-                raw_answer = re.sub(r'^```[\w]*\n?', '', raw_answer)
-                raw_answer = re.sub(r'\n?```$', '', raw_answer).strip()
-                if (raw_answer.startswith('"') and raw_answer.endswith('"')) or (raw_answer.startswith('„') and raw_answer.endswith('"')):
-                    raw_answer = raw_answer[1:-1].strip()
+        model_name = models_to_try[0]
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config={
+                    "temperature": 0.3,
+                    "max_output_tokens": 400,
+                },
+            )
+            raw_answer = (response.text or "").strip()
+            # Clean any accidental wrapping quotes or fences
+            raw_answer = re.sub(r'^```[\w]*\n?', '', raw_answer)
+            raw_answer = re.sub(r'\n?```$', '', raw_answer).strip()
+            if (raw_answer.startswith('"') and raw_answer.endswith('"')) or (raw_answer.startswith('„') and raw_answer.endswith('"')):
+                raw_answer = raw_answer[1:-1].strip()
 
-                if raw_answer:
-                    return {
-                        "success": True,
-                        "answer": raw_answer,
-                        "language": language,
-                        "company": company,
-                        "position": position,
-                        "error": "",
-                    }
-            except Exception as e:
-                last_error = str(e)
-                logger.warning(f"Model {model_name} failed for form copilot: {e}")
-                if "503" in last_error or "429" in last_error or "UNAVAILABLE" in last_error:
-                    time.sleep(1)
-                    continue
-                break
+            if raw_answer:
+                return {
+                    "success": True,
+                    "answer": raw_answer,
+                    "language": language,
+                    "company": company,
+                    "position": position,
+                    "error": "",
+                }
+        except Exception as e:
+            last_error = str(e)
+            logger.warning(f"Model {model_name} failed for form copilot: {e}")
 
-    # Fallback to Universal AI Router (OmniRoute / 9Router / Groq)
+    # Fallback to Universal AI Router (Gemini rotation / Groq / OpenRouter)
     try:
         logger.info("Attempting form copilot answer via AI Router fallback...")
         router = get_ai_router()
-        raw_answer = router.generate_content(prompt, user_id=user_id)
+        raw_answer = router.generate_content(prompt, user_id=user_id, max_tokens=400, fast=True)
         if raw_answer:
             raw_answer = re.sub(r'^```[\w]*\n?', '', raw_answer.strip())
             raw_answer = re.sub(r'\n?```$', '', raw_answer).strip()

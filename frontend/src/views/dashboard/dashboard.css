@@ -1964,3 +1964,449 @@
   }
 }
 
+/* ==========================================================================
+   OVERVIEW REFRESH (2026-12 v2) — calm cards, clickable KPIs, stage breakdown
+   Scoped under .kjc-dash-shell so shared classes are not touched globally.
+   ========================================================================== */
+.kjc-dash-shell .kjc-dash-header {
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 0;
+}
+
+.kjc-dash-shell .kjc-eyebrow {
+  margin-bottom: 8px;
+}
+
+.kjc-dash-shell .kjc-dash-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.kjc-dash-shell .kjc-dash-title-row h1 {
+  margin: 0;
+}
+
+.kjc-dash-shell .kjc-health-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--green-border);
+  background: var(--green-soft);
+  color: var(--green);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.kjc-dash-shell .kjc-health-pill--idle {
+  border-color: var(--border);
+  background: var(--bg-sunken);
+  color: var(--fg-3);
+}
+
+.kjc-dash-shell .kjc-health-pill--idle .kjc-health-dot {
+  background: var(--fg-3);
+}
+
+.kjc-dash-shell .kjc-health-pill--idle .kjc-pulse-ring {
+  display: none;
+}
+
+.kjc-dash-shell .kjc-dash-date-slot {
+  display: flex;
+  align-items: center;
+}
+
+.kjc-dash-shell .kjc-dash-slot {
+  width: 100%;
+  min-width: 0;
+}
+
+.kjc-dash-shell .kjc-dash-slot:empty {
+  display: none;
+}
+
+.kjc-dash-shell .kjc-dash-content {
+  width: 100%;
+  min-width: 0;
+}
+
+.kjc-dash-shell .kjc-dash-skeleton-row {
+  margin-top: 16px;
+}
+
+/* Compact quick-start strip (new users only) */
+.kjc-dash-shell .kjc-quick-start {
+  position: relative;
+  margin: 0;
+  padding: 14px 44px 14px 16px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 140ms ease;
+}
+
+.kjc-dash-shell .kjc-quick-start:hover {
+  border-color: var(--border-strong);
+}
+
+.kjc-dash-shell .kjc-quick-start .kjc-hero-body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.kjc-dash-shell .kjc-quick-start .kjc-hero-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+}
+
+.kjc-dash-shell .kjc-quick-start .kjc-hero-copy {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.kjc-dash-shell .kjc-quick-start .kjc-hero-title {
+  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+}
+
+.kjc-dash-shell .kjc-quick-start .kjc-hero-desc {
+  margin: 0;
+  max-width: none;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--fg-3);
+}
+
+.kjc-dash-shell .kjc-quick-start .kjc-hero-actions {
+  margin-left: auto;
+  gap: 6px;
+}
+
+.kjc-dash-shell .kjc-quick-start .kjc-hero-dismiss {
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 7px;
+  color: var(--fg-3);
+}
+
+.kjc-dash-shell .kjc-quick-start .kjc-hero-dismiss:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+/* KPI cards as calm, clickable buttons */
+.kjc-dash-shell .kjc-kpi-card {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  margin: 0;
+  padding: 18px 18px 14px;
+  text-align: left;
+  font: inherit;
+  color: var(--fg);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.kjc-dash-shell .kjc-kpi-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-md);
+}
+
+.kjc-dash-shell .kjc-kpi-card:active {
+  transform: translateY(0);
+}
+
+.kjc-dash-shell .kjc-kpi-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.kjc-dash-shell .kjc-kpi-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kjc-dash-shell .kjc-kpi-num {
+  font-size: clamp(1.7rem, 2.4vw, 2.05rem);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.kjc-dash-shell .kjc-kpi-sub {
+  flex: 1 1 auto;
+  min-height: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fg-3);
+}
+
+.kjc-dash-shell .kjc-kpi-meter {
+  display: block;
+  height: 4px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+
+.kjc-dash-shell .kjc-kpi-meter span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 999px;
+}
+
+.kjc-dash-shell .kjc-kpi-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.kjc-dash-shell .kjc-kpi-go span {
+  display: inline-block;
+  transition: transform 140ms ease;
+}
+
+.kjc-dash-shell .kjc-kpi-card:hover .kjc-kpi-go span {
+  transform: translateX(2px);
+}
+
+.kjc-dash-shell .kjc-overview-updated {
+  margin: 10px 2px 0;
+  text-align: right;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-3);
+}
+
+/* Two-column workspace: stacked cards per column keep both sides balanced */
+.kjc-dash-shell .kjc-dash-grid {
+  gap: 16px;
+  margin-top: 14px;
+  align-items: start;
+}
+
+.kjc-dash-shell .kjc-dash-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.kjc-dash-shell .kjc-dash-card {
+  padding: 18px 20px;
+  gap: 14px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.kjc-dash-shell .kjc-dash-card-header {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.kjc-dash-shell .kjc-dash-subsection {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.kjc-dash-shell .kjc-dash-subsection-title {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-2);
+}
+
+.kjc-dash-shell .kjc-dash-note {
+  margin-top: 2px;
+  padding: 0 4px;
+  text-align: center;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--fg-3);
+}
+
+.kjc-dash-shell .kjc-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 26px 14px;
+  text-align: center;
+}
+
+.kjc-dash-shell .kjc-dash-error-state {
+  margin-top: 4px;
+}
+
+/* Pipeline stages card */
+.kjc-dash-shell .kjc-stage-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.kjc-dash-shell .kjc-stage-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.kjc-dash-shell .kjc-stage-name {
+  color: var(--fg-2);
+  font-weight: 500;
+}
+
+.kjc-dash-shell .kjc-stage-track {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+
+.kjc-dash-shell .kjc-stage-bar {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.kjc-dash-shell .kjc-stage-bar--screening {
+  background: var(--cyan);
+}
+
+.kjc-dash-shell .kjc-stage-bar--interview {
+  background: var(--amber);
+}
+
+.kjc-dash-shell .kjc-stage-bar--offer {
+  background: var(--green);
+}
+
+.kjc-dash-shell .kjc-stage-bar--rejected {
+  background: var(--red);
+}
+
+.kjc-dash-shell .kjc-stage-count {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.kjc-dash-shell .kjc-stage-foot {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--fg-3);
+}
+
+/* Mobile & tablet */
+@media (max-width: 640px) {
+  .kjc-dash-shell .kjc-dash-header {
+    align-items: flex-start;
+  }
+  .kjc-dash-shell .kjc-dash-header-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .kjc-dash-shell .kjc-dash-header-actions > * {
+    flex: 1 1 auto;
+  }
+  .kjc-dash-shell .kjc-quick-start {
+    padding: 14px 44px 14px 14px;
+  }
+  .kjc-dash-shell .kjc-quick-start .kjc-hero-body {
+    align-items: flex-start;
+  }
+  .kjc-dash-shell .kjc-quick-start .kjc-hero-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+  .kjc-dash-shell .kjc-quick-start .kjc-hero-actions .kjc-btn {
+    flex: 1 1 auto;
+  }
+  .kjc-dash-shell .kjc-kpi-card {
+    padding: 16px;
+  }
+  .kjc-dash-shell .kjc-dash-card {
+    padding: 16px;
+    border-radius: 14px;
+  }
+  .kjc-dash-shell .kjc-overview-updated {
+    text-align: left;
+    margin-left: 2px;
+  }
+}
+
+@media (max-width: 520px) {
+  .kjc-dash-shell .kjc-dash-title-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .kjc-dash-shell .kjc-stage-row {
+    grid-template-columns: 68px minmax(0, 1fr) 34px;
+    gap: 8px;
+  }
+  .kjc-dash-shell .kjc-dash-row-item {
+    gap: 9px;
+  }
+}
+

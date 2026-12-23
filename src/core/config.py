@@ -181,8 +181,6 @@ def candidate_profile_context(profile: dict | None = None) -> str:
                         p_info["postal_code"] = sub[0]
                     if "city" not in p_info:
                         p_info["city"] = " ".join(sub[1:])
-        if "country" not in p_info:
-            p_info["country"] = "Germany"
         candidate_data["personal_info"] = p_info
 
     # Enrich experience and coursework from data/candidate_master.yaml only for primary candidate (admin)

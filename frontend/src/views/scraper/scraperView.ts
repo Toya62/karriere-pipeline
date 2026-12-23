@@ -55,6 +55,13 @@ const PORTALS: PortalConfig[] = [
 
 type ActivityTab = "scraper" | "matcher" | "history";
 
+function formatDisciplineLabel(value?: string | null): string {
+  return String(value || "")
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
 export async function mountScraperView(root: HTMLElement): Promise<void> {
   let isGuest = !getAuthToken();
   let userTier = "free";
@@ -94,10 +101,11 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
     const titles = profileRes.value.target_titles || [];
     if (titles.length > 0) {
       candidateTitle = titles.join(", ");
-      candidateDiscipline = profileRes.value.archetype || profileRes.value.experience?.[0]?.role || "Your search profile";
-    } else {
-      candidateDiscipline = profileRes.value.archetype || "Your search profile";
     }
+    candidateDiscipline =
+      formatDisciplineLabel(profileRes.value.archetype) ||
+      profileRes.value.experience?.[0]?.role ||
+      "Your search profile";
   }
 
   if (qParam) {
@@ -618,7 +626,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
     }
 
     if (!text) {
-      logEl.innerHTML = `<div class="kjs-empty">${tab === "scraper" ? "No scraper log output yet." : "No AI matcher log output yet."}</div>`;
+      logEl.innerHTML = `<div class="kjs-empty">${tab === "scraper" ? "No discovery runs recorded yet. Click 'Run Discovery' to start." : "No AI matcher runs recorded yet. Click 'Match with AI' to start."}</div>`;
       return;
     }
 
@@ -674,7 +682,13 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
     }
 
     const logText = parseLogs(raw);
-    const text = tailLines(logText, 400);
+    const totalLines =
+      raw && typeof raw === "object" && typeof (raw as Record<string, unknown>).total_lines === "number"
+        ? ((raw as Record<string, unknown>).total_lines as number)
+        : null;
+    // The backend sends a stale placeholder line ("Click 'Run Pipeline Discovery'")
+    // when no log file exists. Show the real empty state for this tab instead.
+    const text = totalLines === 0 ? "" : tailLines(logText, 400);
     const key = `${tab}\u0000${text}`;
     if (key !== renderedLogKey || !consoleContainer.querySelector("#kjs-log")) {
       renderedLogKey = key;
@@ -683,10 +697,12 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
 
     const lines = text ? text.split("\n").length : 0;
     const stats = parseLogStats(logText);
-    if (stats.scraped > 0) {
+    if (!text) {
+      logLineCountEl.textContent = "No log lines yet";
+    } else if (stats.scraped > 0) {
       logLineCountEl.textContent = `${lines} lines · Last harvest: ${stats.scraped} scraped, ${stats.approved} approved`;
     } else {
-      logLineCountEl.textContent = text ? `${lines} lines in tail` : "No log lines yet";
+      logLineCountEl.textContent = `${lines} ${lines === 1 ? "line" : "lines"} in tail`;
     }
   }
 
