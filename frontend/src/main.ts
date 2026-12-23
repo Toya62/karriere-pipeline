@@ -169,7 +169,7 @@ const mountView = async (view: ViewMode): Promise<void> => {
 // Initialize SaaS Auth Header & Session
 initAuthHeader(
   headerActions,
-  async () => {
+  async (reason) => {
     invalidateJobsCache();
     try {
       const meResp = await api.auth.me();
@@ -182,6 +182,8 @@ initAuthHeader(
             openWelcomeModal(meResp.user);
           }
         }
+      } else {
+        shell.setAdmin(false);
       }
       const prof = await api.candidateProfile();
       if (!prof.has_profile) {
@@ -189,9 +191,10 @@ initAuthHeader(
         return;
       }
     } catch {
-      // ignore
+      shell.setAdmin(false);
     }
-    if (isInitialMounted) {
+    // Hydration only updates the shell; the initial mount already runs below.
+    if (reason !== "hydrate" && isInitialMounted) {
       void mountView(getViewFromUrl());
     }
   },

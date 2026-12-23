@@ -136,24 +136,34 @@
     "DE-TH": ["thüringen", "thueringen", "thuringia"],
   };
 
-  function getCountryAliases(countryStr) {
-    const s = String(countryStr || "Germany").trim().toLowerCase();
+  function getCountryCode(countryStr) {
+    const s = String(countryStr || "").trim().toLowerCase();
+    if (!s) return "";
     for (const [code, aliases] of Object.entries(ISO_COUNTRIES)) {
-      if (s === code.toLowerCase() || aliases.includes(s)) {
-        return aliases;
-      }
+      if (s === code.toLowerCase() || aliases.includes(s)) return code;
     }
-    return [s];
+    return "";
+  }
+
+  function getCountryAliases(countryStr) {
+    const code = getCountryCode(countryStr);
+    if (!code) {
+      const s = String(countryStr || "").trim().toLowerCase();
+      return s ? [s] : [];
+    }
+    return Array.from(new Set([code.toLowerCase(), ...ISO_COUNTRIES[code]]));
   }
 
   function getStateAliases(stateStr, postalCode = "") {
     const s = String(stateStr || "").trim().toLowerCase();
-    for (const [code, aliases] of Object.entries(ISO_GERMAN_STATES)) {
-      if (s === code.toLowerCase() || aliases.includes(s)) {
-        return aliases;
+    if (s) {
+      for (const [code, aliases] of Object.entries(ISO_GERMAN_STATES)) {
+        if (s === code.toLowerCase() || aliases.includes(s)) return aliases;
       }
+      return [s];
     }
-    const p = String(postalCode).trim();
+    const p = String(postalCode || "").trim();
+    if (!p) return [];
     if (p.startsWith("4")) return ISO_GERMAN_STATES["DE-NW"];
     if (p.startsWith("8") || p.startsWith("9")) return ISO_GERMAN_STATES["DE-BY"];
     if (p.startsWith("1")) return ISO_GERMAN_STATES["DE-BE"];
@@ -163,7 +173,77 @@
     if (p.startsWith("0")) return ISO_GERMAN_STATES["DE-SN"];
     if (p.startsWith("3")) return ISO_GERMAN_STATES["DE-NI"];
     if (p.startsWith("5")) return ISO_GERMAN_STATES["DE-RP"];
-    return s ? [s] : ISO_GERMAN_STATES["DE-NW"];
+    return [];
+  }
+
+  function isPlaceholderName(value) {
+    const v = String(value || "").trim();
+    if (!v || v.includes("@")) return true;
+    if (/^your\b.*\bname$/i.test(v)) return true;
+    return /^(your\s+(full\s+)?name|full\s+name|first\s+name|last\s+name|candidate\s+name|john\s+doe|jane\s+doe)$/i.test(v);
+  }
+
+  function isPlaceholderEmail(value) {
+    const v = String(value || "").trim();
+    if (!v) return true;
+    return /^(your\.email@example\.(com|org)|you@example\.(com|org)|email@example\.(com|org)|name@example\.(com|org))$/i.test(v);
+  }
+
+  function cleanProfileIdentity(profile) {
+    return {
+      name: isPlaceholderName(profile.name) ? "" : String(profile.name || "").trim(),
+      email: isPlaceholderEmail(profile.email) ? "" : String(profile.email || "").trim(),
+    };
+  }
+
+  function toTriBool(value) {
+    if (value === true || value === false) return value;
+    if (value === 1 || value === 0) return Boolean(value);
+    const s = String(value ?? "").trim().toLowerCase();
+    if (["true", "yes", "ja", "1", "y"].includes(s)) return true;
+    if (["false", "no", "nein", "0", "n"].includes(s)) return false;
+    return null;
+  }
+
+  function isTravelReady(value) {
+    const tri = toTriBool(value);
+    if (tri !== null) return tri;
+    const s = String(value ?? "").trim().toLowerCase();
+    if (!s) return false;
+    if (/\b(no|nein|none|nicht|kein|keine|not)\b/.test(s) || s === "0") return false;
+    return /\b(yes|ja|reisebereit|willing|ready|flexible|occasional|limited|full|25|50|100)\b/.test(s);
+  }
+
+  function computeAdult(birthday) {
+    const m = String(birthday || "").trim().match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$/) ||
+      String(birthday || "").trim().match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{4})$/);
+    if (!m) return null;
+    let year, month, day;
+    if (m[1].length === 4) { year = parseInt(m[1], 10); month = parseInt(m[2], 10); day = parseInt(m[3], 10); }
+    else { day = parseInt(m[1], 10); month = parseInt(m[2], 10); year = parseInt(m[3], 10); }
+    if (!year || !month || !day) return null;
+    const today = new Date();
+    let age = today.getFullYear() - year;
+    const beforeBirthday = (today.getMonth() + 1 < month) || (today.getMonth() + 1 === month && today.getDate() < day);
+    if (beforeBirthday) age--;
+    return age >= 18;
+  }
+
+  async function setFieldValue(el, value, aliases) {
+    if (!el) return false;
+    const tag = el.tagName;
+    const role = el.getAttribute("role") || "";
+    const isCustom = tag === "BUTTON" || role === "combobox" || role === "listbox" ||
+      el.classList.contains("select") || Boolean(el.closest(".select__container, [class*='select-container'], .sapMSlt"));
+    if (isCustom) {
+      const ok = await handleCustomDropdown(el, aliases || value);
+      if (ok) return true;
+      if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA") return setNativeValue(el, value);
+      return false;
+    }
+    if (tag === "SELECT") return setNativeValue(el, aliases || value);
+    if (tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable) return setNativeValue(el, value);
+    return false;
   }
 
   function parsePhoneNumber(rawPhone, defaultCountry = "DE") {
@@ -220,35 +300,70 @@
     const rawStreet = String(profile.street || "").trim();
     const rawCity = String(profile.city || "").trim();
     const rawPostal = String(profile.postal_code || profile.postal || "").trim();
-    const rawCountry = String(profile.country || "Germany").trim();
+    const rawState = String(profile.state || profile.bundesland || "").trim();
+    const parts = locStr.split(",").map((p) => p.trim()).filter(Boolean);
 
-    const postal = rawPostal || (locStr.match(/\b\d{5}\b/)?.[0] || "45144");
+    // Never invent an address. Only use values present in the profile or location string.
+    let countryRaw = String(profile.country || "").trim();
+    if (!countryRaw) {
+      for (const part of parts) {
+        if (getCountryCode(part)) { countryRaw = part; break; }
+      }
+    }
+    if (!countryRaw && locStr) {
+      const lower = locStr.toLowerCase();
+      for (const [code, aliases] of Object.entries(ISO_COUNTRIES)) {
+        const found = aliases.find((alias) => alias.length > 2 && new RegExp(`(^|[^a-zäöüß])${alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-zäöüß]|$)`, "i").test(lower));
+        if (found) { countryRaw = found; break; }
+      }
+    }
 
-    let streetFull = rawStreet || (locStr.includes(",") ? locStr.split(",")[0].trim() : "Kerckhoff Str. 146");
+    const postal = rawPostal || (locStr.match(/\b\d{5}\b/)?.[0] || "");
+    const streetKeyword = /(?:strasse|straße|street|str\.?|ave|avenue|road|rd\.?|lane|ln\.?|drive|dr\.?|boulevard|weg|allee|platz|gasse|ring|damm|ufer)\b/i;
+    let streetFull = rawStreet;
+    if (!streetFull) {
+      const streetPart = parts.find((p) =>
+        !/^\d{5}(?:\s|$)/.test(p) &&
+        !getCountryCode(p) &&
+        /\d/.test(p) &&
+        streetKeyword.test(p)
+      );
+      if (streetPart) streetFull = streetPart;
+    }
+
     let streetName = streetFull;
     let houseNumber = "";
-
-    const deMatch = streetFull.match(/^(.*?)\s+(\d+[\s\/\-\w]*)$/);
-    if (deMatch) {
-      streetName = deMatch[1].trim();
-      houseNumber = deMatch[2].trim();
-    } else {
-      const usMatch = streetFull.match(/^(\d+[\w\-]*)\s+(.*)$/);
-      if (usMatch) {
-        houseNumber = usMatch[1].trim();
-        streetName = usMatch[2].trim();
+    if (streetFull) {
+      const deMatch = streetFull.match(/^(.*?)\s+(\d+[\s\/\-\w]*)$/);
+      if (deMatch) {
+        streetName = deMatch[1].trim();
+        houseNumber = deMatch[2].trim();
+      } else {
+        const usMatch = streetFull.match(/^(\d+[\w\-]*)\s+(.*)$/);
+        if (usMatch) {
+          houseNumber = usMatch[1].trim();
+          streetName = usMatch[2].trim();
+        }
       }
     }
 
     let city = rawCity;
-    if (!city && locStr.includes(",")) {
-      const afterComma = locStr.split(",")[1].trim();
-      city = afterComma.replace(/^\d{5}\s*/, "").trim();
+    if (!city && postal) {
+      const postalPart = parts.find((p) => p.includes(postal));
+      if (postalPart) city = postalPart.replace(postal, "").replace(/^[\s,.-]+|[\s,.-]+$/g, "").trim();
     }
-    if (!city) city = "Essen";
+    if (!city) {
+      const cityPart = parts.find((p) =>
+        p !== streetFull &&
+        getCountryCode(p) === "" &&
+        !/\d/.test(p) &&
+        !streetKeyword.test(p)
+      );
+      if (cityPart) city = cityPart;
+    }
 
-    const stateAliases = getStateAliases(profile.state, postal);
-    const countryAliases = getCountryAliases(rawCountry);
+    const stateAliases = getStateAliases(rawState, postal);
+    const countryAliases = getCountryAliases(countryRaw);
 
     return {
       streetFull,
@@ -258,9 +373,9 @@
       line2: "", // NEVER duplicate line 1
       city,
       postalCode: postal,
-      state: stateAliases[0] ? stateAliases[0].replace(/\b\w/g, l => l.toUpperCase()) : "Nordrhein-Westfalen",
+      state: stateAliases[0] ? stateAliases[0].replace(/\b\w/g, l => l.toUpperCase()) : "",
       stateAliases,
-      country: rawCountry,
+      country: countryRaw,
       countryAliases,
     };
   }
@@ -290,7 +405,10 @@
 
   // React/Vue/Angular/SAP UI5 friendly native value setter (supports input, textarea, select with alias matching)
   function setNativeValue(element, value) {
-    if (!element || value === undefined || value === null) return;
+    if (!element || value === undefined || value === null) return false;
+    const isEmpty = Array.isArray(value) ? value.length === 0 : String(value).trim() === "";
+    if (isEmpty) return false;
+    if (!["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName) && !element.isContentEditable) return false;
     try {
       // ── Semantic Type Safety & Browser Autofill Guards ──
       if (typeof value === "string") {
@@ -302,7 +420,7 @@
           !/\b(company|employer|school|university|institution|firm|organization|user|file|username)\b/i.test(comb);
         if (isNameField) {
           const stripped = value.replace(/[0-9]/g, "").trim();
-          if (!stripped) return; // Pure numbers rejected from name
+          if (!stripped) return false; // Pure numbers rejected from name
           value = stripped;
         }
 
@@ -312,7 +430,7 @@
           if (/[a-zA-Z]/.test(value) || value.length > 10 || /\b(str|straße|strasse|street)\b/i.test(value)) {
             const m = String(value).match(/\b\d{5}\b/);
             value = m ? m[0] : (value.replace(/\D/g, "").slice(0, 5) || "");
-            if (!value) return;
+            if (!value) return false;
           }
         }
 
@@ -328,7 +446,7 @@
         // 4. Phone extension (Durchwahl / ext): NEVER FULL PHONE NUMBER
         const isExtField = /\b(extension|ext|durchwahl)\b/i.test(comb);
         if (isExtField) {
-          if (value.replace(/\D/g, "").length > 5) return; // Reject full phone number
+          if (value.replace(/\D/g, "").length > 5) return false; // Reject full phone number
         }
       }
 
@@ -376,8 +494,12 @@
           element.dispatchEvent(new Event("change", { bubbles: true }));
           element.dispatchEvent(new Event("input", { bubbles: true }));
         } else if (element.options.length > 0 && typeof value === "string") {
-          element.value = value;
+          const exact = Array.from(element.options).find((opt) => opt.value === value || String(opt.textContent || "").trim() === value);
+          if (!exact) return false;
+          element.value = exact.value;
           element.dispatchEvent(new Event("change", { bubbles: true }));
+        } else {
+          return false;
         }
       } else {
         const isTextarea = element.tagName === "TEXTAREA";
@@ -399,8 +521,10 @@
 
       element.classList.add("sarathi-auto-filled");
       element.dataset.sarathiFilled = "true";
+      return true;
     } catch (e) {
       console.warn("[Sarathi] setNativeValue failed:", e);
+      return false;
     }
   }
 
@@ -415,8 +539,7 @@
 
     try {
       if (element.tagName === "SELECT") {
-        setNativeValue(element, targets);
-        return true;
+        return setNativeValue(element, targets);
       }
 
       // 1. Locate container, control wrapper, and input element
@@ -443,12 +566,12 @@
       // 3. If popup search exists (Workday, Select2, SAP), fill search query
       const primaryTarget = targets[0];
       let popupSearch = null;
-      for (let w = 0; w < 4; w++) {
+      for (let w = 0; w < 2; w++) {
         popupSearch = document.querySelector(
           "input[data-automation-id='searchBox'], input[data-automation-id='promptSearchInput'], [role='dialog'] input[type='search'], [role='listbox'] input, .sapMSearchField input"
         );
         if (popupSearch) break;
-        await new Promise(r => setTimeout(r, 50));
+        await new Promise(r => setTimeout(r, 30));
       }
 
       if (popupSearch) {
@@ -456,12 +579,12 @@
         popupSearch.dispatchEvent(new Event("input", { bubbles: true }));
         popupSearch.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
         popupSearch.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
-        await new Promise(r => setTimeout(r, 120));
+        await new Promise(r => setTimeout(r, 60));
       } else if (inputEl && inputEl.type === "text" && primaryTarget.length > 1) {
         setNativeValue(inputEl, primaryTarget.substring(0, 10));
       }
 
-      // 4. Adaptive wait with scoped listbox resolution (up to 600ms timeout)
+      // 4. Adaptive wait with scoped listbox resolution (up to 280ms timeout)
       const controlsId = element.getAttribute("aria-controls") || element.getAttribute("aria-owns");
       const selector = OPTION_SELECTORS.join(", ");
 
@@ -492,10 +615,10 @@
 
       let options = [];
       const startTime = Date.now();
-      while (Date.now() - startTime < 600) {
+      while (Date.now() - startTime < 280) {
         options = getScopedOptions();
         if (options.length > 0) break;
-        await new Promise(r => setTimeout(r, 40));
+        await new Promise(r => setTimeout(r, 35));
       }
 
       let bestOption = null;
@@ -558,8 +681,9 @@
   // Ashby & modern ATS Yes/No button handler
   function handleYesNoButtons(candidate) {
     let clickedCount = 0;
-    const containers = Array.from(document.querySelectorAll(
-      "[class*='field'], [class*='question'], [class*='Field'], [class*='Question'], fieldset, div[data-field], div[data-automation-id*='formField']"
+    const selector = "[class*='field'], [class*='question'], [class*='Field'], [class*='Question'], fieldset, div[data-field], div[data-automation-id*='formField']";
+    const containers = Array.from(new Set(
+      getActiveFormContainers().flatMap((root) => Array.from(root.querySelectorAll(selector)))
     ));
 
     for (const container of containers) {
@@ -581,6 +705,7 @@
 
       const qText = (container.textContent || "").toLowerCase();
 
+      // Only answer when the profile has an explicit value. Unknown stays blank.
       // 1. Work authorization in EU/Germany
       if (/\b(authorized|authorization|arbeitserlaubnis|berechtigt|eligible to work|legal right to work)\b/i.test(qText)) {
         if (candidate.work_auth_eu === true && yesBtn) {
@@ -601,13 +726,13 @@
         }
         // 4. Age 18+
       } else if (/\b(18|volljährig|legal age)\b/i.test(qText)) {
-        if (yesBtn) {
+        if (candidate.adult === true && yesBtn) {
           yesBtn.click();
           clickedCount++;
         }
         // 5. Travel readiness (Reisebereitschaft)
       } else if (/\b(reisebereit|willingness\s*to\s*travel|travel\s*readiness)\b/i.test(qText)) {
-        if (candidate.travelReadiness && yesBtn) {
+        if (candidate.travelReady === true && yesBtn) {
           yesBtn.click();
           clickedCount++;
         }
@@ -620,7 +745,11 @@
   function handleRadioQuestions(candidate) {
     let clickedCount = 0;
     const radioGroups = {};
-    document.querySelectorAll("input[type='radio']").forEach(r => {
+    const scopedRadios = new Set();
+    getActiveFormContainers().forEach((root) => {
+      root.querySelectorAll("input[type='radio']").forEach((r) => scopedRadios.add(r));
+    });
+    scopedRadios.forEach(r => {
       const name = r.name || "unnamed";
       if (!radioGroups[name]) radioGroups[name] = [];
       radioGroups[name].push(r);
@@ -655,15 +784,15 @@
       if (!yesRadio && !noRadio) continue;
 
       if (/\b(authorized|authorization|arbeitserlaubnis|eligible to work|legal right)\b/i.test(qText)) {
-        if (yesRadio) { yesRadio.click(); clickedCount++; }
+        if (candidate.work_auth_eu === true && yesRadio) { yesRadio.click(); clickedCount++; }
       } else if (/\b(sponsorship|require\s*sponsorship|visum|visa)\b/i.test(qText)) {
-        if (noRadio) { noRadio.click(); clickedCount++; }
-      } else if (/\b(relocat|umzug|reisebereitschaft)\b/i.test(qText)) {
-        if (yesRadio) { yesRadio.click(); clickedCount++; }
+        if (candidate.work_auth_eu === true && noRadio) { noRadio.click(); clickedCount++; }
+      } else if (/\b(relocat|umzug)\b/i.test(qText)) {
+        if (candidate.relocation === true && yesRadio) { yesRadio.click(); clickedCount++; }
       } else if (/\b(18|volljährig)\b/i.test(qText)) {
-        if (yesRadio) { yesRadio.click(); clickedCount++; }
+        if (candidate.adult === true && yesRadio) { yesRadio.click(); clickedCount++; }
       } else if (/\b(reisebereit|travel\s*readiness|willingness\s*to\s*travel)\b/i.test(qText)) {
-        if (yesRadio) { yesRadio.click(); clickedCount++; }
+        if (candidate.travelReady === true && yesRadio) { yesRadio.click(); clickedCount++; }
       }
     }
     return clickedCount;
@@ -702,7 +831,11 @@
   // Mandatory Application Checkboxes Handler (Privacy policies, acknowledgment, terms)
   function handleCheckboxes() {
     let checkedCount = 0;
-    const checkboxes = Array.from(document.querySelectorAll("input[type='checkbox']"));
+    const scoped = new Set();
+    getActiveFormContainers().forEach((root) => {
+      root.querySelectorAll("input[type='checkbox']").forEach((box) => scoped.add(box));
+    });
+    const checkboxes = Array.from(scoped);
     for (const chk of checkboxes) {
       if (chk.checked) continue;
       const { combined } = extractFieldKey(chk);
@@ -803,15 +936,24 @@
     }
   }
 
-  // Detect current ATS portal or job aggregator
+  // Detect current ATS portal or job aggregator. Uses shared rules in form_engine.js.
   function detectPortal() {
+    const engine = typeof globalThis !== "undefined" ? globalThis.SarathiFormEngine : null;
+    if (engine && typeof engine.detectPortal === "function") {
+      return engine.detectPortal(window.location.href);
+    }
     const host = window.location.hostname.toLowerCase();
     const url = window.location.href.toLowerCase();
     if (host.includes("linkedin.com")) return "linkedin";
     if (host.includes("xing.com")) return "xing";
     if (host.includes("indeed.com") || host.includes("indeed.de")) return "indeed";
+    if (host.includes("stepstone.de") || host.includes("stepstone.com")) return "stepstone";
+    if (host.includes("arbeitsagentur.de")) return "ba";
+    if (host.includes("bund.de")) return "bund";
+    if (host.includes("arbeitnow.com")) return "arbeitnow";
+    if (host.includes("freehire.me")) return "freehire";
     if (url.includes("greenhouse.io") || url.includes("gh_jid")) return "greenhouse";
-    if (url.includes("personio.de") || url.includes("personio.com") || url.includes("personio")) return "personio";
+    if (url.includes("personio.de") || url.includes("personio.com") || host.includes("personio.")) return "personio";
     if (url.includes("ashbyhq.com") || url.includes("ashby")) return "ashby";
     if (url.includes("myworkdayjobs.com") || url.includes("workday.com") || url.includes("workday")) return "workday";
     if (url.includes("jobs.lever.co") || url.includes("lever.co")) return "lever";
@@ -832,11 +974,17 @@
     return "generic";
   }
 
+  function isAggregatorPortal(portal) {
+    const engine = typeof globalThis !== "undefined" ? globalThis.SarathiFormEngine : null;
+    if (engine && typeof engine.isAggregator === "function") return engine.isAggregator(portal);
+    return ["linkedin", "indeed", "xing", "stepstone", "ba", "bund", "arbeitnow", "freehire"].includes(portal);
+  }
+
   // Check if current page is likely a job application form
   function isJobFormPresent() {
     const portal = detectPortal();
-    // Do not show form filling pill on job aggregators (LinkedIn, Xing, Indeed)
-    if (portal === "linkedin" || portal === "xing" || portal === "indeed") return false;
+    // Do not show form filling pill on job boards / aggregators
+    if (isAggregatorPortal(portal)) return false;
     const hasInputs = document.querySelectorAll("input[type='text'], input[type='email'], input[type='file'], textarea").length >= 2;
     const isATS = portal !== "generic";
     return hasInputs || isATS;
@@ -846,8 +994,11 @@
   // that are actually an application form, not arbitrary pages with a couple of
   // text inputs (search bars, generic contact forms, etc.).
   function isApplicationFormUrl() {
-    const url = (window.location.href || "").toLowerCase();
     const path = (window.location.pathname || "").toLowerCase();
+    const portal = detectPortal();
+
+    // Aggregator pages are job boards, never application forms themselves.
+    if (isAggregatorPortal(portal)) return false;
 
     // Explicit application path segments used by modern ATS portals (bounded regex)
     const appPathPatterns = [
@@ -863,7 +1014,6 @@
     if (document.querySelector("input[type='file']")) return true;
 
     // Known ATS hosts are always application contexts
-    const portal = detectPortal();
     if (portal !== "generic") return true;
 
     return false;
@@ -1112,8 +1262,8 @@
           return s;
         },
         fill: async function(el, candidate) {
-          setNativeValue(el, candidate.postal);
-          return true;
+          if (!candidate.postal) return false;
+          return await setFieldValue(el, candidate.postal);
         }
       },
 
@@ -1135,19 +1285,8 @@
           return s;
         },
         fill: async function(el, candidate) {
-          if (el.tagName === "SELECT") {
-            setNativeValue(el, candidate.countryAliases);
-            return true;
-          }
-          if (el.tagName === "INPUT" && (el.type === "text" || !el.type)) {
-            setNativeValue(el, candidate.country || "Germany");
-            return true;
-          }
-          const ok = await handleCustomDropdown(el, candidate.countryAliases);
-          if (!ok && el.tagName === "INPUT") {
-            setNativeValue(el, candidate.country || "Germany");
-          }
-          return ok;
+          if (!candidate.country || !candidate.countryAliases || candidate.countryAliases.length === 0) return false;
+          return await setFieldValue(el, candidate.country, candidate.countryAliases);
         }
       },
 
@@ -1170,12 +1309,8 @@
           return s;
         },
         fill: async function(el, candidate) {
-          if (el.tagName === "SELECT" || el.getAttribute("role") === "combobox" || el.tagName === "BUTTON") {
-            await handleCustomDropdown(el, candidate.city);
-          } else {
-            setNativeValue(el, candidate.city);
-          }
-          return true;
+          if (!candidate.city) return false;
+          return await setFieldValue(el, candidate.city);
         }
       },
 
@@ -1196,10 +1331,8 @@
           return s;
         },
         fill: async function(el, candidate) {
-          const ok = await handleCustomDropdown(el, candidate.stateAliases);
-          if (!ok && el.tagName === "SELECT") setNativeValue(el, candidate.state);
-          else if (!ok && el.tagName === "INPUT") setNativeValue(el, candidate.state);
-          return true;
+          if (!candidate.state && (!candidate.stateAliases || candidate.stateAliases.length === 0)) return false;
+          return await setFieldValue(el, candidate.state, candidate.stateAliases && candidate.stateAliases.length ? candidate.stateAliases : candidate.state);
         }
       },
 
@@ -1216,8 +1349,8 @@
           return 0;
         },
         fill: async function(el, candidate) {
-          setNativeValue(el, candidate.line2 || "");
-          return true;
+          if (!candidate.line2) return false;
+          return setNativeValue(el, candidate.line2);
         }
       },
 
@@ -1232,8 +1365,8 @@
           return 0;
         },
         fill: async function(el, candidate) {
-          setNativeValue(el, candidate.houseNumber || "");
-          return true;
+          if (!candidate.houseNumber) return false;
+          return setNativeValue(el, candidate.houseNumber);
         }
       },
 
@@ -1256,8 +1389,9 @@
         },
         fill: async function(el, candidate) {
           const hasSeparateHnr = Boolean(document.querySelector("input[name*='house'], input[id*='house'], input[name*='hausnummer'], input[id*='hausnummer']"));
-          setNativeValue(el, hasSeparateHnr ? candidate.streetName : candidate.street);
-          return true;
+          const streetValue = hasSeparateHnr ? candidate.streetName : candidate.street;
+          if (!streetValue) return false;
+          return setNativeValue(el, streetValue);
         }
       },
 
@@ -1279,8 +1413,8 @@
           return s;
         },
         fill: async function(el, candidate) {
-          setNativeValue(el, candidate.firstName);
-          return true;
+          if (!candidate.firstName) return false;
+          return setNativeValue(el, candidate.firstName);
         }
       },
 
@@ -1302,8 +1436,8 @@
           return s;
         },
         fill: async function(el, candidate) {
-          setNativeValue(el, candidate.lastName);
-          return true;
+          if (!candidate.lastName) return false;
+          return setNativeValue(el, candidate.lastName);
         }
       },
 
@@ -1324,8 +1458,8 @@
           return 0;
         },
         fill: async function(el, candidate) {
-          setNativeValue(el, candidate.fullName);
-          return true;
+          if (!candidate.fullName) return false;
+          return setNativeValue(el, candidate.fullName);
         }
       },
 
@@ -1344,8 +1478,8 @@
           return 0;
         },
         fill: async function(el, candidate) {
-          setNativeValue(el, candidate.email);
-          return true;
+          if (!candidate.email) return false;
+          return setNativeValue(el, candidate.email);
         }
       },
 
@@ -1361,11 +1495,9 @@
           return 0;
         },
         fill: async function(el, candidate) {
-          const ok = await handleCustomDropdown(el, [candidate.phoneInfo.dialCode, candidate.phoneInfo.dialCodeDigits, "DE", "Germany", "Deutschland"]);
-          if (!ok) {
-            setNativeValue(el, candidate.phoneInfo.dialCode);
-          }
-          return true;
+          if (!candidate.phoneInfo || !candidate.phoneInfo.dialCode) return false;
+          const dialAliases = [candidate.phoneInfo.dialCode, candidate.phoneInfo.dialCodeDigits, ...(candidate.countryAliases || [])];
+          return await setFieldValue(el, candidate.phoneInfo.dialCode, dialAliases);
         }
       },
 
@@ -1385,13 +1517,15 @@
           return 0;
         },
         fill: async function(el, candidate, hasSeparateCountryCode) {
+          if (!candidate.phoneInfo) return false;
+          let phoneToFill;
           if (el.getAttribute("pattern") === "[0-9]+" || /\b(national|local|ohne\s*vorwahl)\b/i.test(el.name + " " + el.id)) {
-            setNativeValue(el, candidate.phoneInfo.nationalDigits);
+            phoneToFill = candidate.phoneInfo.nationalDigits;
           } else {
-            const phoneToFill = hasSeparateCountryCode ? candidate.phoneInfo.nationalDigits : (candidate.phoneInfo.international || candidate.phone);
-            setNativeValue(el, phoneToFill);
+            phoneToFill = hasSeparateCountryCode ? candidate.phoneInfo.nationalDigits : (candidate.phoneInfo.international || candidate.phone);
           }
-          return true;
+          if (!phoneToFill) return false;
+          return setNativeValue(el, phoneToFill);
         }
       },
 
@@ -1405,11 +1539,8 @@
           return 0;
         },
         fill: async function(el, candidate) {
-          if (candidate.linkedin) {
-            setNativeValue(el, candidate.linkedin);
-            return true;
-          }
-          return false;
+          if (!candidate.linkedin) return false;
+          return setNativeValue(el, candidate.linkedin);
         }
       },
 
@@ -1423,11 +1554,8 @@
           return 0;
         },
         fill: async function(el, candidate) {
-          if (candidate.github) {
-            setNativeValue(el, candidate.github);
-            return true;
-          }
-          return false;
+          if (!candidate.github) return false;
+          return setNativeValue(el, candidate.github);
         }
       },
 
@@ -1445,11 +1573,8 @@
         },
         fill: async function(el, candidate) {
           const val = candidate.portfolio || candidate.website || candidate.github;
-          if (val) {
-            setNativeValue(el, val);
-            return true;
-          }
-          return false;
+          if (!val) return false;
+          return setNativeValue(el, val);
         }
       },
 
@@ -1466,14 +1591,8 @@
           return 0;
         },
         fill: async function(el, candidate) {
-          if (candidate.university) {
-            const ok = await handleCustomDropdown(el, candidate.university);
-            if (!ok && el.tagName !== "DIV" && !el.getAttribute("role")?.includes("combobox")) {
-              setNativeValue(el, candidate.university);
-            }
-            return true;
-          }
-          return false;
+          if (!candidate.university) return false;
+          return await setFieldValue(el, candidate.university);
         }
       },
 
@@ -1488,14 +1607,8 @@
           return 0;
         },
         fill: async function(el, candidate) {
-          if (candidate.degree) {
-            const ok = await handleCustomDropdown(el, candidate.degree);
-            if (!ok && el.tagName !== "DIV" && !el.getAttribute("role")?.includes("combobox")) {
-              setNativeValue(el, candidate.degree);
-            }
-            return true;
-          }
-          return false;
+          if (!candidate.degree) return false;
+          return await setFieldValue(el, candidate.degree);
         }
       },
 
@@ -1514,11 +1627,8 @@
           return 0;
         },
         fill: async function(el, candidate) {
-          if (candidate.currentEmployer) {
-            setNativeValue(el, candidate.currentEmployer);
-            return true;
-          }
-          return false;
+          if (!candidate.currentEmployer) return false;
+          return setNativeValue(el, candidate.currentEmployer);
         }
       },
 
@@ -1533,11 +1643,8 @@
           return 0;
         },
         fill: async function(el, candidate) {
-          if (candidate.salary) {
-            setNativeValue(el, candidate.salary);
-            return true;
-          }
-          return false;
+          if (!candidate.salary) return false;
+          return setNativeValue(el, candidate.salary);
         }
       },
 
@@ -1557,13 +1664,10 @@
               const yr = dParts[0].length === 4 ? parseInt(dParts[0], 10) : parseInt(dParts[2], 10);
               const mo = parseInt(dParts[1], 10);
               const da = dParts[0].length === 4 ? parseInt(dParts[2], 10) : parseInt(dParts[0], 10);
-              setNativeValue(el, formatCandidateDate(yr, mo, da, el));
-              return true;
+              return setNativeValue(el, formatCandidateDate(yr, mo, da, el));
             }
-          } else if (candidate.availability) {
-            setNativeValue(el, candidate.availability);
-            return true;
           }
+          if (candidate.availability) return setNativeValue(el, candidate.availability);
           return false;
         }
       },
@@ -1579,10 +1683,9 @@
           if (this.includeRegex.test(keyInfo.combined)) return 0.85;
           return 0;
         },
-        fill: async function(el) {
-          const ok = await handleCustomDropdown(el, ["Yes", "Ja", "Authorized"]);
-          if (!ok && el.tagName === "SELECT") setNativeValue(el, "Yes");
-          return true;
+        fill: async function(el, candidate) {
+          if (candidate.work_auth_eu !== true) return false;
+          return await setFieldValue(el, "Yes", ["Yes", "Ja", "Authorized", "Berechtigt"]);
         }
       },
 
@@ -1595,10 +1698,9 @@
           if (this.includeRegex.test(keyInfo.combined)) return 0.90;
           return 0;
         },
-        fill: async function(el) {
-          const ok = await handleCustomDropdown(el, ["No", "Nein", "Does not require sponsorship"]);
-          if (!ok && el.tagName === "SELECT") setNativeValue(el, "No");
-          return true;
+        fill: async function(el, candidate) {
+          if (candidate.work_auth_eu !== true) return false;
+          return await setFieldValue(el, "No", ["No", "Nein", "Does not require sponsorship", "Keine Sponsoring erforderlich"]);
         }
       },
 
@@ -1606,15 +1708,14 @@
       {
         id: "relocation",
         tier: 3,
-        includeRegex: /\b(relocat|umzug|reisebereitschaft)\b/i,
+        includeRegex: /\b(relocat|umzug)\b/i,
         score: function(keyInfo, el, tokens) {
           if (this.includeRegex.test(keyInfo.combined)) return 0.85;
           return 0;
         },
-        fill: async function(el) {
-          const ok = await handleCustomDropdown(el, ["willing to relocate", "relocate", "Yes", "Ja"]);
-          if (!ok && el.tagName === "SELECT") setNativeValue(el, "Yes");
-          return true;
+        fill: async function(el, candidate) {
+          if (candidate.relocation !== true) return false;
+          return await setFieldValue(el, "Yes", ["willing to relocate", "relocate", "Yes", "Ja"]);
         }
       },
 
@@ -2336,6 +2437,7 @@ function mountFloatingWidget() {
 
   // Inject inline AI Copilot buttons next to open-ended textareas
   function injectCopilotButtons() {
+    if (isAggregatorPortal(detectPortal()) || !isApplicationFormUrl()) return;
     const containers = getActiveFormContainers();
 
     containers.forEach((container) => {
@@ -2351,6 +2453,9 @@ function mountFloatingWidget() {
   async function executeAutoFill(mode = "full") {
     let filledCount = 0;
     let attachedCount = 0;
+    if (!isApplicationFormUrl()) {
+      return { success: false, filledCount: 0, attachedCount: 0, error: "This page is not an application form. Open a job application form first." };
+    }
 
     // 1. Fetch Profile Facts from Dashboard via Background Worker
     let profile = null;
@@ -2380,7 +2485,15 @@ function mountFloatingWidget() {
       return { success: false, filledCount: 0, attachedCount: 0, error: "Profile missing or unauthenticated" };
     }
 
-    const nameParts = (profile.name || "").trim().split(/\s+/);
+    const rawName = String(profile.name || "").trim();
+    const rawEmail = String(profile.email || "").trim();
+    if (isPlaceholderName(rawName) || (rawEmail && isPlaceholderEmail(rawEmail))) {
+      const placeholderError = "Profile has placeholder name or email. Update your profile in Sarathi first.";
+      showToast(placeholderError, "warning");
+      return { success: false, filledCount: 0, attachedCount: 0, error: placeholderError };
+    }
+
+    const nameParts = rawName.split(/\s+/);
     const firstName = profile.first_name || (nameParts.length > 1 ? nameParts.slice(0, -1).join(" ") : nameParts[0]);
     const lastName = profile.last_name || (nameParts.length > 1 ? nameParts[nameParts.length - 1] : "");
     const locationStr = profile.location || "";
@@ -2408,8 +2521,8 @@ function mountFloatingWidget() {
     const c = {
       firstName: firstName.replace(/[0-9]/g, "").trim(),
       lastName: lastName.replace(/[0-9]/g, "").trim(),
-      fullName: (profile.name || `${firstName} ${lastName}`).replace(/[0-9]/g, "").trim(),
-      email: profile.email || "",
+      fullName: rawName.replace(/[0-9]/g, "").trim(),
+      email: rawEmail && !isPlaceholderEmail(rawEmail) ? rawEmail : "",
       phone: phoneInfo.e164 || profile.phone || "",
       phoneInfo,
       addrInfo,
@@ -2433,8 +2546,10 @@ function mountFloatingWidget() {
       availabilityDate: profile.available_from || "",
       currentEmployer: profile.current_employer || profile.experience?.[0]?.company || fullProfileData?.experience?.[0]?.company || "",
       birthday: profile.birthday || profile.dob || "",
-      work_auth_eu: profile.work_auth_eu !== undefined ? Boolean(profile.work_auth_eu) : null,
-      relocation: profile.relocation !== undefined ? Boolean(profile.relocation) : (fullProfileData?.job_search_preferences?.willing_to_relocate !== undefined ? Boolean(fullProfileData.job_search_preferences.willing_to_relocate) : null),
+      work_auth_eu: toTriBool(profile.work_auth_eu ?? fullProfileData?.job_search_preferences?.work_auth_eu),
+      relocation: toTriBool(profile.relocation ?? fullProfileData?.job_search_preferences?.willing_to_relocate),
+      adult: computeAdult(profile.birthday || profile.dob || ""),
+      travelReady: isTravelReady(candTravel),
       gender: candGender,
       salutation: candSalutation,
       pronouns: candPronouns,
@@ -2455,34 +2570,23 @@ function mountFloatingWidget() {
       }
     }
 
-    // Load learned custom fields from background
+    // Load learned fields, EEO policy and application data in parallel (saves one round trip each).
     let learnedFields = {};
-    try {
-      const lResp = await chrome.runtime.sendMessage({ action: "get_learned_fields" });
-      if (lResp && lResp.success && lResp.fields) {
-        learnedFields = lResp.fields;
-      }
-    } catch {
-      // Ignore network errors
-    }
-
-    // Load EEO Demographic Policy (default: "skip")
     let eeoPolicy = "skip";
-    try {
-      const storedEeo = await chrome.storage.local.get(["eeo_policy"]);
-      if (storedEeo && storedEeo.eeo_policy) {
-        eeoPolicy = storedEeo.eeo_policy;
-      }
-    } catch {
-      // Default to "skip"
-    }
-
-    // Lookup Application Data (Tailored CV, Cover Letter PDF & extracted text)
     let appData = null;
-    try {
-      appData = await lookupAppData(extractCompanyFromPage());
-    } catch (e) {
-      console.warn("[Sarathi] lookup_application error:", e);
+    const prefetchResults = await Promise.allSettled([
+      chrome.runtime.sendMessage({ action: "get_learned_fields" }),
+      chrome.storage.local.get(["eeo_policy"]),
+      lookupAppData(extractCompanyFromPage()),
+    ]);
+    if (prefetchResults[0].status === "fulfilled" && prefetchResults[0].value?.success && prefetchResults[0].value.fields) {
+      learnedFields = prefetchResults[0].value.fields;
+    }
+    if (prefetchResults[1].status === "fulfilled" && prefetchResults[1].value?.eeo_policy) {
+      eeoPolicy = prefetchResults[1].value.eeo_policy;
+    }
+    if (prefetchResults[2].status === "fulfilled" && prefetchResults[2].value) {
+      appData = prefetchResults[2].value;
     }
 
     // 2. Pre-fill helpers, Text Inputs, Custom Dropdowns & Comboboxes if mode == "full"
@@ -2499,33 +2603,20 @@ function mountFloatingWidget() {
         console.warn("[Sarathi] Pre-fill helpers error:", e);
       }
 
-      // 3.0 Auto-answer common required binary/radio questions (e.g. Previous employee: Nein / No)
-      const radioGroups = Array.from(document.querySelectorAll(
-        "fieldset, div[role='radiogroup'], [data-automation-id*='candidateIsPreviousWorker'], [data-automation-id*='previousWorker'], [data-fkit-id*='previousWorker']"
-      ));
-      for (const rg of radioGroups) {
-        const text = (rg.textContent || "").toLowerCase();
-        if (text.includes("previous") || text.includes("zuvor") || text.includes("bereits") || text.includes("beschäftigt") || text.includes("früher") || text.includes("worked for")) {
-          const radioNo = rg.querySelector("input[type='radio'][value='false'], input[type='radio'][value='no'], input[type='radio'][value='Nein'], input[type='radio'][value='0']");
-          if (radioNo && !radioNo.checked) {
-            radioNo.click();
-            radioNo.dispatchEvent(new Event("change", { bubbles: true }));
-            filledCount++;
-          }
-        }
-      }
+      // 3.0 Unknown screening questions (former employee, relatives, criminal record) stay blank for the user.
 
       const hasSeparateCountryCode = Boolean(
         document.querySelector("input[id*='countryPhoneCode'], [data-automation-id*='countryPhoneCode'], [data-automation-id*='country-phone-code']") ||
         document.querySelector("button[id*='country--country'], button[data-automation-id*='country']")
       );
 
-      const inputs = Array.from(document.querySelectorAll(
-        "input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='submit']):not([type='button']), textarea, select, button[data-automation-id*='Prompt'], button[data-automation-id*='country'], button[data-automation-id*='phone-device-type'], button[id*='country'], button[id*='phoneType'], button[id*='hereditary'], button[role='combobox']"
-      ));
+      const activeContainers = getActiveFormContainers();
+      const inputSelector = "input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='submit']):not([type='button']):not([type='reset']):not([type='password']):not([type='image']), textarea, select, button[data-automation-id*='Prompt'], button[data-automation-id*='country'], button[data-automation-id*='phone-device-type'], button[id*='country'], button[id*='phoneType'], button[id*='hereditary'], button[role='combobox']";
+      const inputs = Array.from(new Set(activeContainers.flatMap((container) => Array.from(container.querySelectorAll(inputSelector)))));
 
       for (const inp of inputs) {
         const type = (inp.getAttribute("type") || inp.tagName).toLowerCase();
+        if (inp.disabled || inp.getAttribute("aria-disabled") === "true") continue;
 
         // Skip anonymous internal inputs inside Workday custom button-driven dropdowns to preserve internal state
         if (!inp.id && !inp.name && inp.closest("div[class*='css-'], div[data-automation-id*='formField']")?.querySelector("button")) {
@@ -2543,6 +2634,8 @@ function mountFloatingWidget() {
 
         const keyInfo = extractFieldKey(inp);
         const { key, label, name, id, autocomplete, automationId, containerAutoId, fkitId, combined } = keyInfo;
+        const hasFieldIdentity = Boolean(id || name || automationId || autocomplete || label || inp.getAttribute("placeholder") || inp.getAttribute("aria-label"));
+        if (!hasFieldIdentity) continue; // Leave unlabeled inputs for the user.
 
         // ── 1. Multi-Signal Dynamic Classifier (Simplify & Bitwarden Model) ──
         const classification = FieldClassifier.classify(keyInfo, inp, eeoPolicy);
@@ -2556,270 +2649,144 @@ function mountFloatingWidget() {
           }
         }
 
-        // ── 2. Fallback Resolution Engine for Unclassified Domain Fields ──
-        if (autocomplete === "bday" && bYear && bMonth && bDay) {
-          setNativeValue(inp, formatCandidateDate(parseInt(bYear, 10), parseInt(bMonth, 10), parseInt(bDay, 10), inp));
+        const markStandard = () => {
           inp.dataset.sarathiFilled = "standard";
           inp.classList.add("sarathi-auto-filled");
           filledCount++;
-          continue;
+        };
+
+        // ── 2. Fallback Resolution Engine for Unclassified Domain Fields ──
+        if (autocomplete === "bday" && bYear && bMonth && bDay) {
+          if (setNativeValue(inp, formatCandidateDate(parseInt(bYear, 10), parseInt(bMonth, 10), parseInt(bDay, 10), inp))) {
+            markStandard();
+            continue;
+          }
         }
 
         if (automationId.includes("phone-device-type") || automationId.includes("devicetype")) {
-          const success = await handleCustomDropdown(inp, "Mobile");
-          if (!success) setNativeValue(inp, "Mobile");
-          inp.dataset.sarathiFilled = "standard";
-          inp.classList.add("sarathi-auto-filled");
-          filledCount++;
-          continue;
+          if (await setFieldValue(inp, "Mobile")) { markStandard(); continue; }
         }
 
         if (/(?:dial|country\s*code|calling\s*code|area\s*code|vorwahl|countryphonecode)/i.test(combined)) {
-          const ok = await handleCustomDropdown(inp, [phoneInfo.dialCode, phoneInfo.dialCodeDigits, "DE", "Germany", "Deutschland"]);
-          if (!ok) {
-            setNativeValue(inp, phoneInfo.dialCode);
+          if (phoneInfo.dialCode && await setFieldValue(inp, phoneInfo.dialCode, [phoneInfo.dialCode, phoneInfo.dialCodeDigits, ...c.countryAliases])) {
+            markStandard();
+            continue;
           }
-          inp.dataset.sarathiFilled = "standard";
-          inp.classList.add("sarathi-auto-filled");
-          filledCount++;
-          continue;
         }
 
-        if (/(?:how did you hear|hear about|source|referral|erfahren|fundort)/i.test(combined) || automationId.includes("source") || id.includes("source") || containerAutoId?.includes("source")) {
-          setNativeValue(inp, "LinkedIn");
-          inp.dispatchEvent(new Event("input", { bubbles: true }));
-          inp.dispatchEvent(new Event("change", { bubbles: true }));
-          inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
-          inp.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
-          setTimeout(() => {
-            const opt = Array.from(document.querySelectorAll('[role="option"], [data-automation-id*="source"], [id*="pill-"]'))
-              .find(el => /linkedin/i.test(el.textContent || ""));
-            if (opt) opt.click();
-          }, 250);
-          inp.dataset.sarathiFilled = "standard";
-          inp.classList.add("sarathi-auto-filled");
-          filledCount++;
-          continue;
+        // "How did you hear about us?" has no profile source. Leave it empty instead of guessing LinkedIn.
+
+        if (c.university && (id.includes("school") || /university|universität|hochschule/i.test(combined))) {
+          if (await setFieldValue(inp, c.university)) { markStandard(); continue; }
         }
 
-        if (id.includes("school") || combined.includes("university") || combined.includes("universität") || combined.includes("hochschule")) {
-          const success = await handleCustomDropdown(inp, c.university);
-          if (!success && inp.tagName !== "DIV" && !inp.getAttribute("role")?.includes("combobox")) setNativeValue(inp, c.university);
-          inp.dataset.sarathiFilled = "standard";
-          inp.classList.add("sarathi-auto-filled");
-          filledCount++;
-          continue;
+        if (c.degree && (id.includes("degree") || /degree|abschluss/i.test(combined))) {
+          if (await setFieldValue(inp, c.degree)) { markStandard(); continue; }
         }
 
-        if (id.includes("degree") || combined.includes("degree") || combined.includes("abschluss")) {
-          const success = await handleCustomDropdown(inp, c.degree);
-          if (!success && inp.tagName !== "DIV" && !inp.getAttribute("role")?.includes("combobox")) setNativeValue(inp, c.degree);
-          inp.dataset.sarathiFilled = "standard";
-          inp.classList.add("sarathi-auto-filled");
-          filledCount++;
-          continue;
+        if (c.salary && /salary|gehalt|vergütung/i.test(combined)) {
+          if (setNativeValue(inp, c.salary)) { markStandard(); continue; }
         }
 
-        if (combined.includes("salary") || combined.includes("gehalt") || combined.includes("vergütung")) {
-          setNativeValue(inp, c.salary);
-          inp.dataset.sarathiFilled = "standard";
-          inp.classList.add("sarathi-auto-filled");
-          filledCount++;
-          continue;
-        }
-
-        if (combined.includes("start") || combined.includes("available") || combined.includes("verfügbar") || combined.includes("eintritt")) {
+        if (/start|available|verfügbar|eintritt/i.test(combined)) {
+          let applied = false;
           if (type === "date" && c.availabilityDate) {
             const dParts = c.availabilityDate.split(/[-./]/);
             if (dParts.length === 3) {
               const yr = dParts[0].length === 4 ? parseInt(dParts[0], 10) : parseInt(dParts[2], 10);
               const mo = parseInt(dParts[1], 10);
               const da = dParts[0].length === 4 ? parseInt(dParts[2], 10) : parseInt(dParts[0], 10);
-              setNativeValue(inp, formatCandidateDate(yr, mo, da, inp));
-              inp.dataset.sarathiFilled = "standard";
-              inp.classList.add("sarathi-auto-filled");
-              filledCount++;
-              continue;
+              applied = setNativeValue(inp, formatCandidateDate(yr, mo, da, inp));
             }
           } else if (c.availability) {
-            setNativeValue(inp, c.availability);
-            inp.dataset.sarathiFilled = "standard";
-            inp.classList.add("sarathi-auto-filled");
-            filledCount++;
-            continue;
+            applied = setNativeValue(inp, c.availability);
           }
+          if (applied) { markStandard(); continue; }
         }
 
         if (/\b(birth|geburt)\b/.test(combined) && /\b(day|tag|dd)\b/.test(combined)) {
-          if (bDay) { setNativeValue(inp, bDay.padStart(2, "0")); inp.dataset.sarathiFilled = "standard"; inp.classList.add("sarathi-auto-filled"); filledCount++; continue; }
+          if (bDay && setNativeValue(inp, bDay.padStart(2, "0"))) { markStandard(); continue; }
         }
         if (/\b(birth|geburt)\b/.test(combined) && /\b(month|monat|mm)\b/.test(combined)) {
-          if (bMonth) { setNativeValue(inp, bMonth.padStart(2, "0")); inp.dataset.sarathiFilled = "standard"; inp.classList.add("sarathi-auto-filled"); filledCount++; continue; }
+          if (bMonth && setNativeValue(inp, bMonth.padStart(2, "0"))) { markStandard(); continue; }
         }
         if (/\b(birth|geburt)\b/.test(combined) && /\b(year|jahr|yyyy|jjjj)\b/.test(combined)) {
-          if (bYear) { setNativeValue(inp, bYear); inp.dataset.sarathiFilled = "standard"; inp.classList.add("sarathi-auto-filled"); filledCount++; continue; }
+          if (bYear && setNativeValue(inp, bYear)) { markStandard(); continue; }
         }
         if (id === "field-birthday" || (type === "date" && combined.includes("birth")) || /\b(birthday|birth|geburt|geburtsdatum|dob)\b/i.test(combined)) {
-          if (bYear && bMonth && bDay) {
-            setNativeValue(inp, formatCandidateDate(parseInt(bYear, 10), parseInt(bMonth, 10), parseInt(bDay, 10), inp));
-            inp.dataset.sarathiFilled = "standard";
-            inp.classList.add("sarathi-auto-filled");
-            filledCount++;
+          if (bYear && bMonth && bDay && setNativeValue(inp, formatCandidateDate(parseInt(bYear, 10), parseInt(bMonth, 10), parseInt(bDay, 10), inp))) {
+            markStandard();
             continue;
           }
         }
 
         if (/\b(sponsorship|sponsoring|require\s*sponsorship)\b/i.test(combined)) {
-          const ok = await handleCustomDropdown(inp, "No");
-          if (!ok && inp.tagName === "SELECT") setNativeValue(inp, "No");
-          inp.dataset.sarathiFilled = "standard";
-          inp.classList.add("sarathi-auto-filled");
-          filledCount++;
-          continue;
+          if (c.work_auth_eu === true && await setFieldValue(inp, "No", ["No", "Nein", "Does not require sponsorship"])) { markStandard(); continue; }
         }
 
         if (/\b(authoriz|permit|arbeitserlaubnis|eligible|visum|visa|berechtigt)\b/i.test(combined)) {
-          const ok = await handleCustomDropdown(inp, "Yes");
-          if (!ok && inp.tagName === "SELECT") setNativeValue(inp, "Yes");
-          inp.dataset.sarathiFilled = "standard";
-          inp.classList.add("sarathi-auto-filled");
-          filledCount++;
-          continue;
+          if (c.work_auth_eu === true && await setFieldValue(inp, "Yes", ["Yes", "Ja", "Authorized", "Berechtigt"])) { markStandard(); continue; }
         }
 
-        if (/\b(relocat|umzug|reisebereitschaft)\b/i.test(combined)) {
-          const ok = await handleCustomDropdown(inp, "willing to relocate") || await handleCustomDropdown(inp, "relocate") || await handleCustomDropdown(inp, "Yes");
-          if (!ok && inp.tagName === "SELECT") setNativeValue(inp, "Yes");
-          inp.dataset.sarathiFilled = "standard";
-          inp.classList.add("sarathi-auto-filled");
-          filledCount++;
-          continue;
+        if (/\b(relocat|umzug)\b/i.test(combined)) {
+          if (c.relocation === true && await setFieldValue(inp, "Yes", ["willing to relocate", "relocate", "Yes", "Ja"])) { markStandard(); continue; }
         }
 
         // Demographics / EEO: strictly isolated by eeoPolicy
         if (eeoPolicy !== "skip") {
           if (/\b(gender|geschlecht)\b/i.test(combined)) {
+            let applied = false;
             if (eeoPolicy === "fill") {
-              if (c.gender === "male") await handleCustomDropdown(inp, ["Male", "Männlich", "Herr"]);
-              else if (c.gender === "female") await handleCustomDropdown(inp, ["Female", "Weiblich", "Frau"]);
-              else if (c.gender) await handleCustomDropdown(inp, [c.gender, "Diverse", "Divers"]);
-              else await handleCustomDropdown(inp, ["Decline", "I do not wish to answer", "Keine Angabe", "Prefer not to say"]);
-            } else if (eeoPolicy === "decline") {
-              await handleCustomDropdown(inp, ["Decline", "I do not wish to answer", "Keine Angabe", "Prefer not to say", "No"]);
+              if (c.gender === "male") applied = await setFieldValue(inp, "Male", ["Male", "Männlich", "Herr"]);
+              else if (c.gender === "female") applied = await setFieldValue(inp, "Female", ["Female", "Weiblich", "Frau"]);
+              else if (c.gender) applied = await setFieldValue(inp, c.gender, [c.gender, "Diverse", "Divers"]);
             }
-            inp.dataset.sarathiFilled = "standard";
-            inp.classList.add("sarathi-auto-filled");
-            filledCount++;
-            continue;
+            if (!applied && (eeoPolicy === "decline" || eeoPolicy === "fill")) {
+              applied = await setFieldValue(inp, "Decline", ["Decline", "I do not wish to answer", "Keine Angabe", "Prefer not to say", "No"]);
+            }
+            if (applied) { markStandard(); continue; }
           }
-          if (/\b(hispanic|latino|race|ethnicity|veteran|military)\b/i.test(combined)) {
-            if (eeoPolicy === "decline") {
-              await handleCustomDropdown(inp, ["Decline", "Prefer not to say", "I do not wish to answer", "No", "I am not a protected veteran"]);
-              inp.dataset.sarathiFilled = "standard";
-              inp.classList.add("sarathi-auto-filled");
-              filledCount++;
-              continue;
-            }
+          if (/\b(hispanic|latino|race|ethnicity|veteran|military)\b/i.test(combined) && eeoPolicy === "decline") {
+            if (await setFieldValue(inp, "Decline", ["Decline", "Prefer not to say", "I do not wish to answer", "No", "I am not a protected veteran"])) { markStandard(); continue; }
           }
         }
 
         if (/\b(salutation|anrede)\b/i.test(combined) || (/\b(title|titel)\b/i.test(combined) && !combined.includes("job") && !combined.includes("position") && !combined.includes("posting"))) {
           if (c.salutation) {
             const salutationAliases = [c.salutation, c.salutation.toLowerCase() === "herr" ? "Mr." : (c.salutation.toLowerCase() === "frau" ? "Ms." : c.salutation)];
-            const ok = await handleCustomDropdown(inp, salutationAliases);
-            if (!ok && inp.tagName === "SELECT") setNativeValue(inp, c.salutation);
-            inp.dataset.sarathiFilled = "standard";
-            inp.classList.add("sarathi-auto-filled");
-            filledCount++;
-            continue;
+            if (await setFieldValue(inp, c.salutation, salutationAliases)) { markStandard(); continue; }
           }
         }
 
         if (/\b(pronoun|pronouns|pronomen)\b/i.test(combined)) {
-          if (c.pronouns) {
-            const ok = await handleCustomDropdown(inp, [c.pronouns]);
-            if (!ok && inp.tagName !== "DIV") setNativeValue(inp, c.pronouns);
-            inp.dataset.sarathiFilled = "standard";
-            inp.classList.add("sarathi-auto-filled");
-            filledCount++;
-            continue;
-          }
+          if (c.pronouns && await setFieldValue(inp, c.pronouns)) { markStandard(); continue; }
         }
 
         if (/\b(deutsch|german)\b/i.test(combined) && /\b(level|kenntnis|sprach|proficiency|fluency|skill|grade)\b/i.test(combined)) {
-          if (c.germanLevel) {
-            const ok = await handleCustomDropdown(inp, [c.germanLevel]);
-            if (!ok && inp.tagName === "SELECT") setNativeValue(inp, c.germanLevel);
-            else if (!ok && inp.tagName !== "DIV" && !inp.getAttribute("role")?.includes("combobox")) setNativeValue(inp, c.germanLevel);
-            inp.dataset.sarathiFilled = "standard";
-            inp.classList.add("sarathi-auto-filled");
-            filledCount++;
-            continue;
-          }
+          if (c.germanLevel && await setFieldValue(inp, c.germanLevel)) { markStandard(); continue; }
         }
 
         if (/\b(englisch|english)\b/i.test(combined) && /\b(level|kenntnis|sprach|proficiency|fluency|skill|grade)\b/i.test(combined)) {
-          if (c.englishLevel) {
-            const ok = await handleCustomDropdown(inp, [c.englishLevel]);
-            if (!ok && inp.tagName === "SELECT") setNativeValue(inp, c.englishLevel);
-            else if (!ok && inp.tagName !== "DIV" && !inp.getAttribute("role")?.includes("combobox")) setNativeValue(inp, c.englishLevel);
-            inp.dataset.sarathiFilled = "standard";
-            inp.classList.add("sarathi-auto-filled");
-            filledCount++;
-            continue;
-          }
+          if (c.englishLevel && await setFieldValue(inp, c.englishLevel)) { markStandard(); continue; }
         }
 
         if (/\b(kündigung|notice|kündigungsfrist|notice\s*period)\b/i.test(combined)) {
           const targetNotice = c.noticePeriod || c.availability;
-          if (targetNotice) {
-            const ok = await handleCustomDropdown(inp, [targetNotice, "Sofort", "Immediately", "Available immediately", "Keine", "None"]);
-            if (!ok && inp.tagName === "SELECT") setNativeValue(inp, targetNotice);
-            else if (!ok && inp.tagName !== "DIV" && !inp.getAttribute("role")?.includes("combobox")) setNativeValue(inp, targetNotice);
-            inp.dataset.sarathiFilled = "standard";
-            inp.classList.add("sarathi-auto-filled");
-            filledCount++;
-            continue;
-          }
+          if (targetNotice && await setFieldValue(inp, targetNotice)) { markStandard(); continue; }
         }
 
         if (/\b(reisebereit|travel\s*readiness|willingness\s*to\s*travel)\b/i.test(combined)) {
-          if (c.travelReadiness) {
-            const ok = await handleCustomDropdown(inp, [c.travelReadiness, "Yes", "Ja", "Reisebereit"]);
-            if (!ok && inp.tagName === "SELECT") setNativeValue(inp, c.travelReadiness);
-            else if (!ok && inp.tagName !== "DIV" && !inp.getAttribute("role")?.includes("combobox")) setNativeValue(inp, c.travelReadiness);
-            inp.dataset.sarathiFilled = "standard";
-            inp.classList.add("sarathi-auto-filled");
-            filledCount++;
-            continue;
+          if (c.travelReady === true) {
+            const travelValue = c.travelReadiness || "Yes";
+            if (await setFieldValue(inp, travelValue, [travelValue, "Yes", "Ja", "Reisebereit"])) { markStandard(); continue; }
           }
         }
 
-        if (/\b(currency|währung)\b/i.test(combined) || combined === "currency") {
-          const ok = await handleCustomDropdown(inp, ["EUR", "€", "Euro"]);
-          if (!ok && inp.tagName === "SELECT") setNativeValue(inp, ["EUR", "€", "Euro"]);
-          inp.dataset.sarathiFilled = "standard";
-          inp.classList.add("sarathi-auto-filled");
-          filledCount++;
-          continue;
-        }
-
-        if (/\b(salary\s*period|gehaltsintervall|payment\s*interval|pay\s*frequency)\b/i.test(combined)) {
-          const ok = await handleCustomDropdown(inp, ["Yearly", "Jährlich", "Annual", "Per year", "Pro Jahr"]);
-          if (!ok && inp.tagName === "SELECT") setNativeValue(inp, ["Yearly", "Jährlich", "Annual"]);
-          inp.dataset.sarathiFilled = "standard";
-          inp.classList.add("sarathi-auto-filled");
-          filledCount++;
-          continue;
-        }
+        // Currency and salary period are not in the profile. Leave them for the user or AI.
 
         // M. Cover Letter Textarea (paste tailored cover letter if present)
         if (inp.tagName === "TEXTAREA" && /\b(cover|anschreiben|motivation|why|comments|additional|notes)\b/i.test(combined) && appData && appData.cover_text) {
-          setNativeValue(inp, appData.cover_text);
-          inp.dataset.sarathiFilled = "standard";
-          inp.classList.add("sarathi-auto-filled");
-          filledCount++;
-          continue;
+          if (setNativeValue(inp, appData.cover_text)) { markStandard(); continue; }
         }
 
         // N. Self-Learning Field Memory Matcher (strict scoring threshold >= 0.75)
@@ -2836,13 +2803,9 @@ function mountFloatingWidget() {
             );
 
             if (score >= 0.75) {
-              const ok = await handleCustomDropdown(inp, learnedVal);
-              if (!ok && inp.tagName !== "DIV" && !inp.getAttribute("role")?.includes("combobox")) {
-                setNativeValue(inp, learnedVal);
-              }
-              inp.dataset.sarathiFilled = "standard";
-              inp.classList.add("sarathi-auto-filled");
-              filledCount++;
+              const applied = await setFieldValue(inp, learnedVal);
+              if (!applied) continue;
+              markStandard();
               console.log(`[Sarathi Learned] Auto-filled "${label || name || id}" with "${learnedVal}" (score: ${score.toFixed(2)})`);
               break;
             }
@@ -2891,7 +2854,7 @@ function mountFloatingWidget() {
           ) || Array.from(document.querySelectorAll("button")).find(b => /^(?:hinzufügen|add|add another|datei hinzufügen)$/i.test(b.textContent.trim()));
           if (addBtn) {
             addBtn.click();
-            await new Promise((r) => setTimeout(r, 400));
+            await new Promise((r) => setTimeout(r, 200));
             const freshInputs = Array.from(document.querySelectorAll(
               "input[type='file'], input[id$='-fu'], [data-sap-ui*='FileUploader'] input, .sapUiFldUpload input"
             )).filter(i => !i.dataset?.sarathiAttached && (!i.files || i.files.length === 0));
@@ -2915,22 +2878,31 @@ function mountFloatingWidget() {
       console.warn("[Sarathi] Document attachment error:", fErr);
     }
 
-    // 4. Unified AI Assistance Pass: Automatically resolve any remaining unfilled fields (only in full mode)
+    // 4. Unified AI Assistance Pass: only required unfilled fields, grouped and capped for speed.
     let aiFilledCount = 0;
+    let aiAttempted = false;
+    let aiError = "";
     if (mode === "full") {
       try {
-        const remainingFields = inspectApplicationFormForAI(true);
+        const remainingFields = inspectApplicationFormForAI(true, { requiredOnly: true, maxFields: 12 });
         if (remainingFields && remainingFields.length > 0) {
-          showToast(`AI resolving ${remainingFields.length} remaining fields & questions...`, "info");
+          aiAttempted = true;
+          showToast(`AI resolving ${remainingFields.length} required fields...`, "info");
           const aiRes = await executeAiAutoFill(remainingFields, appData, attachedDocKeys, preparedFiles);
           if (aiRes && aiRes.success) {
             aiFilledCount = aiRes.filledCount || 0;
             filledCount += aiFilledCount;
             attachedCount += (aiRes.attachedCount || 0);
+          } else if (aiRes && aiRes.error) {
+            aiError = aiRes.error;
+            showToast(`AI could not fill some fields: ${aiError}`, "warning");
           }
         }
       } catch (aiErr) {
+        aiAttempted = true;
+        aiError = aiErr.message || "AI pass failed";
         console.warn("[Sarathi] Unified AI pass error:", aiErr);
+        showToast(`AI could not fill some fields: ${aiError}`, "warning");
       }
     }
 
@@ -2942,6 +2914,8 @@ function mountFloatingWidget() {
       platform,
       filledCount,
       aiFilledCount,
+      aiAttempted,
+      aiError,
       attachedCount,
       attachedFiles: attachedFileNames,
     };
@@ -2953,7 +2927,7 @@ function mountFloatingWidget() {
   // 1. Direct ATS Page Visitor (Auto-registers when candidate lands on Personio, Greenhouse, Ashby, Workday, Lever, etc.)
   function autoDiscoverAtsOnPage() {
     const portal = detectPortal();
-    if (portal === "generic" || portal === "linkedin" || portal === "xing" || portal === "indeed") return;
+    if (portal === "generic" || isAggregatorPortal(portal)) return;
 
     const currentUrl = window.location.href;
     if (currentUrl === lastDiscoveredUrl) return;
@@ -3034,7 +3008,7 @@ function mountFloatingWidget() {
       if (res && res.success && res.data) {
         if (res.data.added) {
           showToast(
-            `New ATS Seed Discovered: "${res.data.slug}" (${res.data.ats_type.toUpperCase()}) saved to Supabase!`,
+            `New ATS Seed Discovered: "${res.data.slug}" (${res.data.ats_type.toUpperCase()}) added to crawler seeds.`,
             "success"
           );
         } else if (res.data.already_known) {
@@ -3047,7 +3021,7 @@ function mountFloatingWidget() {
     }).catch(() => { });
   }
 
-  // 2. LinkedIn / Xing / Indeed Easy Apply vs External Apply Harvester
+  // 2. Job board Easy Apply vs External Apply Harvester
   function checkAggregatorApplyButtons() {
     const portal = detectPortal();
     if (portal === "linkedin") {
@@ -3056,6 +3030,33 @@ function mountFloatingWidget() {
       handleXingApply();
     } else if (portal === "indeed") {
       handleIndeedApply();
+    } else if (["stepstone", "ba", "bund", "arbeitnow", "freehire"].includes(portal)) {
+      handleGenericAggregatorApply(portal);
+    }
+  }
+
+  // External apply links on database job boards. Never fills inside the job board.
+  function handleGenericAggregatorApply(portal) {
+    const selectors = {
+      stepstone: 'a[data-testid*="apply"], a[href*="apply"], button[data-testid*="apply"]',
+      ba: 'a[href*="/jobsuche/jobdetail/"], a[href*="externer"], a[data-testid*="apply"]',
+      bund: 'a[href*="bewerb"], a[href*="apply"], a[data-testid*="apply"]',
+      arbeitnow: 'a[href*="/apply"], a[href*="redirect"], a[data-testid*="apply"]',
+      freehire: 'a[href*="/apply"], a[target="_blank"], a[data-testid*="apply"]',
+    };
+    const links = Array.from(document.querySelectorAll(selectors[portal] || "")).slice(0, 8);
+    for (const link of links) {
+      if (link.__sarathi_listener_attached) continue;
+      const href = link.href || link.getAttribute("href") || "";
+      if (!/^https?:\/\//i.test(href)) continue;
+      link.__sarathi_listener_attached = true;
+      link.addEventListener("click", () => {
+        chrome.runtime.sendMessage({
+          action: "discover_seed",
+          url: href,
+          source: `${portal}_click`,
+        }).catch(() => { });
+      });
     }
   }
 
@@ -3187,16 +3188,35 @@ function mountFloatingWidget() {
   }
 
   // ── AI-Powered Form Inspection & Resolution ─────────────────────────
-  function inspectApplicationFormForAI(onlyUnfilled = false) {
-    const selector = "input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']), textarea, select, [role='combobox'], [role='radiogroup'], button[aria-haspopup='listbox'], button[aria-haspopup='true'], button[data-automation-id*='select'], button[data-automation-id*='prompt']";
-    const rawElements = Array.from(document.querySelectorAll(selector));
+  function inspectApplicationFormForAI(onlyUnfilled = false, options = {}) {
+    const { requiredOnly = false, maxFields = 0 } = options;
+    const containers = getActiveFormContainers();
+    const selector = "input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='password']):not([type='image']), textarea, select, [role='combobox'], button[aria-haspopup='listbox'], button[aria-haspopup='true'], button[data-automation-id*='select'], button[data-automation-id*='prompt']";
+    const seenElements = new Set();
+    const rawElements = [];
+    for (const container of containers) {
+      for (const el of container.querySelectorAll(selector)) {
+        if (seenElements.has(el)) continue;
+        seenElements.add(el);
+        rawElements.push(el);
+      }
+    }
     const fields = [];
+    const seenRadioGroups = new Set();
     let fieldIdx = 0;
 
     for (const el of rawElements) {
       const type = (el.getAttribute("type") || el.tagName).toLowerCase();
-      // Skip hidden or collapsed elements unless file input
-      if (type !== "file" && el.offsetWidth === 0 && el.offsetHeight === 0) continue;
+      // Files are attached separately. Hidden, password, disabled and unlabeled fields are never sent to AI.
+      if (["file", "hidden", "password", "submit", "button", "reset", "image"].includes(type)) continue;
+      if (el.disabled || el.getAttribute("aria-disabled") === "true") continue;
+
+      const rectHidden = el.offsetWidth === 0 && el.offsetHeight === 0;
+      if (rectHidden && type !== "radio" && type !== "checkbox") continue;
+      if (rectHidden && (type === "radio" || type === "checkbox")) {
+        const visibleWrapper = el.closest("label, fieldset, [role='radiogroup'], [class*='field'], [class*='form-group']");
+        if (!visibleWrapper || (visibleWrapper.offsetWidth === 0 && visibleWrapper.offsetHeight === 0)) continue;
+      }
 
       // Skip anonymous internal inputs inside Workday custom button-driven dropdowns
       if (!el.id && !el.name && el.closest("div[class*='css-'], div[data-automation-id*='formField']")?.querySelector("button")) {
@@ -3208,28 +3228,35 @@ function mountFloatingWidget() {
       }
 
       const keyInfo = extractFieldKey(el);
+      const rawLabel = keyInfo.label || keyInfo.placeholder || el.getAttribute("aria-label") || "";
+      if (!rawLabel.trim() && !keyInfo.autocomplete) continue; // Leave unlabeled inputs for the user.
+
       const isStd = /\b(name|vorname|nachname|firstname|lastname|email|phone|tel|telefon|mobil|street|straße|strasse|address|adresse|postal|plz|postleitzahl|zip|city|stadt|ort|country|land)\b/i.test(keyInfo.combined);
       if (onlyUnfilled && isStd) {
         if (el.value && String(el.value).trim().length > 0) continue;
         if (/\b(extension|ext|durchwahl|hereditary|prefix)\b/i.test(keyInfo.combined)) continue;
       }
 
-      if (onlyUnfilled) {
-        if (el.tagName === "SELECT" && el.value && el.value !== "---" && el.selectedIndex > 0) continue;
-        if (type === "radio" || type === "checkbox") {
-          const groupName = el.name;
-          if (groupName && document.querySelector(`input[name="${CSS.escape(groupName)}"]:checked`)) continue;
-          if (el.checked) continue;
-        }
-        if (type !== "file" && el.value && String(el.value).trim().length > 0) continue;
+      if (type === "radio") {
+        const groupName = el.name || `radio_${fieldIdx}`;
+        if (seenRadioGroups.has(groupName)) continue;
+        seenRadioGroups.add(groupName);
       }
 
-      const fieldId = `ai_f_${fieldIdx++}`;
-      el.setAttribute("data-sarathi-field-id", fieldId);
+      if (onlyUnfilled) {
+        if (el.tagName === "SELECT" && el.value && el.value !== "---" && el.selectedIndex > 0) continue;
+        if (type === "radio") {
+          if (el.name && document.querySelector(`input[type='radio'][name="${CSS.escape(el.name)}"]:checked`)) continue;
+          if (el.checked) continue;
+        }
+        if (type === "checkbox" && el.checked) continue;
+        // Radio and checkbox inputs always have a default value like "yes" or "on".
+        if (type !== "radio" && type !== "checkbox" && el.value && String(el.value).trim().length > 0) continue;
+      }
 
       const tag = el.tagName.toLowerCase();
 
-      // Collect options if select or combobox or radio
+      // Collect options if select or combobox or radio group
       const options = [];
       if (tag === "select" && el.options) {
         for (let i = 0; i < el.options.length; i++) {
@@ -3250,7 +3277,7 @@ function mountFloatingWidget() {
         const siblings = Array.from(document.querySelectorAll(`input[type='radio'][name="${CSS.escape(el.name)}"]`));
         for (const sib of siblings) {
           const sibKey = extractFieldKey(sib);
-          const optText = (sibKey.label || sib.value || "").trim();
+          const optText = (sibKey.label || sib.value || sib.getAttribute("aria-label") || "").trim();
           if (optText && !options.includes(optText)) options.push(optText);
         }
       }
@@ -3276,10 +3303,18 @@ function mountFloatingWidget() {
         }
       }
 
-      const rawLabel = keyInfo.label || keyInfo.placeholder || el.getAttribute("aria-label") || "";
-      const effectiveLabel = (context && (type === "radio" || type === "checkbox") && /^(yes|no|ja|nein|true|false|1|0|other|sonstige|decline|agree)$/i.test(rawLabel.trim()))
-        ? `${context} [Option: ${rawLabel.trim()}]`
-        : rawLabel;
+      let required = Boolean(el.required || el.getAttribute("aria-required") === "true" || (keyInfo.label && keyInfo.label.includes("*")) || rawLabel.includes("*"));
+      if (type === "radio" && el.name) {
+        const siblings = Array.from(document.querySelectorAll(`input[type='radio'][name="${CSS.escape(el.name)}"]`));
+        if (siblings.some((sib) => sib.required || sib.getAttribute("aria-required") === "true")) required = true;
+      }
+      if (requiredOnly && !required) continue;
+      if (type === "checkbox" && !required) continue;
+
+      const fieldId = `ai_f_${fieldIdx++}`;
+      el.setAttribute("data-sarathi-field-id", fieldId);
+
+      const effectiveLabel = (type === "radio" && context) ? context : rawLabel;
 
       fields.push({
         field_id: fieldId,
@@ -3291,19 +3326,28 @@ function mountFloatingWidget() {
         context: context,
         placeholder: el.getAttribute("placeholder") || "",
         options: options.slice(0, 20),
-        required: Boolean(el.required || el.getAttribute("aria-required") === "true" || (keyInfo.label && keyInfo.label.includes("*"))),
+        required: required,
         current_value: el.value ? String(el.value).slice(0, 100) : "",
       });
     }
 
-    return fields;
+    // Required fields first, then cap the batch so one request stays small and fast.
+    fields.sort((a, b) => Number(b.required) - Number(a.required));
+    const limit = maxFields > 0 ? maxFields : 35;
+    return fields.slice(0, limit);
   }
 
   async function executeAiAutoFill(presetFields = null, presetAppData = null, attachedDocKeys = new Set(), preparedFiles = {}) {
-    const fields = presetFields || inspectApplicationFormForAI(false);
+    if (!presetFields && !isApplicationFormUrl()) {
+      const guardError = "This page is not an application form. Open a job application form first.";
+      showToast(guardError, "error");
+      return { success: false, filledCount: 0, attachedCount: 0, resolvedCount: 0, error: guardError };
+    }
+    const fields = presetFields || inspectApplicationFormForAI(false, { requiredOnly: false, maxFields: 35 });
     if (!fields || fields.length === 0) {
-      if (!presetFields) showToast("No visible form fields found to resolve.", "error");
-      return { success: true, filledCount: 0, attachedCount: 0, resolvedCount: 0 };
+      const emptyError = "No visible form fields found to resolve.";
+      if (!presetFields) showToast(emptyError, "error");
+      return { success: false, filledCount: 0, attachedCount: 0, resolvedCount: 0, error: emptyError };
     }
 
     if (!presetFields) {
@@ -3370,33 +3414,39 @@ function mountFloatingWidget() {
         const isRadio = el.type === "radio";
         const isCheckbox = el.type === "checkbox";
         const isSelect = el.tagName === "SELECT" || el.getAttribute("role") === "combobox" || el.classList.contains("select") || el.getAttribute("aria-haspopup") === "listbox" || el.tagName === "BUTTON";
+        const markAi = (target, note) => {
+          target.classList.add("sarathi-ai-filled");
+          target.title = note;
+          filledCount++;
+        };
 
         if (isRadio) {
+          // The field is one radio group. Find the option that matches the AI answer.
           const valLower = String(res.value || "").trim().toLowerCase();
-          const shouldClick = res.action === "click" || ["yes", "ja", "true", "1", "agree", "accept", "click"].includes(valLower);
-          if (shouldClick) {
-            el.checked = true;
-            el.click();
-            el.dispatchEvent(new Event("input", { bubbles: true }));
-            el.dispatchEvent(new Event("change", { bubbles: true }));
-            el.classList.add("sarathi-ai-filled");
-            el.title = `AI Resolved (${Math.round((res.confidence || 1) * 100)}%): ${res.reasoning || res.semantic_intent}`;
-            filledCount++;
-          } else if (["no", "nein", "false", "0"].includes(valLower) && el.name) {
-            const groupRadios = Array.from(document.querySelectorAll(`input[type='radio'][name="${CSS.escape(el.name)}"]`));
-            const noRadio = groupRadios.find(r => {
-              const k = extractFieldKey(r);
-              return /^(no|nein|false|0)\b/i.test(`${r.value} ${k.label}`.trim());
-            });
-            if (noRadio) {
-              noRadio.checked = true;
-              noRadio.click();
-              noRadio.dispatchEvent(new Event("input", { bubbles: true }));
-              noRadio.dispatchEvent(new Event("change", { bubbles: true }));
-              noRadio.classList.add("sarathi-ai-filled");
-              noRadio.title = `AI Resolved (${Math.round((res.confidence || 1) * 100)}%): ${res.reasoning || res.semantic_intent}`;
-              filledCount++;
-            }
+          const groupRadios = el.name
+            ? Array.from(document.querySelectorAll(`input[type='radio'][name="${CSS.escape(el.name)}"]`))
+            : [el];
+          const optionText = (radio) => `${radio.value || ""} ${extractFieldKey(radio).label || ""} ${radio.getAttribute("aria-label") || ""}`.trim().toLowerCase();
+          let target = groupRadios.find((radio) => {
+            const hay = optionText(radio);
+            return valLower && (hay === valLower || hay.split(/\s+/).includes(valLower));
+          });
+          if (!target && valLower) {
+            target = groupRadios.find((radio) => new RegExp(`(^|\\W)${valLower.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&")}($|\\W)`, "i").test(optionText(radio)));
+          }
+          if (!target && ["yes", "ja", "true", "1", "agree", "accept"].includes(valLower)) {
+            target = groupRadios.find((radio) => /^(yes|ja|true|1|agree|accept)\b/i.test(`${radio.value} ${extractFieldKey(radio).label}`.trim()));
+          }
+          if (!target && ["no", "nein", "false", "0"].includes(valLower)) {
+            target = groupRadios.find((radio) => /^(no|nein|false|0)\b/i.test(`${radio.value} ${extractFieldKey(radio).label}`.trim()));
+          }
+          if (!target && res.action === "click") target = el;
+          if (target) {
+            target.checked = true;
+            target.click();
+            target.dispatchEvent(new Event("input", { bubbles: true }));
+            target.dispatchEvent(new Event("change", { bubbles: true }));
+            markAi(target, `AI Resolved (${Math.round((res.confidence || 1) * 100)}%): ${res.reasoning || res.semantic_intent}`);
           }
         } else if (isCheckbox) {
           const valLower = String(res.value || "").trim().toLowerCase();
@@ -3406,27 +3456,20 @@ function mountFloatingWidget() {
             el.click();
             el.dispatchEvent(new Event("input", { bubbles: true }));
             el.dispatchEvent(new Event("change", { bubbles: true }));
-            el.classList.add("sarathi-ai-filled");
-            el.title = `AI Checked: ${res.reasoning || res.semantic_intent}`;
-            filledCount++;
+            markAi(el, `AI Checked: ${res.reasoning || res.semantic_intent}`);
           }
         } else if (isSelect || res.action === "select_option") {
-          const ok = await handleCustomDropdown(el, res.value);
-          if (!ok && el.tagName === "SELECT") {
-            setNativeValue(el, res.value);
-          }
-          el.classList.add("sarathi-ai-filled");
-          el.title = `AI Selected Option: ${res.value}`;
-          filledCount++;
+          const ok = await setFieldValue(el, res.value);
+          if (ok) markAi(el, `AI Selected Option: ${res.value}`);
         } else if (res.action === "click") {
           el.click();
-          el.classList.add("sarathi-ai-filled");
-          filledCount++;
+          markAi(el, `AI Clicked: ${res.reasoning || res.semantic_intent}`);
         } else if (res.action === "set_value") {
-          setNativeValue(el, res.value);
-          el.classList.add("sarathi-ai-filled");
-          el.title = `AI Resolved (${Math.round((res.confidence || 1) * 100)}%): ${res.reasoning || res.semantic_intent}`;
-          filledCount++;
+          if (setNativeValue(el, res.value)) {
+            el.classList.add("sarathi-ai-filled");
+            el.title = `AI Resolved (${Math.round((res.confidence || 1) * 100)}%): ${res.reasoning || res.semantic_intent}`;
+            filledCount++;
+          }
         } else if (res.action === "attach_document" && appData) {
           const attachRes = await resolveAndAttachDocument({
             fileInput: el,
@@ -3446,9 +3489,8 @@ function mountFloatingWidget() {
       }
     }
 
-// Proactive document attachment pass: upload tailored CV / Cover Letter /
-      // Urkunde / References into any file inputs that weren't already filled
-      // (resolveAndAttachDocument skips inputs that already have a file).
+      // Proactive document attachment pass (explicit AI fill only; full auto pass already attached files).
+      if (!presetFields) {
       try {
         if (!appData) {
           appData = await lookupAppData(company);
@@ -3479,7 +3521,7 @@ function mountFloatingWidget() {
             ) || Array.from(document.querySelectorAll("button")).find(b => /^(?:hinzufügen|add|add another|datei hinzufügen)$/i.test(b.textContent.trim()));
             if (addBtn) {
               addBtn.click();
-              await new Promise((r) => setTimeout(r, 400));
+              await new Promise((r) => setTimeout(r, 200));
               const freshInputs = Array.from(document.querySelectorAll(
                 "input[type='file'], input[id$='-fu'], [data-sap-ui*='FileUploader'] input, .sapUiFldUpload input"
               )).filter(i => !i.dataset?.sarathiAttached && (!i.files || i.files.length === 0));
@@ -3502,7 +3544,21 @@ function mountFloatingWidget() {
       } catch (fErr) {
         console.warn("[Sarathi AI] Document attachment error:", fErr);
       }
+      }
 
+    const totalApplied = filledCount + attachedCount;
+    if (totalApplied === 0 && resp.resolutions.length > 0) {
+      const applyError = "AI returned values that could not be applied to this form.";
+      if (!presetFields) showToast(applyError, "error");
+      return {
+        success: false,
+        error: applyError,
+        filledCount,
+        attachedCount,
+        totalInspected: fields.length,
+        resolvedCount: resp.resolutions.length,
+      };
+    }
     if (!presetFields) {
       showToast(`AI Auto-Fill Complete: ${filledCount} fields populated, ${attachedCount} documents attached!`, "success");
     }

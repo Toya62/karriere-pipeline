@@ -127,6 +127,7 @@ export async function moveCardOptimistic(
 export function renderKanbanColumnHead(meta: KanbanColumnMeta, count: number): HTMLElement {
   const head = document.createElement("div");
   head.className = "kjc-kanban-col-head";
+  head.dataset.tone = meta.dotVariant;
   head.innerHTML = `
     <div class="kjc-kanban-col-title-group">
       <span class="kjc-status-dot ${meta.dotVariant}" aria-hidden="true"></span>
@@ -173,7 +174,15 @@ export function renderKanbanCard(options: RenderKanbanCardOptions): HTMLElement 
   const card = document.createElement("div");
   card.className = "kjc-kanban-card";
   card.setAttribute("role", "listitem");
+  card.setAttribute("tabindex", "0");
   card.draggable = true;
+  card.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest("select, input, textarea, button, a")) return;
+    e.preventDefault();
+    onOpenDrawer(record);
+  });
 
   const key = crmJobKey(record);
   card.addEventListener("dragstart", (e) => {
@@ -233,8 +242,8 @@ export function renderKanbanCard(options: RenderKanbanCardOptions): HTMLElement 
     <div class="kjc-card-footer">
       <div class="kjc-card-links">
         ${record.job_url ? `<a href="${escapeHtml(record.job_url)}" target="_blank" rel="noopener noreferrer" class="kjc-card-pill kjc-pill-apply" title="Open job application URL">Apply ${renderIcon("ExternalLink", { size: 11 })}</a>` : ""}
-        ${hasCv ? `<a href="${cvUrl}" target="_blank" rel="noopener noreferrer" class="kjc-card-pill" title="View CV">${renderIcon("FileText", { size: 12 })} CV</a>` : `<span class="kjc-card-pill is-disabled" title="No CV yet" style="opacity: 0.45; cursor: not-allowed; pointer-events: none;">${renderIcon("FileText", { size: 12 })} CV</span>`}
-        ${hasCl ? `<a href="${clUrl}" target="_blank" rel="noopener noreferrer" class="kjc-card-pill" title="View Cover Letter">${renderIcon("FileSignature", { size: 12 })} Cover</a>` : `<span class="kjc-card-pill is-disabled" title="No Cover Letter yet" style="opacity: 0.45; cursor: not-allowed; pointer-events: none;">${renderIcon("FileSignature", { size: 12 })} Cover</span>`}
+        ${hasCv ? `<a href="${cvUrl}" target="_blank" rel="noopener noreferrer" class="kjc-card-pill" title="View CV">${renderIcon("FileText", { size: 12 })} CV</a>` : `<span class="kjc-card-pill is-disabled" title="No CV yet">${renderIcon("FileText", { size: 12 })} CV</span>`}
+        ${hasCl ? `<a href="${clUrl}" target="_blank" rel="noopener noreferrer" class="kjc-card-pill" title="View Cover Letter">${renderIcon("FileSignature", { size: 12 })} Cover</a>` : `<span class="kjc-card-pill is-disabled" title="No Cover Letter yet">${renderIcon("FileSignature", { size: 12 })} Cover</span>`}
         ${zipUrl ? `<a href="${zipUrl}" class="kjc-card-pill kjc-pill-zip" title="Download ZIP Package">${renderIcon("FolderDown", { size: 12 })} ZIP</a>` : ""}
       </div>
       <select class="kjc-card-status-select" aria-label="Move ${escapeHtml(record.company || "")} to stage">
@@ -297,6 +306,9 @@ export function renderKanbanColumn(
   const colEl = document.createElement("div");
   colEl.className = "kjc-kanban-col kjc-kanban-glass-col";
   colEl.setAttribute("data-col-id", meta.id);
+  colEl.dataset.tone = meta.dotVariant;
+  colEl.setAttribute("role", "list");
+  colEl.setAttribute("aria-label", meta.title);
 
   const colHead = renderKanbanColumnHead(meta, records.length);
   colEl.appendChild(colHead);

@@ -29,4 +29,19 @@ describe("welcomeModal", () => {
     closeWelcomeModal();
     expect(document.querySelector("#kjc-welcome-modal-overlay")).toBeNull();
   });
+
+  it("does not upsell PRO to a PRO user", () => {
+    openWelcomeModal({
+      id: 1371,
+      email: "admin@example.com",
+      full_name: "Test Admin",
+      role: "admin",
+      tier: "pro",
+    });
+
+    const overlay = document.querySelector("#kjc-welcome-modal-overlay");
+    expect(overlay?.textContent).toContain("PRO Tier Active");
+    expect(overlay?.textContent).not.toContain("Unlock PRO Tier");
+    expect(overlay?.querySelector("#kjc-welcome-btn-pro")).toBeNull();
+  });
 });

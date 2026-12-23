@@ -1,8 +1,10 @@
 /** Jobs view: dataset + Portals/Batches modes, filters, sortable virtualized grid, selection, chunked Copy Batch, drawer, CV generation. */
 
+import "./jobs.css";
 import type { JobRecord } from "../../api/types";
 import { api, ApiError, getAuthToken } from "../../api/client";
 import { renderIcon } from "../../ui/icons";
+import { escapeHtml } from "../../utils";
 import type { JobsUrlState, SortKey } from "../../urlState";
 import { syncUrl } from "../../urlState";
 import {
@@ -43,6 +45,42 @@ const DATE_OPTIONS: ReadonlyArray<readonly [string, string]> = [
   ["14d", "Last 14 days"],
   ["30d", "Last 30 days"],
 ];
+
+const DATASET_LABELS: Readonly<Record<string, string>> = {
+  ungenerated_approved: "⭐ Top Matches (≥80%)",
+  approved: "Approved Matches",
+  ai_approved: "Evaluated Matches",
+  best_jobs: "All Opportunities",
+  all_combined: "All Ingested (All Sources)",
+  filtered_out: "Archived / Filtered Out",
+  pre_ai: "Inbox (Pending AI Match)",
+  pending_generation: "Ready to Generate",
+  all: "All Opportunities",
+};
+
+/** Turn a raw dataset key into a short label a candidate can understand. */
+export function formatDatasetLabel(name: string): string {
+  const key = String(name || "").trim().toLowerCase();
+  if (DATASET_LABELS[key]) return DATASET_LABELS[key];
+  const humanized = key.replace(/[_-]+/g, " ").trim();
+  if (!humanized) return "Match Feed";
+  return humanized.charAt(0).toUpperCase() + humanized.slice(1);
+}
+
+/** Filters that differ from the default view, used by the Clear filters state. */
+export function hasClearableFilters(state: JobsUrlState): boolean {
+  return Boolean(
+    state.q ||
+      state.loc ||
+      state.portal ||
+      state.exact ||
+      state.batch ||
+      state.source ||
+      state.remoteOnly ||
+      (state.scoreTier && state.scoreTier !== "all") ||
+      (state.date && state.date !== "30d"),
+  );
+}
 
 function formatDateStr(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -140,6 +178,8 @@ async function copyText(text: string): Promise<void> {
 export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): Promise<void> {
   const state: JobsUrlState = { ...initial };
   let allJobs: JobRecord[] = [];
+  let loadError = "";
+  let datasetsError = "";
   let currentRows: JobRecord[] = [];
   // chunkSize / chunkIndex are URL-backed so they survive a mode switch
   // (Portals <-> Batches) and a page refresh - they are no longer throwaway
@@ -154,7 +194,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
 
   root.innerHTML = `
     <div class="kjc-view-shell" id="jobs-panel">
-      <header class="kjc-header kjc-page-header">
+      <header class="kjc-header kjc-page-header kjc-jobs-header">
         <div class="kjc-title-block">
           <span class="kjc-eyebrow">Job discovery</span>
           <h1 class="kjc-page-title">Opportunities</h1>
@@ -163,7 +203,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
         <div class="kjc-header-actions">
           <button id="kjc-match-btn" type="button" class="kjc-btn kjc-btn-primary" title="Evaluate pending jobs with AI">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            Match with AI <span id="kjc-pending-badge" class="kjc-count-badge" style="display: none;"></span>
+            Match with AI <span id="kjc-pending-badge" class="kjc-count-badge" hidden></span>
           </button>
           <button id="kjc-scraper-btn" type="button" class="kjc-btn" title="Open Multi-Portal Scraper & Automated Discovery Console">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 4.24 4.24"/><path d="m14.83 9.17 4.24-4.24"/><path d="m14.83 14.83 4.24 4.24"/><path d="m9.17 14.83-4.24 4.24"/></svg>
@@ -171,19 +211,25 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
           </button>
         </div>
       </header>
-      <div class="kjc-toolbar kjc-controls-bar">
-        <div class="kjc-controls-top">
+      <div class="kjc-toolbar kjc-controls-bar kjc-jobs-toolbar">
+        <div class="kjc-controls-top kjc-jobs-selectors">
           <label class="kjc-field">Match Feed
             <select id="kjc-dataset" title="Filter candidate opportunity pipeline"${isGuest ? " disabled" : ""}><option value="" disabled selected>${datasetPlaceholder}</option></select>
           </label>
           <label class="kjc-field">Job Portal
             <select id="kjc-portal" title="Filter by job portal"></select>
           </label>
-          <span class="kjc-counts" id="kjc-counts">Showing 0 of 0 jobs</span>
+          <span class="kjc-counts" id="kjc-counts" aria-live="polite">Showing 0 of 0 jobs</span>
         </div>
-        <div class="kjc-filters kjc-filters-panel">
-          <input id="kjc-q" type="search" placeholder="Search title, skill or company..." aria-label="Search jobs" />
-          <input id="kjc-loc" type="search" placeholder="City or region..." aria-label="Filter by location" />
+        <div class="kjc-filters kjc-filters-panel kjc-jobs-filters">
+          <div class="kjc-jobs-search">
+            <span class="kjc-jobs-search-icon" aria-hidden="true">${renderIcon("Search", { size: 14 })}</span>
+            <input id="kjc-q" type="search" placeholder="Search title, skill or company..." aria-label="Search jobs" />
+          </div>
+          <div class="kjc-jobs-search">
+            <span class="kjc-jobs-search-icon" aria-hidden="true">${renderIcon("MapPin", { size: 14 })}</span>
+            <input id="kjc-loc" type="search" placeholder="City or region..." aria-label="Filter by location" />
+          </div>
           <button type="button" class="kjc-btn" id="kjc-token-remote" data-remote="toggle" title="Filter 100% remote positions">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
             Remote Only
@@ -196,16 +242,16 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
             <input id="kjc-exact" type="date" style="display:none;" title="Filter by exact posting date" />
             <span id="kjc-exact-chip" class="kjc-exact-chip hidden" style="display:none;"></span>
           </div>
-          <button id="kjc-clear" type="button" class="kjc-btn kjc-btn-ghost">Clear filters</button>
+          <button id="kjc-clear" type="button" class="kjc-btn kjc-btn-ghost kjc-jobs-clear">Clear filters</button>
         </div>
       </div>
-      <div class="kjc-selection hidden" id="kjc-selection">
+      <div class="kjc-selection hidden" id="kjc-selection" role="region" aria-label="Selected jobs actions">
         <span id="kjc-selected-count">0 selected</span>
-        <button id="kjc-bulk-gen" type="button" class="kjc-btn kjc-btn-primary" style="display:inline-flex;align-items:center;gap:6px;">${renderIcon("Zap", { size: 14 })} Generate Applications</button>
-        <button id="kjc-bulk-export" type="button" class="kjc-btn" style="display:inline-flex;align-items:center;gap:6px;">${renderIcon("Download", { size: 14 })} Export Selected</button>
+        <button id="kjc-bulk-gen" type="button" class="kjc-btn kjc-btn-primary">${renderIcon("Zap", { size: 14 })} Generate Applications</button>
+        <button id="kjc-bulk-export" type="button" class="kjc-btn">${renderIcon("Download", { size: 14 })} Export Selected</button>
         <button id="kjc-deselect" type="button" class="kjc-btn">Deselect All</button>
       </div>
-      <div class="kjc-status" id="kjc-status"></div>
+      <div class="kjc-status kjc-jobs-status" id="kjc-status" role="status" aria-live="polite"></div>
       <div class="kjc-grid" role="table" aria-label="Jobs">
         <div class="kjc-grid-head" id="kjc-grid-head" role="row"></div>
         <div class="kjc-viewport" id="kjc-viewport" role="rowgroup">
@@ -213,7 +259,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
           <div class="kjc-rows" id="kjc-rows"></div>
         </div>
       </div>
-      <div class="kjc-keyboard-hint">
+      <div class="kjc-keyboard-hint kjc-jobs-hint">
         <span class="kjc-hint-title">Quick Navigation:</span>
         <span><kbd>↑</kbd><kbd>↓</kbd> Browse</span>
         <span><kbd>Enter</kbd> Details</span>
@@ -257,6 +303,12 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
   const shell = root.querySelector(".kjc-view-shell");
   shell?.appendChild(drawer.element);
   shell?.appendChild(jobGenDrawer.element);
+
+  function setStatus(text: string, tone: "" | "loading" | "error" | "info" = ""): void {
+    statusEl.textContent = text;
+    if (tone) statusEl.dataset.tone = tone;
+    else delete statusEl.dataset.tone;
+  }
 
   const dateContainer = byId<HTMLDivElement>("kjc-jobs-date-container");
   const renderJobsDateControl = () => {
@@ -460,7 +512,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
           // Bug #1: the error state used to be deleted after 6s, silently
           // resetting the button to "Queue CV". It now persists until the
           // user retries, and the reason + last provider error stay visible.
-          statusEl.textContent = `AI generation failed for ${res.company || "this job"}: ${genErrorShortText(reason, message)} - ${message}`;
+          setStatus(`AI generation failed for ${res.company || "this job"}: ${genErrorShortText(reason, message)} - ${message}`, "error");
         }
       } catch {
         // transient network error, keep polling
@@ -481,7 +533,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
         });
         // Bug #1: keep the error visible until the user retries (was
         // auto-cleared after 5s, silently resetting to "Queue CV").
-        statusEl.textContent = `AI generation failed for ${job.company || "this job"}: No full job description found.`;
+        setStatus(`AI generation failed for ${job.company || "this job"}: No full job description found.`, "error");
         return;
       }
 
@@ -538,7 +590,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
         reason: failure.reason,
         message: failure.message,
       });
-      statusEl.textContent = `AI generation failed for ${job.company || "this job"}: ${genErrorShortText(failure.reason, failure.message)} - ${failure.message}`;
+      setStatus(`AI generation failed for ${job.company || "this job"}: ${genErrorShortText(failure.reason, failure.message)} - ${failure.message}`, "error");
     }
   }
 
@@ -546,16 +598,90 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
 
   // --- rendering ---------------------------------------------------------
 
+  function hasNonFeedFilters(): boolean {
+    return Boolean(
+      state.q ||
+        state.loc ||
+        state.portal ||
+        state.batch ||
+        state.source ||
+        (state.scoreTier && state.scoreTier !== "all") ||
+        state.remoteOnly ||
+        state.exact ||
+        (state.date && state.date !== "all")
+    );
+  }
+
+  function emptyStateCopy(): { title: string; desc: string } {
+    if (hasNonFeedFilters()) {
+      return {
+        title: "No jobs match your filters",
+        desc: "Try adjusting search terms, date window, or clearing active filters.",
+      };
+    }
+    switch (state.dataset) {
+      case "ai_approved":
+      case "approved":
+        return {
+          title: "No AI matches yet",
+          desc: "Run Match with AI to score pending jobs. Evaluated roles appear here.",
+        };
+      case "best_jobs":
+        return {
+          title: "No top matches yet",
+          desc: "Roles with an AI fit score of 80% or more appear here after evaluation.",
+        };
+      case "pre_ai":
+        return {
+          title: "No jobs waiting for AI review",
+          desc: "New roles that still need an AI match score appear here.",
+        };
+      case "ungenerated_approved":
+      case "pending_generation":
+        return {
+          title: "Nothing waiting for materials",
+          desc: "Approved matches that still need a CV or cover letter appear here.",
+        };
+      case "all_combined":
+        return {
+          title: "No jobs discovered yet",
+          desc: "Run job discovery on the Job Scraper page to collect roles from connected portals.",
+        };
+      default:
+        return {
+          title: "No jobs in this feed yet",
+          desc: "New roles appear here after discovery and AI evaluation.",
+        };
+    }
+  }
+
   function applyWindow(): void {
-    viewport.style.setProperty("--kjc-rows-height", `${currentRows.length * ROW_HEIGHT}px`);
+    // Keep enough height for the empty state so its button and copy are never clipped.
+    viewport.style.setProperty("--kjc-rows-height", `${currentRows.length === 0 ? 320 : currentRows.length * ROW_HEIGHT}px`);
     if (currentRows.length === 0) {
       spacer.style.height = "0px";
+      if (loadError) {
+        rowsEl.innerHTML = `
+          <div class="kjc-empty-state kjc-jobs-empty">
+            <span class="kjc-jobs-empty-icon" aria-hidden="true">${renderIcon("Search", { size: 20 })}</span>
+            <h3 class="kjc-jobs-empty-title">Could not load jobs</h3>
+            <p class="kjc-jobs-empty-desc">${escapeHtml(loadError)}</p>
+            <button id="kjc-empty-retry" type="button" class="kjc-btn kjc-btn-primary">Retry</button>
+          </div>
+        `;
+        rowsEl.querySelector<HTMLButtonElement>("#kjc-empty-retry")?.addEventListener("click", () => {
+          void retryJobs();
+        });
+        return;
+      }
+      const copy = emptyStateCopy();
+      const hasFilters = hasNonFeedFilters();
       rowsEl.innerHTML = `
-        <div class="kjc-empty-state">
-          <div class="kjc-empty-icon" style="margin-bottom: 8px;">${renderIcon("Search", { size: 20 })}</div>
-          <h3 style="margin: 0 0 6px 0; font-size: 1.05rem; color: var(--text-primary);">No jobs match your filters</h3>
-          <p style="margin: 0 0 14px 0; color: var(--text-muted); font-size: 0.85rem;">Try adjusting search terms, date window, or clearing active filters.</p>
-          <button id="kjc-empty-clear" type="button" class="kjc-btn kjc-btn-primary">Clear all filters</button>
+        <div class="kjc-empty-state kjc-jobs-empty">
+          <span class="kjc-jobs-empty-icon" aria-hidden="true">${renderIcon("Search", { size: 20 })}</span>
+          <h3 class="kjc-jobs-empty-title">${escapeHtml(copy.title)}</h3>
+          <p class="kjc-jobs-empty-desc">${escapeHtml(copy.desc)}</p>
+          ${hasFilters ? `<button id="kjc-empty-clear" type="button" class="kjc-btn kjc-btn-primary">Clear all filters</button>` : ""}
         </div>
       `;
       const emptyClear = rowsEl.querySelector<HTMLButtonElement>("#kjc-empty-clear");
@@ -624,14 +750,6 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
 
     if (isClosed) {
       const closedBadge = element("span", "kjc-badge-closed", "Closed");
-      closedBadge.style.fontSize = "0.7rem";
-      closedBadge.style.fontWeight = "600";
-      closedBadge.style.padding = "1px 6px";
-      closedBadge.style.borderRadius = "4px";
-      closedBadge.style.marginLeft = "6px";
-      closedBadge.style.backgroundColor = "rgba(239, 68, 68, 0.15)";
-      closedBadge.style.color = "var(--accent-danger, #ef4444)";
-      closedBadge.style.border = "1px solid rgba(239, 68, 68, 0.3)";
       titleCell.appendChild(closedBadge);
     }
 
@@ -653,8 +771,6 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
     const numScore = Number(job.score ?? 0);
     if (isClosed) {
       const chip = element("span", "kjc-score-pill closed", numScore > 0 ? `${numScore}%` : "Closed");
-      chip.style.opacity = "0.55";
-      chip.style.filter = "grayscale(1)";
       chip.title = "Posting is closed";
       scoreCell.appendChild(chip);
     } else if (numScore > 0) {
@@ -662,9 +778,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
       const chip = element("span", `kjc-score-pill ${tier}`, `${numScore}%`);
       scoreCell.appendChild(chip);
     } else {
-      const emptyScore = element("span", undefined, "—");
-      emptyScore.style.color = "var(--text-muted)";
-      scoreCell.appendChild(emptyScore);
+      scoreCell.appendChild(element("span", "kjc-score-empty", "—"));
     }
 
     const dateCell = element("div", "kjc-cell kjc-col-date", jobDate(job) || "—");
@@ -719,14 +833,24 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
         });
         cell.appendChild(selectAll);
       } else {
-        cell.appendChild(element("span", undefined, column.label));
+        cell.appendChild(element("span", "kjc-jobs-col-label", column.label));
         if (column.sortable) {
+          const isActive = state.sort === column.key;
           cell.classList.add("kjc-sortable");
-          if (state.sort === column.key) {
+          if (isActive) {
             cell.classList.add("kjc-active-sort");
             cell.appendChild(element("span", "kjc-sort-icon", state.dir === "asc" ? "▲" : "▼"));
           }
+          cell.tabIndex = 0;
+          cell.title = `Sort by ${column.label}`;
+          cell.setAttribute("aria-sort", isActive ? (state.dir === "asc" ? "ascending" : "descending") : "none");
           cell.addEventListener("click", () => onSort(column.key as SortKey));
+          cell.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              onSort(column.key as SortKey);
+            }
+          });
         }
       }
       fragment.appendChild(cell);
@@ -753,6 +877,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
   }
 
   function paint(): void {
+    updateFilterControls();
     const pool = dateFilteredJobs(allJobs, state);
     const viewPool = state.portal ? filterByPortal(pool, state.portal) : pool;
     currentRows = selectJobs(viewPool, state);
@@ -847,7 +972,11 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
     if (remoteBtn) {
       remoteBtn.classList.toggle("active", Boolean(state.remoteOnly));
       remoteBtn.classList.toggle("kjc-btn-primary", Boolean(state.remoteOnly));
+      remoteBtn.setAttribute("aria-pressed", String(Boolean(state.remoteOnly)));
     }
+    const clearable = hasClearableFilters(state);
+    clearButton.disabled = !clearable;
+    clearButton.title = clearable ? "Reset search, portal and filters" : "No active filters to clear";
   }
 
   function commit(): void {
@@ -946,14 +1075,14 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
   bulkGenBtn.addEventListener("click", async () => {
     const jobs = selectedRows();
     if (jobs.length === 0) return;
-    statusEl.textContent = `Queueing application generation for ${jobs.length} selected role(s)...`;
+    setStatus(`Queueing application generation for ${jobs.length} selected role(s)...`, "info");
     for (const job of jobs) {
       const key = jobKey(job);
       const cur = jobGenStates.get(key);
       if (cur?.status === "ready" || cur?.status === "running" || cur?.status === "queued") continue;
       await triggerDirectGeneration(job, key);
     }
-    statusEl.textContent = `Generated / queued applications for ${jobs.length} role(s).`;
+    setStatus(`Generated / queued applications for ${jobs.length} role(s).`);
   });
 
   bulkExportBtn.addEventListener("click", async () => {
@@ -972,7 +1101,7 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
       2
     );
     await copyText(jsonStr);
-    statusEl.textContent = `Copied ${jobs.length} selected job(s) JSON to clipboard.`;
+    setStatus(`Copied ${jobs.length} selected job(s) JSON to clipboard.`, "info");
   });
 
   datasetSelect.addEventListener("change", async () => {
@@ -1004,7 +1133,9 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
 
     if (isCached && cached) {
       allJobs = cached.data;
-      statusEl.textContent = "";
+      loadError = "";
+      if (datasetsError) setStatus(`Failed to load datasets: ${datasetsError}`, "error");
+      else setStatus("");
       paintPortalOptions();
       paint();
       // Reconcile status in background without blocking paint
@@ -1012,16 +1143,14 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
       return true;
     }
 
-    statusEl.textContent = "Loading...";
-    if (allJobs.length === 0) {
-      rowsEl.replaceChildren();
-      spacer.style.height = "0px";
-    }
-
+    setStatus("Loading...", "loading");
     try {
-      allJobs = await api.jobs(state.dataset);
+      const jobs = await api.jobs(state.dataset);
+      allJobs = jobs;
+      loadError = "";
       jobsCacheMap.set(state.dataset, { data: allJobs, timestamp: Date.now() });
-      statusEl.textContent = "";
+      if (datasetsError) setStatus(`Failed to load datasets: ${datasetsError}`, "error");
+      else setStatus("");
 
       // Paint immediately so user sees table without delay!
       paintPortalOptions();
@@ -1031,10 +1160,13 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
       void reconcileTrackerAndActive();
       return true;
     } catch (error) {
-      allJobs = [];
-      currentRows = [];
-      rowsEl.replaceChildren();
-      statusEl.textContent = `Failed to load jobs: ${error instanceof Error ? error.message : String(error)}`;
+      loadError = error instanceof Error ? error.message : String(error);
+      if (allJobs.length === 0) {
+        currentRows = [];
+        paintPortalOptions();
+        paint();
+      }
+      setStatus(`Failed to load jobs: ${loadError}`, "error");
       return false;
     }
   }
@@ -1158,57 +1290,50 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
 
   // --- init --------------------------------------------------------------
 
+  async function loadDatasets(): Promise<void> {
+    try {
+      const rawDatasets = await api.datasets();
+      const portalNames = new Set(["linkedin", "indeed", "xing", "bund", "ba", "stepstone", "personio", "ashby", "greenhouse", "arbeitnow", "freehire"]);
+      const datasets = rawDatasets.filter((name) => {
+        // Hide raw portal names from Dataset dropdown because Source dropdown already handles portal filtering
+        return !portalNames.has(name.toLowerCase());
+      });
+
+      datasetSelect.replaceChildren(
+        ...datasets.map((name) => {
+          const option = element("option");
+          option.value = name;
+          option.textContent = formatDatasetLabel(name);
+          return option;
+        }),
+      );
+      if (datasets.length > 0 && !datasets.includes(state.dataset)) {
+        state.dataset = datasets[0];
+      }
+      datasetSelect.value = state.dataset;
+      datasetsError = "";
+    } catch (error) {
+      // Bug #6: never leave the feed control as an empty dead select —
+      // show an explicit failure option so the control's state is visible.
+      datasetsError = error instanceof Error ? error.message : String(error);
+      const failed = element("option");
+      failed.value = "";
+      failed.disabled = true;
+      failed.selected = true;
+      failed.textContent = "Failed to load feeds";
+      datasetSelect.replaceChildren(failed);
+      setStatus(`Failed to load datasets: ${datasetsError}`, "error");
+    }
+  }
+
+  async function retryJobs(): Promise<void> {
+    loadError = "";
+    await loadDatasets();
+    await loadJobs();
+  }
+
   paintHead();
-  function formatDatasetLabel(name: string): string {
-    switch (name) {
-      case "ungenerated_approved":
-        return "⭐ Top Matches (≥80%)";
-      case "ai_approved":
-        return "Evaluated Matches";
-      case "best_jobs":
-        return "All Opportunities";
-      case "all_combined":
-        return "All Ingested (All Sources)";
-      case "filtered_out":
-        return "Archived / Filtered Out";
-      case "pre_ai":
-        return "Inbox (Pending AI Match)";
-      default:
-        return name.replace(/_/g, " ");
-    }
-  }
-
-  try {
-    const rawDatasets = await api.datasets();
-    const portalNames = new Set(["linkedin", "indeed", "xing", "bund", "ba", "stepstone", "personio", "ashby", "greenhouse", "arbeitnow", "freehire"]);
-    const datasets = rawDatasets.filter((name) => {
-      // Hide raw portal names from Dataset dropdown because Source dropdown already handles portal filtering
-      return !portalNames.has(name.toLowerCase());
-    });
-
-    datasetSelect.replaceChildren(
-      ...datasets.map((name) => {
-        const option = element("option");
-        option.value = name;
-        option.textContent = formatDatasetLabel(name);
-        return option;
-      }),
-    );
-    if (datasets.length > 0 && !datasets.includes(state.dataset)) {
-      state.dataset = datasets[0];
-    }
-    datasetSelect.value = state.dataset;
-  } catch (error) {
-    // Bug #6: never leave the feed control as an empty dead select —
-    // show an explicit failure option so the control's state is visible.
-    const failed = element("option");
-    failed.value = "";
-    failed.disabled = true;
-    failed.selected = true;
-    failed.textContent = "Failed to load feeds";
-    datasetSelect.replaceChildren(failed);
-    statusEl.textContent = `Failed to load datasets: ${error instanceof Error ? error.message : String(error)}`;
-  }
+  await loadDatasets();
   // Auto-update Generate CV button states across table when generation completes anywhere
   const unsubscribeGen = onApplicationGenerated((detail) => {
     if (!root.isConnected) {
@@ -1247,35 +1372,32 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
       const data = await api.pendingMatches(2);
       if (data && data.pending_count > 0) {
         pendingBadge.textContent = String(data.pending_count);
-        pendingBadge.style.display = "inline-block";
+        pendingBadge.hidden = false;
         matchBtn.title = `${data.pending_count} pending jobs need AI evaluation. Click to run AI Matcher.`;
       } else {
-        pendingBadge.style.display = "none";
+        pendingBadge.hidden = true;
         matchBtn.title = "All recent jobs evaluated. Click to re-run AI Matcher.";
       }
     } catch {
-      pendingBadge.style.display = "none";
+      pendingBadge.hidden = true;
     }
   }
 
   matchBtn.addEventListener("click", async () => {
     matchBtn.disabled = true;
-    matchBtn.style.opacity = "0.7";
     const originalText = matchBtn.innerHTML;
     matchBtn.innerHTML = `${renderIcon("Sparkles", { size: 14 })} Matching...`;
-    statusEl.textContent = "AI Matcher running in background. Evaluating pending jobs...";
+    setStatus("AI Matcher running in background. Evaluating pending jobs...", "info");
     try {
       await api.runMatcher({ max_age_days: 2 });
       setTimeout(() => {
         void checkPendingMatches();
         matchBtn.disabled = false;
-        matchBtn.style.opacity = "1";
         matchBtn.innerHTML = originalText;
       }, 3000);
     } catch (err) {
-      statusEl.textContent = `Failed to start matcher: ${err instanceof Error ? err.message : String(err)}`;
+      setStatus(`Failed to start matcher: ${err instanceof Error ? err.message : String(err)}`, "error");
       matchBtn.disabled = false;
-      matchBtn.style.opacity = "1";
       matchBtn.innerHTML = originalText;
     }
   });

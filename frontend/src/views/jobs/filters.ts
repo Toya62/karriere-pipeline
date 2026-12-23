@@ -18,8 +18,8 @@ export function jobDate(job: JobRecord): string {
 
 function matchesDate(job: JobRecord, date: JobsUrlState["date"], exact: string, now: Date): boolean {
   const value = jobDate(job);
-  if (!value) return false;
   if (exact) {
+    if (!value) return false;
     if (exact.includes("..")) {
       const [start, end] = exact.split("..");
       if (start && end) return value >= start && value <= end;
@@ -29,7 +29,9 @@ function matchesDate(job: JobRecord, date: JobsUrlState["date"], exact: string, 
     }
     return value === exact;
   }
+  // "All time" keeps imported rows without a posting date; relative windows need a date.
   if (!date || date === "all") return true;
+  if (!value) return false;
 
   const parts = value.split("-");
   if (parts.length < 3) return false;

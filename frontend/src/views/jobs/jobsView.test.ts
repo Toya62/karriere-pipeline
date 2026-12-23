@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { mountJobsView, clearJobsCache } from "./jobsView";
+import { mountJobsView, clearJobsCache, formatDatasetLabel, hasClearableFilters } from "./jobsView";
 import { DEFAULT_STATE } from "../../urlState";
 
 // Mock API calls
@@ -266,5 +266,63 @@ describe("jobsView Astryx token bar contract", () => {
     expect(root.querySelector("#kjc-bulk-gen")).not.toBeNull();
     expect(root.querySelector("#kjc-bulk-export")).not.toBeNull();
     expect(root.querySelector("#kjc-deselect")).not.toBeNull();
+  });
+
+  it("formats feed names for candidates, including raw 'approved' and unknown keys", () => {
+    expect(formatDatasetLabel("approved")).toBe("Approved Matches");
+    expect(formatDatasetLabel("ai_approved")).toBe("Evaluated Matches");
+    expect(formatDatasetLabel("pending_generation")).toBe("Ready to Generate");
+    expect(formatDatasetLabel("my_custom_feed")).toBe("My custom feed");
+    expect(formatDatasetLabel("")).toBe("Match Feed");
+
+    expect(hasClearableFilters({ ...DEFAULT_STATE })).toBe(false);
+    expect(hasClearableFilters({ ...DEFAULT_STATE, q: "robot" })).toBe(true);
+    expect(hasClearableFilters({ ...DEFAULT_STATE, remoteOnly: true })).toBe(true);
+    expect(hasClearableFilters({ ...DEFAULT_STATE, date: "all" })).toBe(true);
+  });
+
+  it("shows a readable label for a raw 'approved' feed and disables Clear filters when nothing is active", async () => {
+    const { api } = await import("../../api/client");
+    (api.datasets as any).mockResolvedValueOnce(["approved"]);
+    await mountJobsView(root, { ...DEFAULT_STATE, date: "30d", dataset: "approved" });
+    await new Promise((r) => setTimeout(r, 20));
+
+    const options = Array.from(root.querySelectorAll<HTMLOptionElement>("#kjc-dataset option")).map((o) => o.textContent);
+    expect(options).toContain("Approved Matches");
+    expect(options).not.toContain("approved");
+
+    const clearBtn = root.querySelector<HTMLButtonElement>("#kjc-clear");
+    expect(clearBtn?.disabled).toBe(true);
+  });
+
+  it("enables Clear filters when a filter is active and exposes Actions header", async () => {
+    await mountJobsView(root, { ...DEFAULT_STATE, q: "robotics" });
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(root.querySelector<HTMLButtonElement>("#kjc-clear")?.disabled).toBe(false);
+    const headText = root.querySelector(".kjc-grid-head")?.textContent || "";
+    expect(headText).toContain("Actions");
+    expect(headText).not.toContain("Link");
+  });
+
+  it("exposes aria-sort on the sorted column and sorts from the keyboard", async () => {
+    await mountJobsView(root, { ...DEFAULT_STATE, date: "all" });
+
+    const initialActive = root.querySelector<HTMLElement>(".kjc-grid-head .kjc-active-sort");
+    expect(initialActive).not.toBeNull();
+    expect(initialActive?.getAttribute("aria-sort")).toBe("descending");
+
+    const findHeader = (label: string) =>
+      Array.from(root.querySelectorAll<HTMLElement>(".kjc-grid-head .kjc-sortable")).find((el) =>
+        el.textContent?.includes(label),
+      );
+
+    const scoreHeader = findHeader("AI Fit");
+    expect(scoreHeader?.getAttribute("aria-sort")).toBe("none");
+    scoreHeader?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+
+    const refreshed = findHeader("AI Fit");
+    expect(refreshed?.classList.contains("kjc-active-sort")).toBe(true);
+    expect(refreshed?.getAttribute("aria-sort")).toBe("descending");
   });
 });

@@ -25,6 +25,8 @@ interface EmailReviewItem {
   matched_role: string | null;
 }
 
+type GmailBarState = "loading" | "connected" | "available" | "unconfigured" | "error";
+
 async function apiJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   const token = getAuthToken();
   const headers: Record<string, string> = {
@@ -42,21 +44,35 @@ async function apiJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   return (await resp.json()) as T;
 }
 
+const MAIL_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>`;
+
 export function mountGmailReviewPanel(
   container: HTMLElement,
   onRecordsChanged: () => void
 ): void {
   container.innerHTML = `
-    <div id="kjc-gmail-bar" class="kjc-gmail-bar">
-      <div id="kjc-gmail-status-text" class="kjc-gmail-status">Gmail Sync: checking...</div>
+    <div id="kjc-gmail-bar" class="kjc-gmail-bar" data-state="loading">
+      <div class="kjc-gmail-info">
+        <span class="kjc-gmail-icon" aria-hidden="true">${MAIL_ICON}</span>
+        <div class="kjc-gmail-text">
+          <span class="kjc-gmail-title">Gmail inbox sync</span>
+          <div id="kjc-gmail-status-text" class="kjc-gmail-status" role="status" aria-live="polite">Checking Gmail connection…</div>
+        </div>
+      </div>
       <div id="kjc-gmail-actions" class="kjc-gmail-actions"></div>
     </div>
-    <div id="kjc-email-review-list" class="kjc-gmail-reviews" style="display:none;"></div>
+    <div id="kjc-email-review-list" class="kjc-gmail-reviews" hidden></div>
   `;
 
+  const barEl = container.querySelector<HTMLElement>("#kjc-gmail-bar");
   const statusTextEl = container.querySelector<HTMLElement>("#kjc-gmail-status-text");
   const actionsEl = container.querySelector<HTMLElement>("#kjc-gmail-actions");
   const reviewListEl = container.querySelector<HTMLElement>("#kjc-email-review-list");
+
+  function setBarState(state: GmailBarState, message?: string): void {
+    if (barEl) barEl.dataset.state = state;
+    if (statusTextEl && message !== undefined) statusTextEl.textContent = message;
+  }
 
   async function refreshPanel(): Promise<void> {
     if (!container.isConnected || !statusTextEl || !actionsEl || !reviewListEl) return;
@@ -69,7 +85,10 @@ export function mountGmailReviewPanel(
 
       actionsEl.innerHTML = "";
       if (status.connected) {
-        statusTextEl.textContent = `Gmail connected (${status.email || "active"})${status.last_synced_at ? ` · Last sync: ${status.last_synced_at.slice(0, 16).replace("T", " ")}` : ""}`;
+        setBarState(
+          "connected",
+          `Connected as ${status.email || "active"}${status.last_synced_at ? ` · Last sync: ${status.last_synced_at.slice(0, 16).replace("T", " ")}` : ""}`
+        );
 
         const syncBtn = document.createElement("button");
         syncBtn.type = "button";
@@ -82,7 +101,7 @@ export function mountGmailReviewPanel(
             await apiJson("/api/integrations/gmail/sync?days=7", { method: "POST" });
             await refreshPanel();
           } catch (e) {
-            statusTextEl.textContent = `Gmail sync failed: ${e instanceof Error ? e.message : String(e)}`;
+            setBarState("error", `Gmail sync failed: ${e instanceof Error ? e.message : String(e)}`);
           } finally {
             syncBtn.disabled = false;
             syncBtn.textContent = "Sync Gmail";
@@ -99,14 +118,17 @@ export function mountGmailReviewPanel(
             await apiJson("/api/integrations/gmail", { method: "DELETE" });
             await refreshPanel();
           } catch (e) {
-            statusTextEl.textContent = `Could not disconnect Gmail: ${e instanceof Error ? e.message : String(e)}`;
+            setBarState("error", `Could not disconnect Gmail: ${e instanceof Error ? e.message : String(e)}`);
             discBtn.disabled = false;
           }
         };
 
         actionsEl.append(syncBtn, discBtn);
       } else if (status.oauth_configured) {
-        statusTextEl.textContent = "Gmail not connected. Sync replies for review; status changes need your approval.";
+        setBarState(
+          "available",
+          "Not connected. Sync replies for review; status changes need your approval."
+        );
         const connectBtn = document.createElement("button");
         connectBtn.type = "button";
         connectBtn.className = "kjc-btn";
@@ -117,37 +139,42 @@ export function mountGmailReviewPanel(
             const data = await apiJson<{ auth_url: string }>("/api/integrations/gmail/connect");
             window.location.href = data.auth_url;
           } catch (e) {
-            statusTextEl.textContent = `Could not start Gmail connection: ${e instanceof Error ? e.message : String(e)}`;
+            setBarState("error", `Could not start Gmail connection: ${e instanceof Error ? e.message : String(e)}`);
             connectBtn.disabled = false;
           }
         };
         actionsEl.append(connectBtn);
       } else {
-        statusTextEl.textContent = "Gmail sync is not configured on this server.";
+        setBarState("unconfigured", "Gmail sync is not configured on this server.");
       }
 
       const items = reviews.items || [];
       if (items.length === 0) {
-        reviewListEl.style.display = "none";
+        reviewListEl.hidden = true;
         reviewListEl.innerHTML = "";
         return;
       }
 
-      reviewListEl.style.display = "flex";
+      reviewListEl.hidden = false;
       reviewListEl.innerHTML = `
-        <div style="font-weight:600;font-size:0.82rem;">Pending Gmail Review (${items.length})</div>
+        <div class="kjc-gmail-reviews-head">
+          <span>Pending Gmail review</span>
+          <span class="kjc-gmail-reviews-count">${items.length}</span>
+        </div>
         ${items
           .map(
             (item) => `
-          <div data-review-id="${item.id}" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 10px;border:1px solid var(--border, #2a2f3a);border-radius:6px;font-size:0.8rem;">
-            <div>
-              <strong>[${escapeHtml(item.raw_category)}]</strong>
-              ${item.suggested_status ? `-> <code>${escapeHtml(item.suggested_status)}</code>` : "(note/follow-up)"}
-              · <span>${escapeHtml(item.matched_company || item.extracted_company || "Unmatched")}</span>
-              · <span style="opacity:0.8;">${escapeHtml(item.subject || "")}</span>
-              ${item.reason ? `<div style="opacity:0.75;">${escapeHtml(item.reason)} (conf ${Math.round(item.confidence * 100)}%)</div>` : ""}
+          <div class="kjc-gmail-review" data-review-id="${item.id}">
+            <div class="kjc-gmail-review-main">
+              <div class="kjc-gmail-review-line">
+                <span class="kjc-gmail-cat">${escapeHtml(item.raw_category)}</span>
+                ${item.suggested_status ? `<span class="kjc-badge">→ ${escapeHtml(item.suggested_status)}</span>` : `<span class="kjc-gmail-review-reason">note / follow-up</span>`}
+                <span>${escapeHtml(item.matched_company || item.extracted_company || "Unmatched")}</span>
+              </div>
+              ${item.subject ? `<div class="kjc-gmail-review-reason">${escapeHtml(item.subject)}</div>` : ""}
+              ${item.reason ? `<div class="kjc-gmail-review-reason">${escapeHtml(item.reason)} · ${Math.round(item.confidence * 100)}% confidence</div>` : ""}
             </div>
-            <div style="display:flex;gap:6px;flex-shrink:0;">
+            <div class="kjc-gmail-review-actions">
               <button type="button" class="kjc-btn" data-action="approve" data-id="${item.id}" ${!item.application_id && item.suggested_status ? "disabled title='No matched application_id'" : ""}>Approve</button>
               <button type="button" class="kjc-btn" data-action="dismiss" data-id="${item.id}">Dismiss</button>
             </div>
@@ -166,14 +193,16 @@ export function mountGmailReviewPanel(
             if (action === "approve") onRecordsChanged();
             await refreshPanel();
           } catch (e) {
-            statusTextEl.textContent = `Review ${action} failed: ${e instanceof Error ? e.message : String(e)}`;
+            setBarState("error", `Review ${action} failed: ${e instanceof Error ? e.message : String(e)}`);
             btn.disabled = false;
           }
         };
       });
     } catch {
-      // Silent fallback if unauthenticated or endpoint unavailable in unit tests
-      statusTextEl.textContent = "Gmail Sync unavailable";
+      // Keep the failure visible instead of hiding the panel.
+      reviewListEl.hidden = true;
+      actionsEl.innerHTML = "";
+      setBarState("error", "Gmail sync is unavailable right now.");
     }
   }
 

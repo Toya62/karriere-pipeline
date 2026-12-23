@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { mountCrmView, DEFAULT_CRM_STATE } from "./crmView";
+import { mountCrmView, DEFAULT_CRM_STATE, tallyStages, statusToneClass } from "./crmView";
 
 // Mock API
 vi.mock("../../api/client", () => ({
@@ -228,5 +228,64 @@ describe("crmView workspace mounting & date controls", () => {
     removeBtn?.click();
 
     expect(root.querySelector<HTMLInputElement>("#kjc-loc")?.value).toBe("");
+  });
+});
+
+describe("CRM stage summary and status tones", () => {
+  it("tallies every stage and keeps unknown/blank statuses visible", () => {
+    const tallies = tallyStages([
+      { company: "A", position: "Dev", status: "Prepared" },
+      { company: "B", position: "Dev", status: "Applied" },
+      { company: "C", position: "Dev", status: "applied " },
+      { company: "D", position: "Dev", status: null },
+      { company: "E", position: "Dev", status: "Ghosted" },
+    ] as any);
+    const byKey = Object.fromEntries(tallies.map((t) => [t.key, t.count]));
+    expect(byKey.prepared).toBe(1);
+    expect(byKey.applied).toBe(2);
+    expect(byKey.interview).toBe(0);
+    expect(byKey.none).toBe(1);
+    expect(byKey.ghosted).toBe(1);
+  });
+
+  it("maps statuses to token-based tone classes", () => {
+    expect(statusToneClass("Prepared")).toBe("kjc-status-tone-prepared");
+    expect(statusToneClass("Applied")).toBe("kjc-status-tone-info");
+    expect(statusToneClass("Interview")).toBe("kjc-status-tone-good");
+    expect(statusToneClass("Offer")).toBe("kjc-status-tone-good");
+    expect(statusToneClass("Accepted")).toBe("kjc-status-tone-success");
+    expect(statusToneClass("Rejected")).toBe("kjc-status-tone-danger");
+    expect(statusToneClass("Dismissed")).toBe("kjc-status-tone-muted");
+    expect(statusToneClass("Something else")).toBe("kjc-status-tone-warn");
+  });
+
+  it("filters by a stage chip and keeps the select, chips, and counts in sync", async () => {
+    const { api } = await import("../../api/client");
+    const base = { date_applied: "2026-11-10", source: "AI Generated", cv_pdf_path: "", cover_pdf_path: "", notes: "", updated_at: "2026-11-10" };
+    (api.tracker as any).mockResolvedValueOnce([
+      { ...base, company: "Prepared Co", position: "Dev", job_url: "https://example.com/p1", status: "Prepared" },
+      { ...base, company: "Applied Co", position: "Dev", job_url: "https://example.com/a1", status: "Applied" },
+      { ...base, company: "Applied Two", position: "Dev", job_url: "https://example.com/a2", status: "Applied" },
+    ]);
+
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    await mountCrmView(root, { ...DEFAULT_CRM_STATE, date: "all" });
+
+    const summary = root.querySelector("#kjc-crm-stage-summary");
+    expect(summary).not.toBeNull();
+    expect(summary?.querySelector('button[data-stage="all"] .kjc-stage-chip-count')?.textContent).toBe("3");
+    expect(summary?.querySelector('button[data-stage="applied"] .kjc-stage-chip-count')?.textContent).toBe("2");
+    expect(summary?.querySelector('button[data-stage="all"]')?.getAttribute("aria-pressed")).toBe("true");
+
+    const appliedChip = summary?.querySelector<HTMLButtonElement>('button[data-stage="applied"]');
+    appliedChip?.click();
+
+    expect(root.querySelector<HTMLSelectElement>("#kjc-status-filter")?.value).toBe("applied");
+    expect(root.querySelector("#kjc-counts")?.textContent).toBe("Showing 2 matching of 3 applications");
+    expect(root.querySelector("#kjc-crm-stage-summary")?.querySelector('button[data-stage="applied"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(root.querySelector("#kjc-crm-active-chips")?.textContent).toContain("Status: applied");
+    expect(root.querySelector<HTMLSelectElement>(".kjc-status-select")?.classList.contains("kjc-status-tone-info")).toBe(true);
+    root.remove();
   });
 });
