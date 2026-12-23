@@ -31,6 +31,7 @@ from src.dashboard.schemas import (
     MessageResponse,
     SuccessResponse,
 )
+from src.dashboard.cache import cache_get_json, cache_set_json
 from src.dashboard.state import CACHE, CACHE_TTL_SECONDS, clear_data_caches
 
 logger = get_logger(__name__)
@@ -81,10 +82,10 @@ def get_tracker(
         if not user_id or user_id <= 0:
             return page_records([], limit, offset)
 
-        now = time.time()
         tracker_cache_key = f"tracker_{user_id}"
-        if tracker_cache_key in CACHE and (now - CACHE[tracker_cache_key]["time"]) < CACHE_TTL_SECONDS:
-            return page_records(CACHE[tracker_cache_key]["data"], limit, offset)
+        cached_records = cache_get_json(tracker_cache_key, ttl=CACHE_TTL_SECONDS)
+        if cached_records is not None:
+            return page_records(cached_records, limit, offset)
 
         df = load_tracker_df(user_id=user_id)
         if not df.empty:
@@ -119,7 +120,7 @@ def get_tracker(
                 )
                 in ghosted_keys
             )
-        CACHE[tracker_cache_key] = {"data": records, "time": time.time()}
+        cache_set_json(tracker_cache_key, records, ttl=CACHE_TTL_SECONDS)
         return page_records(records, limit, offset)
     except Exception as e:
         logger.error(f"  [tracker] Unhandled error: {e}")
