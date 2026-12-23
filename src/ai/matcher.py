@@ -175,12 +175,14 @@ def get_thread_gemini_client(api_key: str | None = None) -> genai.Client | None:
         _thread_local.gemini_api_key = None
     return client
 
-def get_gemini_client(api_key: str | None = None) -> genai.Client | None:
+def get_gemini_client(api_key: str | None = None, timeout_ms: int | None = None) -> genai.Client | None:
     _load_env_fallback()
     key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not key:
         logger.warning("GEMINI_API_KEY is not set in environment or .env file. Skipping AI evaluation.")
         return None
+    if timeout_ms:
+        return genai.Client(api_key=key, http_options={"timeout": int(timeout_ms)})
     return genai.Client(api_key=key)
 
 _ADMIN_COMPAT_ARCHETYPES = {"", "toyanath", "systems_engineering"}
