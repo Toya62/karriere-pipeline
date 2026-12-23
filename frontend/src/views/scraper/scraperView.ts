@@ -1,6 +1,7 @@
 /**
- * Pro-level multi-portal scraper & AI matching console.
- * Features user-isolated logs, 3-stage pipeline stepper, portal card deck, and guest protection.
+ * Job Scraper view: one manual discovery flow plus a read-only view of
+ * server-side automation. Portal access and counts come from /api/scraper/sources,
+ * never from guesses about the user's plan or region.
  */
 
 import "./scraper.css";
@@ -10,19 +11,27 @@ import { escapeHtml } from "../../utils";
 import { openUpgradeModal } from "../common/upgradeModal";
 import { renderIcon, type IconName } from "../../ui/icons";
 import {
-  extractError,
+  classifyLogLine,
   isGuestPayload,
   messageFrom,
-  parseLogs,
   parseLogStats,
+  parseLogs,
+  parseRuns,
+  parseServerCron,
+  parseSources,
   parseStatus,
+  runStatusLabel,
   shouldFetchLogs,
   tailLines,
+  type PortalSource,
+  type RunRecord,
+  type ServerCron,
 } from "./scraperState";
 
 const POLL_MS = 2500;
 const GRACE_TICKS = 3;
 const STICK_THRESHOLD_PX = 40;
+const FREE_PORTALS = ["linkedin", "indeed"];
 
 interface PortalConfig {
   id: string;
@@ -31,7 +40,7 @@ interface PortalConfig {
 }
 
 const PORTALS: PortalConfig[] = [
-  { id: "all", label: "All Portals", icon: "Globe" },
+  { id: "all", label: "All eligible", icon: "Globe" },
   { id: "linkedin", label: "LinkedIn", icon: "Briefcase" },
   { id: "ba", label: "BA (Arbeitsagentur)", icon: "Landmark" },
   { id: "bund", label: "Bund.de / Interamt", icon: "Landmark" },
@@ -44,83 +53,248 @@ const PORTALS: PortalConfig[] = [
   { id: "freehire", label: "Freehire", icon: "Search" },
 ];
 
+type ActivityTab = "scraper" | "matcher" | "history";
+
 export async function mountScraperView(root: HTMLElement): Promise<void> {
   let isGuest = !getAuthToken();
   let userTier = "free";
   let candidateTitle = "";
-  let candidateDiscipline = "All Engineering & Tech";
+  let candidateDiscipline = "";
 
-  // Check query param for title targeting
+  let sourceById: Record<string, PortalSource> = {};
+  let sourcesLoaded = false;
+  let sourcesError = "";
+  let runs: RunRecord[] = [];
+  let lastRun: RunRecord | null = null;
+  let runsError = "";
+  let serverCron: ServerCron | null = null;
+  let scheduleError = "";
+
+  let selectedPortal = "all";
+  let selectedDays = 1;
+  let scraperRunning: boolean | null = null;
+  let matcherRunning: boolean | null = null;
+  let stopPending = false;
+  let matcherStopPending = false;
+  let activeTab: ActivityTab = "scraper";
+  let graceTicks = 0;
+  let renderedLogKey = "";
+
   const urlParams = new URLSearchParams(window.location.search);
   const qParam = urlParams.get("q");
 
-  try {
-    const authResp = await api.auth.me();
-    if (authResp && authResp.user) {
-      userTier = (authResp.user.tier || "free").toLowerCase();
-    }
-  } catch {}
+  const [authRes, profileRes] = await Promise.allSettled([api.auth.me(), api.candidateProfile()]);
 
-  try {
-    const profileResp = await api.candidateProfile();
-    if (profileResp && profileResp.has_profile) {
-      isGuest = false;
-      const titles = profileResp.target_titles || [];
-      if (titles.length > 0) {
-        candidateTitle = titles.join(", ");
-        candidateDiscipline = profileResp.archetype || profileResp.experience?.[0]?.role || "Target Candidate";
-      }
+  if (authRes.status === "fulfilled" && authRes.value && authRes.value.user) {
+    userTier = (authRes.value.user.tier || "free").toLowerCase();
+  }
+
+  if (profileRes.status === "fulfilled" && profileRes.value && profileRes.value.has_profile) {
+    isGuest = false;
+    const titles = profileRes.value.target_titles || [];
+    if (titles.length > 0) {
+      candidateTitle = titles.join(", ");
+      candidateDiscipline = profileRes.value.archetype || profileRes.value.experience?.[0]?.role || "Your search profile";
+    } else {
+      candidateDiscipline = profileRes.value.archetype || "Your search profile";
     }
-  } catch {
-    // Guest or unauthenticated
   }
 
   if (qParam) {
     candidateTitle = qParam;
   }
 
-  // Render Skeleton
+  // Real portal access, history, and server schedule load before the first paint.
+  if (!isGuest) {
+    const [sourcesRes, runsRes, scheduleRes] = await Promise.allSettled([
+      api.scraperSources(),
+      api.scraperRuns(),
+      api.scraperSchedule(),
+    ]);
+
+    if (sourcesRes.status === "fulfilled") {
+      const parsed = parseSources(sourcesRes.value);
+      sourceById = Object.fromEntries(parsed.map((source) => [source.id, source]));
+      sourcesLoaded = parsed.length > 0;
+    } else {
+      sourcesError = describeError(sourcesRes.reason);
+    }
+
+    if (runsRes.status === "fulfilled") {
+      runs = parseRuns(runsRes.value);
+      lastRun = runs[0] ?? null;
+    } else {
+      runsError = describeError(runsRes.reason);
+    }
+
+    if (scheduleRes.status === "fulfilled") {
+      serverCron = parseServerCron(scheduleRes.value);
+    } else {
+      scheduleError = describeError(scheduleRes.reason);
+    }
+  }
+
+  function describeError(error: unknown): string {
+    if (error instanceof ApiError) return error.message;
+    return error instanceof Error ? error.message : String(error);
+  }
+
+  const portalLabel = (id: string): string => {
+    const known = PORTALS.find((portal) => portal.id === id);
+    return known ? known.label : id.toString().toUpperCase();
+  };
+
+  const tierAllows = (portalId: string): boolean => {
+    if (portalId === "all") return true;
+    if (userTier !== "free") return true;
+    return FREE_PORTALS.includes(portalId);
+  };
+
+  const isLockedPortal = (portalId: string): boolean => portalId !== "all" && !tierAllows(portalId);
+
+  const isRegionBlocked = (portalId: string): boolean => {
+    if (portalId === "all") return false;
+    const source = sourceById[portalId];
+    return Boolean(source && !source.eligible);
+  };
+
+  const getEligiblePortalIds = (): string[] =>
+    PORTALS.filter((portal) => {
+      if (portal.id === "all" || !tierAllows(portal.id)) return false;
+      if (sourcesLoaded) return Boolean(sourceById[portal.id]?.eligible);
+      return true;
+    }).map((portal) => portal.id);
+
+  const portalCardsHtml = (): string =>
+    PORTALS.map((portal) => {
+      const locked = isLockedPortal(portal.id);
+      const regionBlocked = !locked && isRegionBlocked(portal.id);
+      const source = sourceById[portal.id];
+      const isActive = portal.id === selectedPortal;
+
+      let meta = "";
+      if (locked) {
+        meta = `<span class="kjs-portal-tag pro">PRO</span>`;
+      } else if (regionBlocked) {
+        meta = `<span class="kjs-portal-tag muted">Region</span>`;
+      } else if (portal.id === "all") {
+        const count = getEligiblePortalIds().length;
+        meta = `<span class="kjs-portal-meta">${count} portal${count === 1 ? "" : "s"}</span>`;
+      } else if (sourcesLoaded) {
+        const count = source ? source.jobs_count : 0;
+        meta = `<span class="kjs-portal-meta">${count > 0 ? `${count.toLocaleString()} jobs` : "No jobs yet"}</span>`;
+      }
+
+      const titleParts = [portal.label];
+      if (source) {
+        titleParts.push(`${source.jobs_count.toLocaleString()} jobs`);
+        if (source.last_scraped_at) titleParts.push(`Last scrape: ${source.last_scraped_at}`);
+        if (!source.eligible) titleParts.push("Not available for your target region");
+      }
+
+      const classes = [
+        "kjs-portal-card",
+        isActive ? "active" : "",
+        locked ? "kjs-portal-locked" : "",
+        regionBlocked ? "kjs-portal-region" : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+      return `
+        <button type="button" class="${classes}" data-portal="${portal.id}" ${locked ? 'data-locked="true"' : ""} ${
+        regionBlocked ? 'data-region="blocked"' : ""
+      } aria-pressed="${isActive}" title="${escapeHtml(titleParts.join(" · "))}">
+          <span class="kjs-portal-label">
+            <span class="kjs-portal-icon">${renderIcon(portal.icon, { size: 14 })}</span>
+            <span class="kjs-portal-name">${escapeHtml(portal.label)}</span>
+          </span>
+          ${meta}
+        </button>`;
+    }).join("");
+
+  const portalOptionsHtml = (): string =>
+    PORTALS.map((portal) => {
+      const locked = isLockedPortal(portal.id);
+      const regionBlocked = !locked && isRegionBlocked(portal.id);
+      const suffix = locked ? " (PRO)" : regionBlocked ? " (not available in your region)" : "";
+      return `<option value="${portal.id}" ${portal.id === selectedPortal ? "selected" : ""} ${
+        locked || regionBlocked ? "disabled" : ""
+      }>${escapeHtml(portal.label + suffix)}</option>`;
+    }).join("");
+
+  const proTag = userTier === "free" ? ' <span class="kjs-pill-pro">PRO</span>' : "";
+
+  const targetTitlesText = isGuest
+    ? "Sign in to scan all eligible job portals with your target titles."
+    : candidateTitle
+      ? `Target titles: ${candidateTitle}`
+      : "No target titles set. Add them in Candidate Profile.";
+
+  const automationBadgeHtml = (): string => {
+    if (scheduleError) return `<span class="kjs-badge neutral">Status unknown</span>`;
+    if (!serverCron) return `<span class="kjs-badge neutral">Not reported</span>`;
+    if (serverCron.active) {
+      return `<span class="kjs-badge success"><span class="kjs-dot running" aria-hidden="true"></span>Schedule active</span>`;
+    }
+    return `<span class="kjs-badge neutral"><span class="kjs-dot idle" aria-hidden="true"></span>Schedule inactive</span>`;
+  };
+
+  const automationBodyHtml = (): string => {
+    if (scheduleError) {
+      return `<p class="kjs-inline-error">${renderIcon("AlertTriangle", { size: 15 })}<span>Could not load automation status: ${escapeHtml(scheduleError)}</span></p>`;
+    }
+    if (!serverCron || (!serverCron.description && !serverCron.system_time_utc)) {
+      return `<p class="kjs-automation-desc">The server did not report an automated schedule.</p>`;
+    }
+    const parts: string[] = [];
+    if (serverCron.description) {
+      parts.push(`<p class="kjs-automation-desc">${escapeHtml(serverCron.description)}</p>`);
+    }
+    if (serverCron.system_time_utc) {
+      parts.push(`
+        <div class="kjs-automation-meta">
+          <span class="kjs-state">${renderIcon("Clock", { size: 13 })}<span>Server schedule: ${escapeHtml(serverCron.system_time_utc)}</span></span>
+        </div>`);
+    }
+    parts.push(
+      `<p class="kjs-automation-note">Only the server schedule runs automatically. Use Run discovery above for a manual scan.</p>`
+    );
+    return parts.join("");
+  };
+
   root.innerHTML = `
     <div class="kjs-shell">
-      <!-- Target Discipline Banner -->
-      <div class="kjs-target-banner" id="kjs-target-banner">
-        <div class="kjs-target-info">
-          <div class="kjs-target-discipline">
-            <span class="kjs-target-icon">${renderIcon("Target", { size: 16 })}</span>
-            <span id="kjs-display-discipline">${isGuest ? "Multi-Portal Job Discovery Deck" : escapeHtml(candidateDiscipline)}</span>
-          </div>
-          <div class="kjs-target-titles" id="kjs-display-titles">
-            ${
-              isGuest
-                ? "Enterprise scraping across 10 German & international job networks"
-                : candidateTitle
-                ? `Active target queries: ${escapeHtml(candidateTitle)}`
-                : "No target titles set yet - upload resume in Candidate Profile"
-            }
-          </div>
+      <header class="kjs-header kjc-page-header">
+        <div class="kjc-title-block">
+          <span class="kjc-eyebrow">Job discovery</span>
+          <h1 class="kjc-page-title">Job Scraper</h1>
+          <p class="kjc-page-subtitle">Scan job portals with your target titles, then evaluate new roles with AI.</p>
         </div>
-        <div>
+        <div class="kjc-header-actions">
           <button type="button" class="kjs-btn" id="kjs-btn-profile-shortcut">
             ${renderIcon("User", { size: 14 })} Candidate Profile
           </button>
         </div>
+      </header>
+
+      <div class="kjs-target-banner" id="kjs-target-banner">
+        <span class="kjs-target-icon" aria-hidden="true">${renderIcon("Target", { size: 16 })}</span>
+        <div class="kjs-target-info">
+          <div class="kjs-target-discipline" id="kjs-display-discipline">${
+            isGuest ? "Job discovery" : escapeHtml(candidateDiscipline || "Your search profile")
+          }</div>
+          <div class="kjs-target-titles" id="kjs-display-titles">${escapeHtml(targetTitlesText)}</div>
+        </div>
       </div>
 
-      <!-- Guest Callout (if guest) -->
-      <div id="kjs-guest-box" class="kjs-guest-callout" style="${isGuest ? "display:flex;" : "display:none;"}">
-        <div class="kjs-guest-icon">${renderIcon("Lock", { size: 28 })}</div>
-        <div style="max-width:540px;">
-          <h3 style="font-size:1.15rem;font-weight:600;color:var(--text-primary);margin-bottom:0.5rem;">
-            Sign In to Run Automated Pipeline Discovery
-          </h3>
-          <p style="font-size:0.85rem;color:var(--text-secondary);line-height:1.5;margin-bottom:1.25rem;">
-            Guests can explore the job database and apply queue. To run scrapers tailored to your engineering branch,
-            and trigger Gemini AI fit analysis, sign in or upload your CV.
-          </p>
-          <div style="display:flex;gap:0.75rem;justify-content:center;flex-wrap:wrap;">
-            <button type="button" class="kjs-btn primary" id="kjs-guest-login-btn">
-              Sign In / Register
-            </button>
+      <div id="kjs-guest-box" class="kjs-guest-callout" ${isGuest ? "" : "hidden"}>
+        <div class="kjs-guest-icon" aria-hidden="true">${renderIcon("Lock", { size: 24 })}</div>
+        <div class="kjs-guest-content">
+          <h2 class="kjs-guest-title">Sign in to run job discovery</h2>
+          <p class="kjs-guest-text">Sign in so we can scan portals with your target titles and save new roles to your account.</p>
+          <div class="kjs-guest-actions">
+            <button type="button" class="kjs-btn primary" id="kjs-guest-login-btn">Sign In / Register</button>
             <button type="button" class="kjs-btn" id="kjs-guest-resume-btn">
               ${renderIcon("Upload", { size: 14 })} Upload Resume
             </button>
@@ -128,189 +302,95 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
         </div>
       </div>
 
-      <!-- Mode Switcher: Manual Scan vs Automated Cron Jobs -->
-      <div class="kjs-mode-switcher" id="kjs-mode-switcher">
-        <button type="button" class="kjs-mode-pill active" id="kjs-mode-manual">
-          ${renderIcon("Play", { size: 14 })} Manual Discovery Scan
-        </button>
-        <button type="button" class="kjs-mode-pill" id="kjs-mode-cron">
-          ${renderIcon("Calendar", { size: 14 })} Automated Schedule (Cron Jobs)
-        </button>
-      </div>
+      <section class="kjs-card kjs-run-card" id="kjs-run-card" aria-labelledby="kjs-run-title" ${isGuest ? "hidden" : ""}>
+        <div class="kjs-card-head">
+          <h2 class="kjs-card-title" id="kjs-run-title">Run discovery</h2>
+          <span class="kjs-card-hint">New roles are saved to Opportunities.</span>
+        </div>
 
-      <!-- Control Deck (Portals + Lookback + Action Buttons) -->
-      <div class="kjs-control-deck" id="kjs-control-deck">
-        <div class="kjs-section-label">Select Job Network / Portal</div>
-        <div class="kjs-portal-grid" id="kjs-portal-grid">
-          ${PORTALS.map((p, idx) => {
-            const isLocked = userTier === "free" && !["all", "linkedin", "indeed"].includes(p.id);
-            const labelText = p.id === "all" && userTier === "free" ? "Active Portals (2)" : p.label;
-            return `
-            <div class="kjs-portal-card ${idx === 0 ? "active" : ""} ${isLocked ? "kjs-portal-locked" : ""}" data-portal="${p.id}" ${isLocked ? 'data-locked="true"' : ""} title="${escapeHtml(labelText)}">
-              <div class="kjs-portal-label">
-                <span class="kjs-portal-icon">${renderIcon(p.icon, { size: 14 })}</span>
-                <span title="${escapeHtml(labelText)}">${labelText}</span>
-              </div>
-              ${isLocked ? '<span class="kjs-pro-tag">PRO</span>' : ""}
+        <div class="kjs-field-block">
+          <span class="kjs-section-label kjs-portal-heading">Portal</span>
+          <div class="kjs-portal-grid" id="kjs-portal-grid">${portalCardsHtml()}</div>
+          <div class="kjs-portal-select-wrap">
+            <label class="kjs-section-label" for="kjs-portal-select">Portal</label>
+            <select id="kjs-portal-select" class="kjs-select">${portalOptionsHtml()}</select>
+          </div>
+          <div id="kjs-run-notice" class="kjs-inline-note" ${sourcesError ? "" : "hidden"}>${
+            sourcesError
+              ? `Portal details could not be loaded. Showing plan access only. (${escapeHtml(sourcesError)})`
+              : ""
+          }</div>
+        </div>
+
+        <div class="kjs-action-options">
+          <div class="kjs-lookback-group">
+            <span class="kjs-section-label kjs-lookback-label">Lookback</span>
+            <div class="kjs-time-pills" id="kjs-time-pills">
+              <button type="button" class="kjs-time-pill active" data-days="1">24h</button>
+              <button type="button" class="kjs-time-pill" data-days="2">48h${proTag}</button>
+              <button type="button" class="kjs-time-pill" data-days="7">7d${proTag}</button>
+              <button type="button" class="kjs-time-pill" data-days="30">30d${proTag}</button>
             </div>
-          `;
-          }).join("")}
+          </div>
+          <label class="kjs-toggle-label">
+            <input type="checkbox" id="kjs-auto-match" checked />
+            <span>Evaluate new jobs with AI</span>
+          </label>
         </div>
 
         <div class="kjs-action-bar">
-          <div class="kjs-action-options">
-            <div class="kjs-lookback-group">
-              <span class="kjs-section-label kjs-lookback-label">Lookback</span>
-              <div class="kjs-time-pills" id="kjs-time-pills">
-                <button type="button" class="kjs-time-pill active" data-days="1">24h</button>
-                <button type="button" class="kjs-time-pill" data-days="2">48h${userTier === "free" ? ' <span class="kjs-pill-pro">PRO</span>' : ''}</button>
-                <button type="button" class="kjs-time-pill" data-days="7">7d${userTier === "free" ? ' <span class="kjs-pill-pro">PRO</span>' : ''}</button>
-                <button type="button" class="kjs-time-pill" data-days="30">30d${userTier === "free" ? ' <span class="kjs-pill-pro">PRO</span>' : ''}</button>
-              </div>
-            </div>
-
-            <label class="kjs-toggle-label">
-              <input type="checkbox" id="kjs-auto-match" checked />
-              <span>Auto-evaluate with AI after scraping</span>
-            </label>
-          </div>
-
           <div class="kjs-action-buttons">
-            <button id="kjs-start" type="button" class="kjs-btn primary" title="${isGuest ? "Sign in to run discovery" : "Start scraper discovery"}">
-              ${renderIcon("Play", { size: 14 })} ${isGuest ? "Sign in to Run" : "Run Discovery"}
-            </button>
-            <button id="kjs-stop-scraper" type="button" class="kjs-btn danger" disabled>
-              ${renderIcon("Square", { size: 14 })} Stop Discovery
+            <button id="kjs-start" type="button" class="kjs-btn primary">
+              ${renderIcon("Play", { size: 14 })} Run Discovery
             </button>
             <button id="kjs-match" type="button" class="kjs-btn secondary">
               ${renderIcon("Sparkles", { size: 14 })} Match with AI
             </button>
-            <button id="kjs-stop-matcher" type="button" class="kjs-btn" disabled>
-              ${renderIcon("Square", { size: 14 })} Stop AI
-            </button>
-            <button id="kjs-sync" type="button" class="kjs-btn">
-              ${renderIcon("RefreshCw", { size: 14 })} Pull &amp; Sync
-            </button>
           </div>
-        </div>
 
-        <div class="kjs-status-row">
-          <div class="kjs-state-group">
-            <span class="kjs-state"><span id="kjs-scraper-dot" class="kjs-dot unknown"></span><span id="kjs-scraper-state">Scraper: ...</span></span>
-            <span class="kjs-state"><span id="kjs-matcher-dot" class="kjs-dot unknown"></span><span id="kjs-matcher-state">AI Matcher: ...</span></span>
+          <div class="kjs-status-row">
+            <div class="kjs-state-group">
+              <span class="kjs-state"><span id="kjs-scraper-dot" class="kjs-dot unknown"></span><span id="kjs-scraper-state">Scraper: …</span></span>
+              <span class="kjs-state"><span id="kjs-matcher-dot" class="kjs-dot unknown"></span><span id="kjs-matcher-state">AI: …</span></span>
+            </div>
+            <div class="kjs-status-actions">
+              <span id="kjs-last-run" class="kjs-last-run"></span>
+              <button id="kjs-sync" type="button" class="kjs-link-btn" title="Reload job data from the database">
+                ${renderIcon("RefreshCw", { size: 12 })} Sync database
+              </button>
+            </div>
           </div>
           <div id="kjs-message" class="kjs-message" role="status" aria-live="polite"></div>
         </div>
-      </div>
+      </section>
 
-      <!-- Automated Schedule (Cron Jobs) Deck -->
-      <div class="kjs-cron-deck" id="kjs-cron-deck" style="display: none;">
-        <div class="kjs-cron-banner">
-          <div>
-            <div style="font-size: 1.05rem; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-              <span>⏰ Automated Job Discovery &amp; Regular Scraping (Cron)</span>
-              <span id="kjs-cron-badge" style="font-size: 0.72rem; padding: 2px 8px; border-radius: 12px; font-weight: 600; background: rgba(156, 163, 175, 0.15); color: #9ca3af; border: 1px solid rgba(156, 163, 175, 0.3);">⏳ Cron status...</span>
-            </div>
-            <div style="font-size: 0.82rem; color: var(--text-muted); margin-top: 4px;">
-              Recurring background scraper runs daily on Oracle Cloud server. Zero browser uptime needed.
-            </div>
-          </div>
-          <div style="font-size: 0.82rem; color: var(--accent-primary); font-weight: 600;" id="kjs-cron-next-run">
-            Cadence: Daily at 07:00 UTC (Next run: Tomorrow 07:00 UTC)
-          </div>
-        </div>
-
-        <div class="kjs-cron-grid">
-          <div class="kjs-cron-card">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span class="kjs-section-label" style="margin: 0;">Automated Scraping</span>
-              <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none;">
-                <input type="checkbox" id="kjs-cron-enabled" style="accent-color: var(--accent-primary); width: 16px; height: 16px; cursor: pointer;" />
-                <span style="font-size: 0.85rem; font-weight: 600; color: var(--text-primary);">Enabled</span>
-              </label>
-            </div>
-            <p style="font-size: 0.8rem; color: var(--text-secondary); margin: 0; line-height: 1.4;">
-              Automatically trigger multi-portal scraping on schedule using your candidate target titles.
-            </p>
-
-            <div style="margin-top: 0.5rem;">
-              <span class="kjs-section-label">Frequency:</span>
-              <div style="display: flex; gap: 0.5rem; margin-top: 0.35rem; flex-wrap: wrap;" id="kjs-cron-freq-pills">
-                <button type="button" class="kjs-time-pill active" data-cron-freq="daily">Daily (07:00 UTC)</button>
-                <button type="button" class="kjs-time-pill" data-cron-freq="twice">2x Daily (07:00 &amp; 15:00 UTC)${userTier === "free" ? ' <span class="kjs-pill-pro">PRO</span>' : ''}</button>
-                <button type="button" class="kjs-time-pill" data-cron-freq="weekly">Weekly (Mondays)</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="kjs-cron-card">
-            <span class="kjs-section-label" style="margin: 0;">AI Matching &amp; Alerts</span>
-            <div style="display: flex; flex-direction: column; gap: 0.75rem; margin-top: 0.25rem;">
-              <label style="display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--text-secondary); cursor: pointer; user-select: none;">
-                <input type="checkbox" id="kjs-cron-automatch" checked style="accent-color: var(--accent-primary); width: 16px; height: 16px; cursor: pointer;" />
-                <span>Auto-evaluate newly scraped jobs with Gemini AI</span>
-              </label>
-              <label style="display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--text-secondary); cursor: pointer; user-select: none;">
-                <input type="checkbox" id="kjs-cron-notify" checked style="accent-color: var(--accent-primary); width: 16px; height: 16px; cursor: pointer;" />
-                <span>Email alert when high fit (≥ 85%) opportunities are found</span>
-              </label>
-            </div>
-            <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: auto; line-height: 1.35;">
-              Matches are saved directly to your <strong>Opportunities</strong> table.
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <div class="kjs-section-label" style="margin-bottom: 0.5rem;">Included Portals in Scheduled Run</div>
-          <div class="kjs-cron-portals" id="kjs-cron-portals">
-            ${PORTALS.filter((p) => p.id !== "all").map((p) => {
-              const isLocked = userTier === "free" && !["linkedin", "indeed"].includes(p.id);
-              return `
-                <div class="kjs-cron-portal-chip active ${isLocked ? 'locked' : ''}" data-cron-portal="${p.id}" ${isLocked ? 'data-locked="true"' : ""}>
-                  <span>${p.label}</span>
-                  ${isLocked ? '<span style="font-size:0.65rem;font-weight:700;color:#fbbf24;margin-left:4px;">PRO</span>' : ''}
-                </div>
-              `;
-            }).join("")}
-          </div>
-        </div>
-
-        <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 1rem; flex-wrap: wrap; gap: 1rem;">
-          <div id="kjs-cron-status-msg" style="font-size: 0.84rem; color: var(--accent-success); font-weight: 500;">
-            ✓ Scheduled morning runs active via Oracle Cloud cron daemon.
-          </div>
-          <button type="button" class="kjs-btn primary" id="kjs-btn-save-schedule">
-            ${renderIcon("Check", { size: 14 })} Save Schedule Settings
-          </button>
-        </div>
-      </div>
-
-      <!-- Console Deck & Activity Tabs -->
-      <div class="kjs-console-deck">
-        <div class="kjs-console-header">
-          <div class="kjs-console-tabs">
-            <button id="kjs-tab-scraper" class="kjs-tab-btn active" type="button">
-              ${renderIcon("Terminal", { size: 13 })} Scraper Console
+      <section class="kjs-card kjs-activity-card">
+        <div class="kjs-activity-header">
+          <div class="kjs-activity-tabs" role="tablist" aria-label="Run activity">
+            <button id="kjs-tab-scraper" class="kjs-tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="kjs-console-container">
+              ${renderIcon("Terminal", { size: 13 })} Scraper log
             </button>
-            <button id="kjs-tab-matcher" class="kjs-tab-btn" type="button">
-              ${renderIcon("Sparkles", { size: 13 })} AI Matcher Log
+            <button id="kjs-tab-matcher" class="kjs-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="kjs-console-container">
+              ${renderIcon("Sparkles", { size: 13 })} AI matcher log
             </button>
-            <button id="kjs-tab-cron" class="kjs-tab-btn" type="button">
-              ${renderIcon("Calendar", { size: 13 })} Automated Cron Schedule
-            </button>
-            <button id="kjs-tab-history" class="kjs-tab-btn" type="button">
-              ${renderIcon("History", { size: 13 })} Run History
+            <button id="kjs-tab-history" class="kjs-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="kjs-console-container">
+              ${renderIcon("History", { size: 13 })} Run history
             </button>
           </div>
-          <div class="kjs-log-count" id="kjs-log-line-count">
-            User-Isolated Log Stream
-          </div>
+          <div class="kjs-log-count" id="kjs-log-line-count">Loading…</div>
         </div>
-        <div id="kjs-console-container">
-          <pre id="kjs-log" class="kjs-console-body" role="log" aria-label="Process log" tabindex="0">Connecting to pipeline log stream...</pre>
+        <div id="kjs-console-container" class="kjs-console-container">
+          <div id="kjs-log" class="kjs-log" role="log" aria-label="Process log" tabindex="0">Connecting to pipeline log stream…</div>
         </div>
-      </div>
+      </section>
+
+      <section class="kjs-card kjs-automation-card" id="kjs-automation-card" aria-labelledby="kjs-automation-title" ${isGuest ? "hidden" : ""}>
+        <div class="kjs-automation-head">
+          <h2 class="kjs-card-title" id="kjs-automation-title">${renderIcon("Calendar", { size: 15 })} Automated runs</h2>
+          ${automationBadgeHtml()}
+        </div>
+        <div class="kjs-automation-body" id="kjs-automation-body">${automationBodyHtml()}</div>
+      </section>
     </div>
   `;
 
@@ -321,12 +401,14 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
     return node;
   };
 
-  const portalCards = root.querySelectorAll<HTMLDivElement>(".kjs-portal-card");
-  const timePills = root.querySelectorAll<HTMLButtonElement>(".kjs-time-pill");
+  const runCard = byId<HTMLElement>("kjs-run-card");
+  const guestBox = byId<HTMLDivElement>("kjs-guest-box");
+  const automationCard = byId<HTMLElement>("kjs-automation-card");
+  const portalCards = Array.from(root.querySelectorAll<HTMLButtonElement>(".kjs-portal-card"));
+  const portalSelect = byId<HTMLSelectElement>("kjs-portal-select");
+  const timePills = Array.from(root.querySelectorAll<HTMLButtonElement>(".kjs-time-pill"));
   const startButton = byId<HTMLButtonElement>("kjs-start");
-  const stopScraperButton = byId<HTMLButtonElement>("kjs-stop-scraper");
   const matchButton = byId<HTMLButtonElement>("kjs-match");
-  const stopMatcherButton = byId<HTMLButtonElement>("kjs-stop-matcher");
   const syncButton = byId<HTMLButtonElement>("kjs-sync");
   const scraperDot = byId<HTMLSpanElement>("kjs-scraper-dot");
   const scraperLabel = byId<HTMLSpanElement>("kjs-scraper-state");
@@ -334,65 +416,51 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
   const matcherLabel = byId<HTMLSpanElement>("kjs-matcher-state");
   const tabScraper = byId<HTMLButtonElement>("kjs-tab-scraper");
   const tabMatcher = byId<HTMLButtonElement>("kjs-tab-matcher");
-  const tabCron = byId<HTMLButtonElement>("kjs-tab-cron");
   const tabHistory = byId<HTMLButtonElement>("kjs-tab-history");
   const messageEl = byId<HTMLDivElement>("kjs-message");
   const consoleContainer = byId<HTMLDivElement>("kjs-console-container");
   const logLineCountEl = byId<HTMLDivElement>("kjs-log-line-count");
-
-  // Mode elements
-  const modeManualBtn = byId<HTMLButtonElement>("kjs-mode-manual");
-  const modeCronBtn = byId<HTMLButtonElement>("kjs-mode-cron");
-  const controlDeck = byId<HTMLDivElement>("kjs-control-deck");
-  const cronDeck = byId<HTMLDivElement>("kjs-cron-deck");
-
-  // Cron schedule handles
-  const cronEnabledInput = byId<HTMLInputElement>("kjs-cron-enabled");
-  const cronAutoMatchInput = byId<HTMLInputElement>("kjs-cron-automatch");
-  const cronNotifyInput = byId<HTMLInputElement>("kjs-cron-notify");
-  const cronStatusMsg = byId<HTMLDivElement>("kjs-cron-status-msg");
-  const btnSaveSchedule = byId<HTMLButtonElement>("kjs-btn-save-schedule");
-  const cronFreqPills = root.querySelectorAll<HTMLButtonElement>("[data-cron-freq]");
-  const cronPortalChips = root.querySelectorAll<HTMLDivElement>(".kjs-cron-portal-chip");
-
-  const updateCronBadge = (enabled: boolean): void => {
-    const badge = root.querySelector<HTMLSpanElement>("#kjs-cron-badge");
-    if (!badge) return;
-    if (enabled) {
-      badge.innerHTML = `<span class="kjc-status-dot success" style="margin-right: 4px; display: inline-block;"></span> Cron Active`;
-      badge.style.background = "rgba(16, 185, 129, 0.15)";
-      badge.style.color = "#34d399";
-      badge.style.borderColor = "rgba(16, 185, 129, 0.3)";
-    } else {
-      badge.innerHTML = `<span class="kjc-status-dot neutral" style="margin-right: 4px; display: inline-block;"></span> Cron Paused`;
-      badge.style.background = "rgba(156, 163, 175, 0.15)";
-      badge.style.color = "#9ca3af";
-      badge.style.borderColor = "rgba(156, 163, 175, 0.3)";
-    }
-  };
-  cronEnabledInput.addEventListener("change", () => updateCronBadge(cronEnabledInput.checked));
-
+  const lastRunEl = byId<HTMLSpanElement>("kjs-last-run");
+  const autoMatchInput = byId<HTMLInputElement>("kjs-auto-match");
   const btnProfileShortcut = byId<HTMLButtonElement>("kjs-btn-profile-shortcut");
-  const guestLoginBtn = root.querySelector<HTMLButtonElement>("#kjs-guest-login-btn");
-  const guestResumeBtn = root.querySelector<HTMLButtonElement>("#kjs-guest-resume-btn");
+  const guestLoginBtn = byId<HTMLButtonElement>("kjs-guest-login-btn");
+  const guestResumeBtn = byId<HTMLButtonElement>("kjs-guest-resume-btn");
 
-  let selectedPortal = "all";
-  let selectedDays = 1;
-  let cronFrequency = "daily";
-  let scraperRunning: boolean | null = null;
-  let matcherRunning: boolean | null = null;
-  let activeTab: "scraper" | "matcher" | "cron" | "history" = "scraper";
-  let graceTicks = 0;
-
-  const setMessage = (text: string, isError = false): void => {
+  function setMessage(text: string, isError = false): void {
     messageEl.textContent = text;
     messageEl.classList.toggle("error", isError);
-  };
+  }
 
-  const describeError = (error: unknown): string => {
-    if (error instanceof ApiError) return extractError(error.body, error.message);
-    return error instanceof Error ? error.message : String(error);
-  };
+  function openSignIn(text: string): void {
+    setMessage(text, true);
+    document.querySelector<HTMLButtonElement>("#kjc-user-pill")?.click();
+  }
+
+  function handleActionError(error: unknown): void {
+    if (error instanceof ApiError) {
+      let code = "";
+      let message = "";
+      try {
+        const parsed = JSON.parse(error.body) as Record<string, unknown>;
+        if (typeof parsed.error === "string") code = parsed.error;
+        if (typeof parsed.message === "string") message = parsed.message;
+      } catch {
+        /* not JSON */
+      }
+      if (error.status === 403 || code === "tier_restricted" || code === "tier_limit_reached") {
+        openUpgradeModal();
+      }
+      setMessage(message || error.message, true);
+      return;
+    }
+    setMessage(error instanceof Error ? error.message : String(error), true);
+  }
+
+  function applyGuestMode(): void {
+    guestBox.hidden = !isGuest;
+    runCard.hidden = isGuest;
+    automationCard.hidden = isGuest;
+  }
 
   // Switch to Candidate Profile tab
   const goToProfile = (): void => {
@@ -405,185 +473,286 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
   };
 
   btnProfileShortcut.addEventListener("click", goToProfile);
-  guestResumeBtn?.addEventListener("click", goToProfile);
+  guestResumeBtn.addEventListener("click", goToProfile);
+  guestLoginBtn.addEventListener("click", () => {
+    document.querySelector<HTMLButtonElement>("#kjc-user-pill")?.click();
+  });
 
-  // Trigger Sign In Modal
-  guestLoginBtn?.addEventListener("click", () => {
-    const userPill = document.querySelector<HTMLButtonElement>("#kjc-user-pill");
-    if (userPill) {
-      userPill.click();
+  // Portal selection
+  function selectPortal(portalId: string): void {
+    if (isLockedPortal(portalId)) {
+      openUpgradeModal();
+      setMessage(`${portalLabel(portalId)} is a PRO portal. Upgrade to access all portals.`);
+      return;
     }
-  });
-
-  // Portal selection handling
-  portalCards.forEach((card) => {
-    card.addEventListener("click", () => {
-      const pId = card.getAttribute("data-portal") || "all";
-      if (card.getAttribute("data-locked") === "true") {
-        openUpgradeModal();
-        setMessage(`Portal '${pId.toUpperCase()}' is available on the PRO plan. Upgrade to access all 10 portals.`, false);
-        return;
-      }
-      portalCards.forEach((c) => c.classList.remove("active"));
-      card.classList.add("active");
-      selectedPortal = pId;
-      setMessage(`Selected portal: ${selectedPortal.toUpperCase()}`);
+    if (isRegionBlocked(portalId)) {
+      setMessage(`${portalLabel(portalId)} is not available for your target region.`, true);
+      return;
+    }
+    selectedPortal = portalId;
+    portalCards.forEach((card) => {
+      const isActive = card.dataset.portal === portalId;
+      card.classList.toggle("active", isActive);
+      card.setAttribute("aria-pressed", String(isActive));
     });
-  });
+    if (portalSelect.value !== portalId) portalSelect.value = portalId;
+  }
 
-  // Lookback pill handling
+  portalCards.forEach((card) => {
+    card.addEventListener("click", () => selectPortal(card.dataset.portal || "all"));
+  });
+  portalSelect.addEventListener("change", () => selectPortal(portalSelect.value));
+
+  // Lookback pills
   timePills.forEach((pill) => {
     pill.addEventListener("click", () => {
-      const days = Number(pill.getAttribute("data-days")) || 1;
+      const days = Number(pill.dataset.days) || 1;
       if (userTier === "free" && days > 1) {
         openUpgradeModal();
-        setMessage("Extended lookback windows (48h, 7d, 30d) are available on the PRO plan.", false);
+        setMessage("Extended lookback windows (48h, 7d, 30d) are available on the PRO plan.");
         return;
       }
-      timePills.forEach((p) => p.classList.remove("active"));
+      timePills.forEach((other) => other.classList.remove("active"));
       pill.classList.add("active");
       selectedDays = days;
-      setMessage(`Lookback set to: ${selectedDays} day(s)`);
     });
   });
 
-  const paintState = (): void => {
-    const sLabel = scraperRunning === true ? "Scraper: Running" : scraperRunning === false ? "Scraper: Idle" : "Scraper: ...";
-    scraperLabel.textContent = sLabel;
+  function paintState(): void {
+    scraperLabel.textContent =
+      scraperRunning === true ? "Scraper: Running" : scraperRunning === false ? "Scraper: Idle" : "Scraper: Checking…";
     scraperDot.className = `kjs-dot ${scraperRunning === true ? "running" : scraperRunning === false ? "idle" : "unknown"}`;
-    startButton.disabled = scraperRunning === true;
-    stopScraperButton.disabled = scraperRunning === false;
 
-    const mLabel = matcherRunning === true ? "AI: Running" : matcherRunning === false ? "AI: Idle" : "AI: ...";
-    matcherLabel.textContent = mLabel;
+    if (scraperRunning === true) {
+      startButton.innerHTML = `${renderIcon("Square", { size: 14 })} ${stopPending ? "Stopping…" : "Stop Discovery"}`;
+      startButton.classList.remove("primary");
+      startButton.classList.add("danger");
+      startButton.disabled = stopPending;
+      startButton.title = "Stop the running discovery scan";
+    } else {
+      startButton.innerHTML = `${renderIcon("Play", { size: 14 })} Run Discovery`;
+      startButton.classList.add("primary");
+      startButton.classList.remove("danger");
+      startButton.disabled = false;
+      startButton.title = "Start a discovery scan";
+    }
+
+    matcherLabel.textContent = matcherRunning === true ? "AI: Running" : matcherRunning === false ? "AI: Idle" : "AI: Checking…";
     matcherDot.className = `kjs-dot ${matcherRunning === true ? "running" : matcherRunning === false ? "idle" : "unknown"}`;
-    matchButton.disabled = matcherRunning === true;
-    stopMatcherButton.disabled = matcherRunning === false;
 
-    tabScraper.classList.toggle("active", activeTab === "scraper");
-    tabMatcher.classList.toggle("active", activeTab === "matcher");
-    tabCron.classList.toggle("active", activeTab === "cron");
-    tabHistory.classList.toggle("active", activeTab === "history");
-  };
+    if (matcherRunning === true) {
+      matchButton.innerHTML = `${renderIcon("Square", { size: 14 })} ${matcherStopPending ? "Stopping…" : "Stop AI Match"}`;
+      matchButton.classList.remove("secondary");
+      matchButton.classList.add("danger");
+      matchButton.disabled = matcherStopPending;
+      matchButton.title = "Stop the running AI matcher";
+    } else {
+      matchButton.innerHTML = `${renderIcon("Sparkles", { size: 14 })} Match with AI`;
+      matchButton.classList.add("secondary");
+      matchButton.classList.remove("danger");
+      matchButton.disabled = false;
+      matchButton.title = "Evaluate recent jobs with AI";
+    }
 
-  async function refreshHistory(): Promise<void> {
+    const tabs: Array<[HTMLButtonElement, ActivityTab]> = [
+      [tabScraper, "scraper"],
+      [tabMatcher, "matcher"],
+      [tabHistory, "history"],
+    ];
+    tabs.forEach(([button, tab]) => {
+      const isActive = activeTab === tab;
+      button.classList.toggle("active", isActive);
+      button.setAttribute("aria-selected", String(isActive));
+    });
+  }
+
+  function setActiveTab(tab: ActivityTab): void {
+    activeTab = tab;
+    paintState();
+  }
+
+  function formatWhen(value: string): string {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function renderLastRun(): void {
+    if (isGuest) {
+      lastRunEl.textContent = "";
+      lastRunEl.title = "";
+      return;
+    }
+    if (runsError && !lastRun) {
+      lastRunEl.textContent = "Last run unavailable";
+      lastRunEl.title = runsError;
+      return;
+    }
+    if (!lastRun) {
+      lastRunEl.textContent = "No runs yet";
+      lastRunEl.title = "";
+      return;
+    }
+    const when = lastRun.started_at ? formatWhen(lastRun.started_at) : "";
+    lastRunEl.textContent = `Last run: ${portalLabel(lastRun.portal || "all")} · ${lastRun.jobs_scraped} scraped, ${lastRun.jobs_matched} approved${when ? ` · ${when}` : ""}`;
+    lastRunEl.title = lastRun.error_message ? `Last error: ${lastRun.error_message}` : "";
+  }
+
+  async function loadRuns(): Promise<void> {
     try {
       const resp = await api.scraperRuns();
-      const runs = resp.runs || [];
-      if (runs.length === 0) {
-        consoleContainer.innerHTML = `
-          <div style="padding:2rem;text-align:center;color:var(--text-muted);font-size:0.9rem;">
-            No historical scraper runs recorded for this account.
-          </div>
-        `;
-        logLineCountEl.textContent = "0 historical runs";
-        return;
-      }
-
-      consoleContainer.innerHTML = `
-        <div class="kjs-activity-stream">
-          ${runs
-            .map((r) => {
-              const statusClass = r.status === "completed" ? "#10b981" : r.status === "running" ? "#3b82f6" : "#ef4444";
-              const dateStr = r.started_at ? new Date(r.started_at as string).toLocaleString() : "Unknown date";
-              return `
-                <div class="kjs-activity-item">
-                  <div>
-                    <div class="kjs-activity-title">
-                      Portal: <span style="color:var(--accent-primary);text-transform:uppercase;">${escapeHtml(String(r.portal || "all"))}</span>
-                      (${r.days || 1}d lookback)
-                    </div>
-                    <div class="kjs-activity-meta">
-                      Started: ${escapeHtml(dateStr)} | Queries: "${escapeHtml(String(r.queries || "Default"))}"
-                    </div>
-                  </div>
-                  <div style="text-align:right;">
-                    <span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:0.75rem;font-weight:600;background:rgba(255,255,255,0.08);color:${statusClass};">
-                      ${escapeHtml(String(r.status).toUpperCase())}
-                    </span>
-                    <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">
-                      Scraped: ${(r as any).jobs_scraped ?? r.scraped_count ?? 0} | Approved: ${(r as any).jobs_matched ?? r.approved_count ?? 0}
-                    </div>
-                  </div>
-                </div>
-              `;
-            })
-            .join("")}
-        </div>
-      `;
-      logLineCountEl.textContent = `${runs.length} historical run(s)`;
+      runs = parseRuns(resp);
+      lastRun = runs[0] ?? null;
+      runsError = "";
     } catch (error) {
-      consoleContainer.innerHTML = `<div style="padding:1rem;color:#ef4444;">Failed to load history: ${escapeHtml(describeError(error))}</div>`;
+      runsError = describeError(error);
     }
+    renderLastRun();
+  }
+
+  function renderLogLines(text: string, tab: "scraper" | "matcher"): void {
+    let logEl = consoleContainer.querySelector<HTMLDivElement>("#kjs-log");
+    if (!logEl) {
+      consoleContainer.innerHTML = `<div id="kjs-log" class="kjs-log" role="log" aria-label="Process log" tabindex="0"></div>`;
+      logEl = byId<HTMLDivElement>("kjs-log");
+    }
+
+    if (!text) {
+      logEl.innerHTML = `<div class="kjs-empty">${tab === "scraper" ? "No scraper log output yet." : "No AI matcher log output yet."}</div>`;
+      return;
+    }
+
+    const stick = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < STICK_THRESHOLD_PX;
+    logEl.innerHTML = text
+      .split("\n")
+      .map((line) => {
+        const kind = classifyLogLine(line);
+        return `<div class="kjs-log-line${kind ? ` ${kind}` : ""}">${escapeHtml(line) || "&nbsp;"}</div>`;
+      })
+      .join("");
+    if (stick) logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function renderPrivateLog(): void {
+    renderedLogKey = "";
+    consoleContainer.innerHTML = `
+      <div class="kjs-empty-state">
+        <div class="kjs-empty-icon" aria-hidden="true">${renderIcon("Lock", { size: 22 })}</div>
+        <div class="kjs-empty-title">Log stream is private</div>
+        <div class="kjs-empty-sub">Sign in or register to view live discovery events.</div>
+      </div>`;
+    logLineCountEl.textContent = "Guest access";
+  }
+
+  function renderConsoleError(text: string): void {
+    renderedLogKey = "";
+    consoleContainer.innerHTML = `<div class="kjs-console-error" role="alert">${renderIcon("AlertTriangle", { size: 15 })}<span>${escapeHtml(text)}</span></div>`;
   }
 
   async function refreshLogs(): Promise<void> {
-    if (activeTab === "history") {
-      await refreshHistory();
+    if (isGuest) {
+      renderPrivateLog();
       return;
     }
+    if (activeTab === "history") return;
+    const tab = activeTab;
 
-    if (activeTab === "cron") {
-      consoleContainer.innerHTML = `
-        <div style="padding: 2.5rem 1.5rem; text-align: center; color: var(--text-muted);">
-          <div style="margin-bottom: 0.75rem; color: var(--accent-success); display: flex; justify-content: center;">
-            ${renderIcon("Calendar", { size: 32 })}
-          </div>
-          <div style="font-size: 1.05rem; font-weight: 600; color: var(--text-primary); margin-bottom: 0.35rem;">
-            Automated Cron Daemon Active
-          </div>
-          <p style="font-size: 0.85rem; max-width: 520px; margin: 0 auto; color: var(--text-secondary); line-height: 1.5;">
-            The production cron job runs daily at 07:00 UTC on the Oracle Cloud server. It queries eligible job portals using your verified profile target titles, ingests new listings, and automatically evaluates fit scores using Gemini AI.
-          </p>
-        </div>
-      `;
-      logLineCountEl.textContent = "Cron Cadence: 07:00 UTC Daily";
-      return;
-    }
-
+    let raw: unknown;
     try {
-      const raw = activeTab === "scraper" ? await api.scraperLogs() : await api.matcherLogs();
-
-      if (isGuestPayload(raw)) {
-        isGuest = true;
-        const guestBox = root.querySelector<HTMLDivElement>("#kjs-guest-box");
-        if (guestBox) guestBox.style.display = "flex";
-        consoleContainer.innerHTML = `
-          <div style="padding:2.5rem 1.5rem;text-align:center;color:var(--text-muted);">
-            <div style="margin-bottom:0.75rem;display:flex;justify-content:center;color:var(--text-muted);">${renderIcon("Lock", { size: 24 })}</div>
-            <div style="font-size:0.92rem;font-weight:600;color:var(--text-primary);">Log stream is private</div>
-            <div style="font-size:0.82rem;margin-top:0.25rem;">Sign in or register to stream real-time discovery events.</div>
-          </div>
-        `;
-        logLineCountEl.textContent = "Guest Access";
-        return;
-      }
-
-      // Restore console element if history tab replaced it
-      if (!consoleContainer.querySelector("#kjs-log")) {
-        consoleContainer.innerHTML = `<pre id="kjs-log" class="kjs-console-body" role="log" aria-label="Process log" tabindex="0"></pre>`;
-      }
-      const activeLogEl = byId<HTMLPreElement>("kjs-log");
-
-      const logText = parseLogs(raw);
-      const text = tailLines(logText, 400);
-      const newText = text || (activeTab === "scraper" ? "No scraper log output yet." : "No AI matcher log output yet.");
-      if (activeLogEl.textContent !== newText) {
-        const stick = activeLogEl.scrollHeight - activeLogEl.scrollTop - activeLogEl.clientHeight < STICK_THRESHOLD_PX;
-        activeLogEl.textContent = newText;
-        if (stick) activeLogEl.scrollTop = activeLogEl.scrollHeight;
-      }
-
-      const lines = text ? text.split("\n").length : 0;
-      const stats = parseLogStats(logText);
-      if (stats.scraped > 0) {
-        logLineCountEl.textContent = `${lines} lines · Last harvest: ${stats.scraped} scraped, ${stats.approved} approved`;
-      } else {
-        logLineCountEl.textContent = `${lines} lines in tail`;
-      }
+      raw = tab === "scraper" ? await api.scraperLogs() : await api.matcherLogs();
     } catch (error) {
-      setMessage(`Could not load ${activeTab} logs: ${describeError(error)}`, true);
+      renderConsoleError(`Could not load ${tab === "scraper" ? "scraper" : "AI matcher"} logs: ${describeError(error)}`);
+      logLineCountEl.textContent = "Log unavailable";
+      return;
     }
+
+    if (isGuestPayload(raw)) {
+      isGuest = true;
+      applyGuestMode();
+      renderPrivateLog();
+      return;
+    }
+
+    const logText = parseLogs(raw);
+    const text = tailLines(logText, 400);
+    const key = `${tab}\u0000${text}`;
+    if (key !== renderedLogKey || !consoleContainer.querySelector("#kjs-log")) {
+      renderedLogKey = key;
+      renderLogLines(text, tab);
+    }
+
+    const lines = text ? text.split("\n").length : 0;
+    const stats = parseLogStats(logText);
+    if (stats.scraped > 0) {
+      logLineCountEl.textContent = `${lines} lines · Last harvest: ${stats.scraped} scraped, ${stats.approved} approved`;
+    } else {
+      logLineCountEl.textContent = text ? `${lines} lines in tail` : "No log lines yet";
+    }
+  }
+
+  function renderHistory(): void {
+    if (isGuest) {
+      consoleContainer.innerHTML = `
+        <div class="kjs-empty-state">
+          <div class="kjs-empty-icon" aria-hidden="true">${renderIcon("Lock", { size: 22 })}</div>
+          <div class="kjs-empty-title">Run history is private</div>
+          <div class="kjs-empty-sub">Sign in to see your past discovery runs.</div>
+        </div>`;
+      logLineCountEl.textContent = "Guest access";
+      return;
+    }
+
+    if (runsError) {
+      renderConsoleError(`Could not load run history: ${runsError}`);
+      logLineCountEl.textContent = "History unavailable";
+      return;
+    }
+
+    if (runs.length === 0) {
+      consoleContainer.innerHTML = `
+        <div class="kjs-empty-state">
+          <div class="kjs-empty-icon" aria-hidden="true">${renderIcon("History", { size: 22 })}</div>
+          <div class="kjs-empty-title">No runs yet</div>
+          <div class="kjs-empty-sub">Start a discovery scan above. Each run will appear here with its result.</div>
+        </div>`;
+      logLineCountEl.textContent = "0 runs";
+      return;
+    }
+
+    consoleContainer.innerHTML = `
+      <div class="kjs-activity-stream">
+        ${runs
+          .map((run) => {
+            const status = run.status.toLowerCase();
+            const statusClass = ["completed", "running", "failed", "stopped"].includes(status) ? status : "unknown";
+            const portal = portalLabel(run.portal || "all");
+            const started = run.started_at ? formatWhen(run.started_at) : "Unknown date";
+            return `
+              <article class="kjs-activity-item">
+                <div class="kjs-run-main">
+                  <div class="kjs-activity-title">${escapeHtml(portal)} <span class="kjs-run-lookback">· ${escapeHtml(String(run.days))}d lookback</span></div>
+                  <div class="kjs-activity-meta">Started ${escapeHtml(started)}</div>
+                  ${run.queries ? `<div class="kjs-run-queries">Queries: ${escapeHtml(run.queries)}</div>` : ""}
+                  ${run.error_message ? `<div class="kjs-run-error">${escapeHtml(run.error_message)}</div>` : ""}
+                </div>
+                <div class="kjs-run-side">
+                  <span class="kjs-run-status status-${statusClass}">${escapeHtml(runStatusLabel(run.status))}</span>
+                  <div class="kjs-run-counts">${run.jobs_scraped.toLocaleString()} scraped · ${run.jobs_matched.toLocaleString()} approved</div>
+                </div>
+              </article>`;
+          })
+          .join("")}
+      </div>`;
+    logLineCountEl.textContent = `${runs.length} run${runs.length === 1 ? "" : "s"}`;
+  }
+
+  async function refreshHistory(): Promise<void> {
+    if (isGuest) {
+      renderHistory();
+      return;
+    }
+    await loadRuns();
+    renderHistory();
   }
 
   async function tick(): Promise<void> {
@@ -592,208 +761,96 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
     const prevMatcher = matcherRunning;
 
     try {
-      const sStatus = parseStatus(await api.scraperStatus());
-      scraperRunning = sStatus.running;
+      scraperRunning = parseStatus(await api.scraperStatus()).running;
     } catch {
       scraperRunning = null;
     }
-
     try {
-      const mStatus = parseStatus(await api.matcherStatus());
-      matcherRunning = mStatus.running;
+      matcherRunning = parseStatus(await api.matcherStatus()).running;
     } catch {
       matcherRunning = null;
     }
 
     paintState();
 
-    const activeRunning = activeTab === "scraper" ? scraperRunning : matcherRunning;
-    const activePrev = activeTab === "scraper" ? prevScraper : prevMatcher;
+    const scraperFinished = prevScraper === true && scraperRunning === false;
+    const matcherFinished = prevMatcher === true && matcherRunning === false;
 
-    if (shouldFetchLogs({ running: activeRunning, wasRunning: activePrev, graceTicks })) {
-      await refreshLogs();
+    if (scraperFinished || matcherFinished) {
+      await loadRuns();
+      if (activeTab === "history") renderHistory();
+    }
+
+    if (activeTab !== "history") {
+      const activeRunning = activeTab === "scraper" ? scraperRunning : matcherRunning;
+      const activePrev = activeTab === "scraper" ? prevScraper : prevMatcher;
+      if (shouldFetchLogs({ running: activeRunning, wasRunning: activePrev, graceTicks })) {
+        await refreshLogs();
+      }
     }
     if (graceTicks > 0) graceTicks -= 1;
+    if (!root.isConnected) return;
     window.setTimeout(() => void tick(), POLL_MS);
   }
 
-  const setMode = (mode: "manual" | "cron") => {
-    if (mode === "manual") {
-      modeManualBtn.classList.add("active");
-      modeCronBtn.classList.remove("active");
-      controlDeck.style.display = "flex";
-      cronDeck.style.display = "none";
-      if (activeTab === "cron") {
-        activeTab = "scraper";
-      }
-    } else {
-      modeManualBtn.classList.remove("active");
-      modeCronBtn.classList.add("active");
-      controlDeck.style.display = "none";
-      cronDeck.style.display = "flex";
-      activeTab = "cron";
-    }
-    paintState();
-  };
-
-  modeManualBtn.addEventListener("click", () => {
-    setMode("manual");
-    void refreshLogs();
-  });
-
-  modeCronBtn.addEventListener("click", () => {
-    setMode("cron");
-    void refreshLogs();
-  });
-
   tabScraper.addEventListener("click", async () => {
-    activeTab = "scraper";
-    setMode("manual");
-    paintState();
+    setActiveTab("scraper");
     await refreshLogs();
   });
 
   tabMatcher.addEventListener("click", async () => {
-    activeTab = "matcher";
-    setMode("manual");
-    paintState();
-    await refreshLogs();
-  });
-
-  tabCron.addEventListener("click", async () => {
-    activeTab = "cron";
-    setMode("cron");
-    paintState();
+    setActiveTab("matcher");
     await refreshLogs();
   });
 
   tabHistory.addEventListener("click", async () => {
-    activeTab = "history";
-    paintState();
+    setActiveTab("history");
     await refreshHistory();
   });
 
-  // Cron frequency pills
-  cronFreqPills.forEach((pill) => {
-    pill.addEventListener("click", () => {
-      const freq = pill.getAttribute("data-cron-freq") || "daily";
-      if (userTier === "free" && freq === "twice") {
-        openUpgradeModal();
-        cronStatusMsg.textContent = "Twice-daily scraping is a PRO feature. Upgrade to enable.";
-        cronStatusMsg.style.color = "#fbbf24";
-        return;
-      }
-      cronFreqPills.forEach((p) => p.classList.remove("active"));
-      pill.classList.add("active");
-      cronFrequency = freq;
-    });
-  });
-
-  // Cron portal chips
-  cronPortalChips.forEach((chip) => {
-    chip.addEventListener("click", () => {
-      if (chip.getAttribute("data-locked") === "true") {
-        openUpgradeModal();
-        return;
-      }
-      chip.classList.toggle("active");
-    });
-  });
-
-  // Save schedule
-  btnSaveSchedule.addEventListener("click", async () => {
-    if (isGuest) {
-      cronStatusMsg.textContent = "Please sign in or register to configure automated scraping schedule.";
-      cronStatusMsg.style.color = "var(--accent-danger, #ef4444)";
-      const userPill = document.querySelector<HTMLButtonElement>("#kjc-user-pill");
-      if (userPill) userPill.click();
-      return;
-    }
-    btnSaveSchedule.disabled = true;
-    cronStatusMsg.textContent = "Saving schedule settings...";
-    try {
-      const selectedPortals: string[] = [];
-      cronPortalChips.forEach((c) => {
-        if (c.classList.contains("active")) {
-          const pid = c.getAttribute("data-cron-portal");
-          if (pid) selectedPortals.push(pid);
-        }
-      });
-      await api.saveScraperSchedule({
-        enabled: cronEnabledInput.checked,
-        frequency: cronFrequency,
-        time_utc: "07:00",
-        portals: selectedPortals.length > 0 ? selectedPortals : ["all"],
-        auto_match: cronAutoMatchInput.checked,
-        notify_email: cronNotifyInput.checked,
-      });
-      updateCronBadge(cronEnabledInput.checked);
-      cronStatusMsg.textContent = "✓ Automated discovery schedule saved successfully.";
-      cronStatusMsg.style.color = "var(--accent-success)";
-    } catch (err) {
-      cronStatusMsg.textContent = `Failed to save schedule: ${describeError(err)}`;
-      cronStatusMsg.style.color = "var(--accent-danger, #ef4444)";
-    } finally {
-      btnSaveSchedule.disabled = false;
-    }
-  });
-
-  // Load schedule on init
-  api.scraperSchedule()
-    .then((res) => {
-      if (res && res.schedule) {
-        cronEnabledInput.checked = Boolean(res.schedule.enabled);
-        updateCronBadge(cronEnabledInput.checked);
-        cronAutoMatchInput.checked = Boolean(res.schedule.auto_match);
-        cronNotifyInput.checked = Boolean(res.schedule.notify_email);
-        if (res.schedule.frequency) {
-          cronFrequency = res.schedule.frequency;
-          cronFreqPills.forEach((p) => {
-            p.classList.toggle("active", p.getAttribute("data-cron-freq") === cronFrequency);
-          });
-        }
-        if (Array.isArray(res.schedule.portals) && res.schedule.portals.length > 0) {
-          const pSet = new Set(res.schedule.portals);
-          if (!pSet.has("all")) {
-            cronPortalChips.forEach((chip) => {
-              const pid = chip.getAttribute("data-cron-portal");
-              chip.classList.toggle("active", pid ? pSet.has(pid) : false);
-            });
-          }
-        }
-      }
-    })
-    .catch(() => {});
-
   startButton.addEventListener("click", async () => {
     if (isGuest) {
-      setMessage("Please sign in or register to launch scraper runs for your account.", true);
-      const userPill = document.querySelector<HTMLButtonElement>("#kjc-user-pill");
-      if (userPill) userPill.click();
+      openSignIn("Please sign in or register to launch a discovery scan for your account.");
+      return;
+    }
+
+    if (scraperRunning === true) {
+      stopPending = true;
+      paintState();
+      try {
+        setMessage(messageFrom(await api.stopScraper(), "Scraper stop requested."));
+        scraperRunning = false;
+        graceTicks = GRACE_TICKS;
+      } catch (error) {
+        handleActionError(error);
+      } finally {
+        stopPending = false;
+        paintState();
+      }
       return;
     }
 
     startButton.disabled = true;
     try {
-      const autoMatchEl = root.querySelector<HTMLInputElement>("#kjs-auto-match");
-      const autoMatch = autoMatchEl ? autoMatchEl.checked : true;
+      const autoMatch = autoMatchInput.checked;
       const result = await api.runScraper({
         portal: selectedPortal,
         days: selectedDays,
         auto_match: autoMatch,
       });
-      setMessage(messageFrom(result, autoMatch ? "Pipeline discovery & AI evaluation started." : "Pipeline discovery started (AI evaluation skipped)."));
+      setMessage(
+        messageFrom(
+          result,
+          autoMatch ? "Discovery started. AI evaluation will follow." : "Discovery started without AI evaluation."
+        )
+      );
       scraperRunning = true;
-      activeTab = "scraper";
+      setActiveTab("scraper");
       graceTicks = GRACE_TICKS;
+      renderedLogKey = "";
       await refreshLogs();
-    } catch (error: any) {
-      if (error && (error.status === 403 || error.error === "tier_restricted" || error.error === "tier_limit_reached")) {
-        openUpgradeModal();
-        setMessage(error.message || "Tier quota reached. Upgrade to PRO.", true);
-      } else {
-        setMessage(describeError(error), true);
-      }
+    } catch (error) {
+      handleActionError(error);
     } finally {
       paintState();
     }
@@ -801,9 +858,23 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
 
   matchButton.addEventListener("click", async () => {
     if (isGuest) {
-      setMessage("Please sign in or register to run AI matching for your account.", true);
-      const userPill = document.querySelector<HTMLButtonElement>("#kjc-user-pill");
-      if (userPill) userPill.click();
+      openSignIn("Please sign in or register to run AI matching for your account.");
+      return;
+    }
+
+    if (matcherRunning === true) {
+      matcherStopPending = true;
+      paintState();
+      try {
+        setMessage(messageFrom(await api.stopMatcher(), "AI matcher stop requested."));
+        matcherRunning = false;
+        graceTicks = GRACE_TICKS;
+      } catch (error) {
+        handleActionError(error);
+      } finally {
+        matcherStopPending = false;
+        paintState();
+      }
       return;
     }
 
@@ -815,50 +886,12 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
       });
       setMessage(messageFrom(result, "AI Matcher started."));
       matcherRunning = true;
-      activeTab = "matcher";
+      setActiveTab("matcher");
       graceTicks = GRACE_TICKS;
+      renderedLogKey = "";
       await refreshLogs();
-    } catch (error: any) {
-      if (error && (error.status === 403 || error.error === "tier_restricted" || error.error === "tier_limit_reached")) {
-        openUpgradeModal();
-        setMessage(error.message || "Tier quota reached. Upgrade to PRO.", true);
-      } else {
-        setMessage(describeError(error), true);
-      }
-    } finally {
-      paintState();
-    }
-  });
-
-  stopScraperButton.addEventListener("click", async () => {
-    stopScraperButton.disabled = true;
-    try {
-      setMessage(messageFrom(await api.stopScraper(), "Scraper stop requested."));
-      graceTicks = GRACE_TICKS;
-    } catch (error: any) {
-      if (error && (error.status === 403 || error.error === "tier_restricted" || error.error === "tier_limit_reached")) {
-        openUpgradeModal();
-        setMessage(error.message || "Tier quota reached. Upgrade to PRO.", true);
-      } else {
-        setMessage(describeError(error), true);
-      }
-    } finally {
-      paintState();
-    }
-  });
-
-  stopMatcherButton.addEventListener("click", async () => {
-    stopMatcherButton.disabled = true;
-    try {
-      setMessage(messageFrom(await api.stopMatcher(), "AI Matcher stop requested."));
-      graceTicks = GRACE_TICKS;
-    } catch (error: any) {
-      if (error && (error.status === 403 || error.error === "tier_restricted" || error.error === "tier_limit_reached")) {
-        openUpgradeModal();
-        setMessage(error.message || "Tier quota reached. Upgrade to PRO.", true);
-      } else {
-        setMessage(describeError(error), true);
-      }
+    } catch (error) {
+      handleActionError(error);
     } finally {
       paintState();
     }
@@ -866,7 +899,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
 
   syncButton.addEventListener("click", async () => {
     syncButton.disabled = true;
-    setMessage("Pulling and syncing upstream database...");
+    setMessage("Syncing the job database…");
     try {
       const result = await api.sync();
       await api.refreshTracker().catch(() => undefined);
@@ -878,7 +911,9 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
     }
   });
 
+  applyGuestMode();
   paintState();
+  renderLastRun();
   await refreshLogs();
   void tick();
 }

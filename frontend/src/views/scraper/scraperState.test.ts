@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  classifyLogLine,
   extractError,
   isGuestPayload,
   messageFrom,
-  parseLogs,
   parseLogStats,
+  parseLogs,
+  parseRuns,
+  parseServerCron,
+  parseSources,
   parseStatus,
+  runStatusLabel,
   shouldFetchLogs,
   tailLines,
 } from "./scraperState";
@@ -98,5 +103,76 @@ describe("parseLogStats & isGuestPayload", () => {
     expect(stats.approved).toBe(36);
     expect(stats.portalCounts.linkedin).toBe(14);
     expect(stats.portalCounts.ba).toBe(22);
+  });
+});
+
+describe("parseSources", () => {
+  it("normalises portal sources and skips malformed rows", () => {
+    const sources = parseSources({
+      sources: [
+        { id: "LinkedIn", name: "LinkedIn Jobs", eligible: true, jobs_count: "14", last_scraped_at: "2026-12-22" },
+        { id: "", name: "Broken" },
+        null,
+        { id: "xing", eligible: false },
+      ],
+    });
+    expect(sources).toHaveLength(2);
+    expect(sources[0]).toMatchObject({ id: "linkedin", jobs_count: 14, eligible: true });
+    expect(sources[1]).toMatchObject({ id: "xing", jobs_count: 0, eligible: false, last_scraped_at: null });
+  });
+
+  it("returns an empty list for unknown payloads", () => {
+    expect(parseSources(null)).toEqual([]);
+    expect(parseSources({ success: true })).toEqual([]);
+  });
+});
+
+describe("parseRuns", () => {
+  it("reads new and legacy count fields", () => {
+    const runs = parseRuns({
+      runs: [
+        { id: 1, portal: "ba", days: 2, queries: "Bauingenieur", status: "completed", jobs_scraped: 8, jobs_matched: 5 },
+        { id: 2, portal: "linkedin", status: "failed", scraped_count: "3", approved_count: 1, error_message: "boom" },
+        { id: 3 },
+      ],
+    });
+    expect(runs).toHaveLength(3);
+    expect(runs[0]).toMatchObject({ portal: "ba", days: 2, jobs_scraped: 8, jobs_matched: 5 });
+    expect(runs[1]).toMatchObject({ portal: "linkedin", days: 1, jobs_scraped: 3, jobs_matched: 1, error_message: "boom" });
+    expect(runs[2]).toMatchObject({ portal: "all", status: "unknown", jobs_scraped: 0, jobs_matched: 0 });
+  });
+});
+
+describe("parseServerCron", () => {
+  it("reads the server-reported schedule", () => {
+    expect(
+      parseServerCron({
+        success: true,
+        server_cron: { active: true, system_time_utc: "06:30 UTC Daily", description: "Daily run" },
+      })
+    ).toEqual({ active: true, system_time_utc: "06:30 UTC Daily", description: "Daily run" });
+  });
+
+  it("returns null when the payload has no server_cron block", () => {
+    expect(parseServerCron({ success: true })).toBeNull();
+    expect(parseServerCron(null)).toBeNull();
+  });
+});
+
+describe("classifyLogLine & runStatusLabel", () => {
+  it("classifies log lines into colour kinds", () => {
+    expect(classifyLogLine("✓ linkedin: Scraped 15")).toBe("success");
+    expect(classifyLogLine("Pipeline: 12 approved, 15 scraped")).toBe("success");
+    expect(classifyLogLine("WARNING: retry in 5s")).toBe("warn");
+    expect(classifyLogLine("Traceback (most recent call last):")).toBe("error");
+    expect(classifyLogLine("Starting scraper for user 2")).toBe("info");
+    expect(classifyLogLine("plain line")).toBe("");
+    expect(classifyLogLine("")).toBe("");
+  });
+
+  it("formats status words for display", () => {
+    expect(runStatusLabel("completed")).toBe("Completed");
+    expect(runStatusLabel("FAILED")).toBe("Failed");
+    expect(runStatusLabel("")).toBe("Unknown");
   });
 });
