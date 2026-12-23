@@ -105,6 +105,13 @@ def set_gen_status(key: str, status: dict) -> None:
 
 def clear_data_caches() -> None:
     """Invalidate the job and tracker caches after a write or sync."""
+    try:
+        from src.dashboard.cache import cache_delete_prefix
+
+        cache_delete_prefix("jobs")
+        cache_delete_prefix("tracker")
+    except Exception:
+        pass
     CACHE["jobs"] = {}
     CACHE["tracker"] = None
     # Purge all user-scoped tracker and jobs cache keys (e.g. tracker_1, jobs_1, etc.)

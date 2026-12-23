@@ -3,6 +3,7 @@
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException
 
+from src.dashboard.cache import cache_delete_prefix
 from src.dashboard.dismissals import add_to_dismissed, load_dismissed_df
 from src.dashboard.routers.auth import get_current_user
 from src.dashboard.git_ops import git_sync_async
@@ -40,7 +41,7 @@ def dismiss_job(body: DismissRequest, current_user: dict = Depends(get_current_u
             position=body.position,
             user_id=user_id,
         )
-        CACHE["jobs"] = {}
+        cache_delete_prefix("jobs")
         git_sync_async("feat: crm dismiss job [auto]")
         return {"success": True}
     except Exception as e:

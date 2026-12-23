@@ -5,6 +5,7 @@ candidate profile retrieval, resume PDF parsing with AI, and dynamic
 filter rules regeneration with keyword exclusion guardrails.
 """
 
+import hashlib
 import json
 import os
 from typing import Any
@@ -20,6 +21,7 @@ from src.ai.resume_parser import (
     parse_resume_with_ai,
 )
 from src.core.logger import get_logger
+from src.dashboard.cache import cache_get_json, cache_set_json
 from src.dashboard.dismissals import sync_dismissals_from_json
 from src.dashboard.routers.auth import get_current_user, require_authenticated_user
 from src.dashboard.schemas import (
@@ -257,6 +259,23 @@ def list_jobs(
         raw_dataset = (file or dataset or "").lower().strip()
         user_id = current_user.get("id", 0)
 
+        cache_sig = json.dumps(
+            {
+                "u": user_id,
+                "d": raw_dataset,
+                "p": (portal or "").lower().strip(),
+                "s": (stage or "").lower().strip(),
+                "v": (verdict or "").lower().strip(),
+                "m": min_score,
+                "r": run_id,
+            },
+            sort_keys=True,
+        )
+        jobs_cache_key = f"jobs:{user_id}:{hashlib.sha256(cache_sig.encode('utf-8')).hexdigest()[:16]}"
+        cached_jobs = cache_get_json(jobs_cache_key)
+        if cached_jobs is not None:
+            return page_records(cached_jobs, limit, offset)
+
         conn = get_db_connection(DB_PATH)
 
         # Check if user_jobs and columns exist (multi-tenant SaaS mode vs legacy single-user DB)
@@ -357,7 +376,9 @@ def list_jobs(
             df = pd.read_sql_query(q, conn)
             conn.close()
             df = clean_jobs_df(df)
-            return page_records(df.to_dict(orient='records'), limit, offset)
+            records = df.to_dict(orient='records')
+            cache_set_json(jobs_cache_key, records)
+            return page_records(records, limit, offset)
 
         is_admin = current_user.get("role") == "admin"
         eval_alias = "uj" if has_user_jobs else "e"
@@ -427,7 +448,9 @@ def list_jobs(
                 df = df[keep]
 
             df = clean_jobs_df(df)
-            return page_records(df.to_dict(orient='records'), limit, offset)
+            records = df.to_dict(orient='records')
+            cache_set_json(jobs_cache_key, records)
+            return page_records(records, limit, offset)
 
         # Orthogonal Query Builder
         params = [user_id] if has_user_jobs else []
@@ -522,7 +545,9 @@ def list_jobs(
         df = pd.read_sql_query(q, conn, params=params if params else None)
         conn.close()
         df = clean_jobs_df(df)
-        return page_records(df.to_dict(orient='records'), limit, offset)
+        records = df.to_dict(orient='records')
+        cache_set_json(jobs_cache_key, records)
+        return page_records(records, limit, offset)
     except Exception as e:
         if conn is not None:
             try:

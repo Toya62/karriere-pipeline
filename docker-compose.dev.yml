@@ -16,10 +16,28 @@ services:
     environment:
       DASHBOARD_HOST: 0.0.0.0
       ENV: development
+      REDIS_URL: redis://redis-dev:6379/0
+    depends_on:
+      redis-dev:
+        condition: service_healthy
     restart: unless-stopped
     networks:
       - web-proxy
       - nakshatra_default
+
+  redis-dev:
+    image: redis:7-alpine
+    container_name: karriere-redis-dev
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    mem_limit: 96m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - web-proxy
 
 networks:
   web-proxy:

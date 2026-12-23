@@ -108,7 +108,7 @@ def scraper_status(current_user: dict[str, Any] = Depends(get_current_user)):
             is_running = True
         else:
             exit_code = poll
-            state.CACHE["jobs"] = {}
+            state.clear_data_caches()
             state.set_user_scraper_process(user_id, None)
             run_id = state.get_user_scraper_run_id(user_id)
             if run_id:
@@ -184,7 +184,7 @@ def matcher_status(current_user: dict[str, Any] = Depends(get_current_user)):
             is_running = True
         else:
             exit_code = poll
-            state.CACHE["jobs"] = {}
+            state.clear_data_caches()
             state.set_user_matcher_process(user_id, None)
     return {"running": is_running, "exit_code": exit_code, "guest": False}
 
@@ -419,7 +419,7 @@ def run_scraper(
         except Exception as proc_err:
             log_file.close()
             raise proc_err
-        state.CACHE["jobs"] = {}
+        state.clear_data_caches()
         return {
             "success": True,
             "mode": "local",
@@ -716,7 +716,7 @@ def run_matcher(
         except Exception as proc_err:
             log_file.close()
             raise proc_err
-        state.CACHE["jobs"] = {}
+        state.clear_data_caches()
         return {
             "success": True,
             "mode": "local",

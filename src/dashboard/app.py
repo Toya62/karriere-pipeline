@@ -263,7 +263,7 @@ def _auto_pull_worker() -> None:
                             sync_remote_git_db()
                         except Exception as sync_err:
                             logger.warning(f"[Auto-Pull] DB sync error: {sync_err}")
-                        state.CACHE["jobs"].clear()
+                        state.clear_data_caches()
                     else:
                         logger.warning(f"[Auto-Pull] {detail}")
         except Exception as e:
@@ -278,6 +278,11 @@ async def _lifespan(app: FastAPI):
     if os.environ.get("KARRIERE_GIT_SYNC", "true").lower() not in {"0", "false", "no"}:
         threading.Thread(target=_auto_pull_worker, daemon=True).start()
     yield
+    try:
+        from src.dashboard.cache import close_redis_client
+        close_redis_client()
+    except Exception:
+        pass
 
 
 # --------------------------------------------------------------------------- #

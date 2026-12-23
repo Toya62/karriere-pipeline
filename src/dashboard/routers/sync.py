@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
 from src.core.logger import get_logger
+from src.dashboard.cache import cache_delete_prefix
 from src.dashboard.git_ops import git_root, safe_pull_rebase
 from src.dashboard.routers.auth import get_current_user, require_authenticated_user
 from src.dashboard.state import CACHE
@@ -36,7 +37,7 @@ def pull_and_sync(current_user: dict = Depends(require_authenticated_user)):
         except Exception as sync_err:
             logger.warning(f"Database sync after git pull encountered warning: {sync_err}")
 
-        CACHE["jobs"].clear()
+        cache_delete_prefix("jobs")
         from src.db.database import is_postgres
         db_type = "PostgreSQL" if is_postgres() else "SQLite"
         return {
