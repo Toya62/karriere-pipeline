@@ -1,5 +1,6 @@
 /** CRM view: virtualized grid of tracker applications with batch actions and status management. */
 
+import "./crm.css";
 import type { TrackerRecord } from "../../api/types";
 import { api, downloadFileWithAuth, getAuthToken } from "../../api/client";
 import type { CrmSortKey } from "./columns";
@@ -58,6 +59,57 @@ export interface CrmUrlState {
   exact: string;
   sort: string;
   dir: "asc" | "desc";
+}
+
+/** At-a-glance stage filters shown above the applications table/board. */
+export const CRM_STAGE_CHIPS: ReadonlyArray<{ key: string; label: string }> = [
+  { key: "all", label: "All stages" },
+  ...STATUS_OPTIONS.map((status) => ({ key: status.toLowerCase(), label: status })),
+];
+
+export interface StageTally {
+  key: string;
+  label: string;
+  count: number;
+}
+
+/** Count live records per stage for the summary bar. Unknown statuses keep
+ *  their own bucket so no record is ever hidden from the tally. */
+export function tallyStages(records: ReadonlyArray<TrackerRecord>): StageTally[] {
+  const counts = new Map<string, number>();
+  for (const chip of CRM_STAGE_CHIPS) {
+    if (chip.key !== "all") counts.set(chip.key, 0);
+  }
+  for (const record of records) {
+    const key = (record.status || "").trim().toLowerCase();
+    const bucket = key || "none";
+    counts.set(bucket, (counts.get(bucket) || 0) + 1);
+  }
+  const out: StageTally[] = [];
+  for (const chip of CRM_STAGE_CHIPS) {
+    if (chip.key === "all") continue;
+    out.push({ key: chip.key, label: chip.label, count: counts.get(chip.key) || 0 });
+  }
+  if ((counts.get("none") || 0) > 0) {
+    out.push({ key: "none", label: "No status", count: counts.get("none") || 0 });
+  }
+  for (const [key, count] of counts) {
+    if (key === "none" || out.some((o) => o.key === key)) continue;
+    out.push({ key, label: key, count });
+  }
+  return out;
+}
+
+/** Map a status to a token-based tone class for the table select. */
+export function statusToneClass(status: string | null | undefined): string {
+  const s = (status || "").trim().toLowerCase();
+  if (s.includes("accept")) return "kjc-status-tone-success";
+  if (s.includes("interview") || s.includes("offer")) return "kjc-status-tone-good";
+  if (s === "applied" || s.includes("submitted") || s.includes("sent")) return "kjc-status-tone-info";
+  if (s === "prepared" || s === "draft") return "kjc-status-tone-prepared";
+  if (s.includes("reject") || s.includes("declined")) return "kjc-status-tone-danger";
+  if (s.includes("dismiss")) return "kjc-status-tone-muted";
+  return "kjc-status-tone-warn";
 }
 
 export const DEFAULT_CRM_STATE: CrmUrlState = {
@@ -123,16 +175,22 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
 
   root.innerHTML = `
     <div class="kjc-view-shell" id="crm-panel">
-      <header class="kjc-header kjc-page-header">
+      <header class="kjc-header kjc-page-header kjc-crm-header">
         <div class="kjc-title-block">
           <span class="kjc-eyebrow">Application pipeline</span>
           <h1 class="kjc-page-title">Applications</h1>
           <p class="kjc-page-subtitle">Track every application from prepared to offer in one workspace.</p>
         </div>
         <div class="kjc-toolbar kjc-crm-actions">
-          <div class="kjc-view-toggle">
-            <button type="button" class="kjc-toggle-btn active" id="kjc-toggle-table">Table View</button>
-            <button type="button" class="kjc-toggle-btn" id="kjc-toggle-board">Kanban Board</button>
+          <div class="kjc-view-toggle" role="group" aria-label="Applications view">
+            <button type="button" class="kjc-toggle-btn active" id="kjc-toggle-table">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/></svg>
+              Table View
+            </button>
+            <button type="button" class="kjc-toggle-btn" id="kjc-toggle-board">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="6" height="18" rx="1.5"/><rect x="15" y="3" width="6" height="12" rx="1.5"/></svg>
+              Kanban Board
+            </button>
           </div>
           <button type="button" class="kjc-btn" id="kjc-export-batch" title="Download applications as ZIP bundle">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
@@ -141,6 +199,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
           <span class="kjc-counts" id="kjc-counts">Showing 0 of 0 applications</span>
         </div>
       </header>
+      <div class="kjc-crm-stage-summary" id="kjc-crm-stage-summary" role="group" aria-label="Filter applications by stage"></div>
       <div class="kjc-filters kjc-filters-panel">
         <input id="kjc-q" type="search" placeholder="Company, position, notes..." aria-label="Search applications" />
         <input id="kjc-loc" type="search" placeholder="Location..." aria-label="Filter by location" />
@@ -153,7 +212,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
         </div>
         <button id="kjc-clear" type="button" class="kjc-btn">Clear All</button>
       </div>
-      <div class="kjc-active-chips" id="kjc-crm-active-chips" style="display: none; padding: 4px 14px 8px; gap: 8px; align-items: center; flex-wrap: wrap;"></div>
+      <div class="kjc-active-chips" id="kjc-crm-active-chips" hidden></div>
       <div class="kjc-selection hidden" id="kjc-selection">
         <span id="kjc-selected-count">0 selected</span>
         <div id="kjc-batch-container"></div>
@@ -207,6 +266,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
   const viewport = byId<HTMLDivElement>("kjc-viewport");
   const spacer = byId<HTMLDivElement>("kjc-spacer");
   const rowsEl = byId<HTMLDivElement>("kjc-rows");
+  const stageSummaryEl = byId<HTMLDivElement>("kjc-crm-stage-summary");
 
   gridHead.style.display = "grid";
   gridHead.style.gridTemplateColumns = CRM_GRID_TEMPLATE;
@@ -291,6 +351,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     statusFilterSelect.replaceChildren(fragment);
     if (!tally.has(statusFilter)) statusFilter = "all";
     statusFilterSelect.value = statusFilter;
+    renderStageSummary();
   }
 
   function syncStatusToUrl(): void {
@@ -304,33 +365,23 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
   function confirmDeleteModal(title: string, message: string): Promise<boolean> {
     return new Promise((resolve) => {
       const overlay = document.createElement("div");
-      overlay.className = "kjc-modal-overlay";
-      overlay.style.cssText = `
-        position: fixed; inset: 0; z-index: 9999;
-        background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(8px);
-        display: flex; align-items: center; justify-content: center; padding: 1rem;
-      `;
+      overlay.className = "kjc-modal-overlay kjc-crm-confirm-overlay";
 
       const card = document.createElement("div");
-      card.className = "kjc-modal-card";
-      card.style.cssText = `
-        background: #0d121f; border: 1px solid rgba(255, 255, 255, 0.12);
-        border-radius: 14px; padding: 1.5rem; max-width: 440px; width: 100%;
-        box-shadow: 0 24px 48px rgba(0, 0, 0, 0.7);
-        animation: kjc-modal-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-      `;
+      card.className = "kjc-modal-card kjc-crm-confirm";
+      card.setAttribute("role", "alertdialog");
+      card.setAttribute("aria-modal", "true");
+      card.setAttribute("aria-label", title);
 
       card.innerHTML = `
-        <div style="display:flex; align-items:center; gap:0.75rem; margin-bottom: 0.75rem;">
-          <div style="width:38px; height:38px; border-radius:50%; background:rgba(239, 68, 68, 0.15); display:flex; align-items:center; justify-content:center; color:#ef4444; font-size:18px;">
-            ${renderIcon("Trash2", { size: 18 })}
-          </div>
-          <h3 style="margin:0; font-size:1.1rem; font-weight:600; color:#f1f5f9;">${escapeHtml(title)}</h3>
+        <div class="kjc-crm-confirm-head">
+          <div class="kjc-crm-confirm-icon" aria-hidden="true">${renderIcon("Trash2", { size: 18 })}</div>
+          <h3 class="kjc-crm-confirm-title">${escapeHtml(title)}</h3>
         </div>
-        <p style="margin:0 0 1.25rem 0; font-size:0.875rem; color:#94a3b8; line-height:1.5;">${escapeHtml(message)}</p>
-        <div style="display:flex; justify-content:flex-end; gap:0.6rem;">
-          <button type="button" class="kjc-btn kjc-cancel-btn" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); color:#cbd5e1; border-radius:8px; padding:0.45rem 1rem; font-size:0.85rem; cursor:pointer;">Cancel</button>
-          <button type="button" class="kjc-btn kjc-danger-btn" style="background:#dc2626; border:none; color:#fff; border-radius:8px; padding:0.45rem 1.1rem; font-size:0.85rem; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">Delete Application</button>
+        <p class="kjc-crm-confirm-text">${escapeHtml(message)}</p>
+        <div class="kjc-crm-confirm-actions">
+          <button type="button" class="kjc-btn kjc-cancel-btn">Cancel</button>
+          <button type="button" class="kjc-btn kjc-danger-btn">Delete Application</button>
         </div>
       `;
 
@@ -492,10 +543,10 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
         : 'Generate or submit applications from Opportunities to track your pipeline here.';
 
       rowsEl.innerHTML = `
-        <div class="kjc-empty-state" style="padding: 2.5rem 1rem; text-align: center;">
-          <div class="kjc-empty-icon" style="margin-bottom: 8px;">${renderIcon("FileText", { size: 22 })}</div>
-          <h3 style="margin: 0 0 6px 0; font-size: 1rem; color: var(--fg);">${activeText}</h3>
-          <p style="margin: 0 0 14px 0; color: var(--fg-3); font-size: 0.85rem;">${subText}</p>
+        <div class="kjc-empty-state kjc-crm-empty">
+          <div class="kjc-crm-empty-icon" aria-hidden="true">${renderIcon("FileText", { size: 22 })}</div>
+          <h3>${activeText}</h3>
+          <p>${subText}</p>
           ${hasTotalRecords || activeFilters.length > 0 ? `<button id="kjc-crm-empty-clear" type="button" class="kjc-btn kjc-btn-primary">Clear all filters</button>` : ""}
         </div>
       `;
@@ -576,7 +627,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
       statusSelect.appendChild(option);
     }
     statusSelect.value = options.find((o) => o.toLowerCase() === current.toLowerCase()) ?? "";
-    statusSelect.style.cssText = getStatusStyle(current);
+    statusSelect.classList.add(statusToneClass(current));
     statusSelect.addEventListener("change", () => {
       // Bug #6: same optimistic path as the Kanban card select - the change
       // is visible immediately and persists via one PATCH; on failure the
@@ -673,18 +724,6 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     return row;
   }
 
-  function getStatusStyle(status: string | null): string {
-    const s = (status || "").toLowerCase();
-    const base = "padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; cursor: pointer; border: none; ";
-    if (s.includes("interview") || s.includes("offer")) return base + "background: #10b98122; color: #10b981;";
-    if (s === "applied" || s.includes("submitted")) return base + "background: #3b82f622; color: #3b82f6;";
-    if (s === "prepared") return base + "background: #8b5cf622; color: #8b5cf6;";
-    if (s.includes("reject") || s.includes("declined")) return base + "background: #ef444422; color: #ef4444;";
-    if (s === "not prepared") return base + "background: #f9731622; color: #f97316;";
-    if (s.includes("dismiss")) return base + "background: #6b728022; color: #6b7280;";
-    return base + "background: #f59e0b22; color: #f59e0b;";
-  }
-
   function paintHead(): void {
     const fragment = document.createDocumentFragment();
     for (const column of CRM_COLUMNS) {
@@ -771,6 +810,8 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
       const colEl = element("div", "kjc-kanban-col kjc-kanban-glass-col");
       colEl.setAttribute("role", "list");
       colEl.setAttribute("aria-label", col.title);
+      colEl.dataset.colId = col.id;
+      colEl.dataset.tone = col.dotVariant;
 
       const matched = currentRecords.filter((r) => {
         const s = statusKey(r.status);
@@ -843,7 +884,6 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
           const remaining = matched.length - visibleCards.length;
           const moreBtn = element("button", "kjc-btn kjc-kanban-more");
           moreBtn.type = "button";
-          moreBtn.style.cssText = "margin: 0.75rem; width: calc(100% - 1.5rem);";
           moreBtn.textContent = `Show more (${remaining} remaining of ${matched.length})`;
           moreBtn.setAttribute("aria-label", `Show ${Math.min(KANBAN_PAGE_SIZE, remaining)} more ${col.title} applications`);
           moreBtn.addEventListener("click", () => {
@@ -862,7 +902,9 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
   function paint(keepScroll = false): void {
     let filtered = filterRecords(allRecords, state);
     if (statusFilter !== "all") {
-      filtered = filtered.filter((r) => statusKey(r.status) === statusFilter);
+      filtered = filtered.filter((r) =>
+        statusFilter === "none" ? !statusKey(r.status) : statusKey(r.status) === statusFilter
+      );
     }
     currentRecords = sortRecords(filtered, state.sort, state.dir);
     // Bug #3: name the numbers - the first is the filtered (matching) count,
@@ -880,6 +922,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     }
     updateSelectionUI();
     renderFilterChips();
+    renderStageSummary();
   }
 
   function updateSelectionUI(): void {
@@ -939,18 +982,18 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     }
 
     if (chips.length === 0) {
-      chipsContainer.style.display = "none";
+      chipsContainer.hidden = true;
       chipsContainer.innerHTML = "";
       return;
     }
 
-    chipsContainer.style.display = "flex";
+    chipsContainer.hidden = false;
     chipsContainer.innerHTML = chips
       .map(
         (c, idx) => `
-        <span class="kjc-filter-chip" style="display: inline-flex; align-items: center; gap: 6px; background: rgba(59, 130, 246, 0.12); color: var(--accent-primary, #60a5fa); border: 1px solid rgba(59, 130, 246, 0.25); padding: 2px 8px; border-radius: 12px; font-size: 0.78rem;">
+        <span class="kjc-filter-chip">
           ${escapeHtml(c.label)}
-          <button type="button" data-chip-idx="${idx}" style="background: none; border: none; color: inherit; cursor: pointer; padding: 0; font-size: 0.85rem; line-height: 1;" aria-label="Remove filter">✕</button>
+          <button type="button" class="kjc-chip-remove" data-chip-idx="${idx}" aria-label="Remove filter ${escapeHtml(c.label)}">${renderIcon("X", { size: 11 })}</button>
         </span>
       `
       )
@@ -981,6 +1024,67 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     else url.searchParams.delete("status");
 
     window.history.replaceState(null, "", url.pathname + (url.searchParams.toString() ? `?${url.searchParams.toString()}` : ""));
+  }
+
+  /** Single path for every stage filter change (chips, select, clear). */
+  function applyStatusFilter(next: string): void {
+    const key = next || "all";
+    statusFilter = tallyContainsKey(key) ? key : "all";
+    statusFilterSelect.value = statusFilter;
+    if (["interview", "interviewed", "rejected"].includes(statusFilter)) {
+      state.date = "all";
+      dateSelect.value = "all";
+      setGlobalDateRange(resolveDateRange("all"));
+      renderCrmDateControl();
+      const url = new URL(window.location.href);
+      url.searchParams.set("date", "all");
+      window.history.replaceState(null, "", url);
+    }
+    syncStatusToUrl();
+    commit();
+  }
+
+  function tallyContainsKey(key: string): boolean {
+    if (key === "all") return true;
+    return (
+      (STATUS_OPTIONS as readonly string[]).some((o) => o.toLowerCase() === key) ||
+      allRecords.some((r) => (statusKey(r.status) || "none") === key)
+    );
+  }
+
+  /** Render the clickable stage overview above the filters. */
+  function renderStageSummary(): void {
+    if (!stageSummaryEl) return;
+    const tallies = tallyStages(allRecords);
+    const total = allRecords.length;
+    const active = statusFilter || "all";
+    const chips = [
+      { key: "all", label: "All stages", count: total },
+      ...tallies,
+    ];
+    stageSummaryEl.innerHTML = chips
+      .map((chip) => {
+        const isActive = active === chip.key;
+        const isEmpty = chip.count === 0 && chip.key !== "all";
+        return `
+          <button
+            type="button"
+            class="kjc-stage-chip${isActive ? " active" : ""}${isEmpty ? " is-empty" : ""}"
+            data-stage="${escapeHtml(chip.key)}"
+            aria-pressed="${isActive ? "true" : "false"}"
+          >
+            <span class="kjc-stage-chip-label">${escapeHtml(chip.label)}</span>
+            <span class="kjc-stage-chip-count">${chip.count}</span>
+          </button>`;
+      })
+      .join("");
+    stageSummaryEl.querySelectorAll<HTMLButtonElement>("button[data-stage]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = btn.dataset.stage || "all";
+        if (next === (statusFilter || "all")) return;
+        applyStatusFilter(next);
+      });
+    });
   }
 
   function commit(): void {
@@ -1024,18 +1128,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
     });
   });
   statusFilterSelect.addEventListener("change", () => {
-    statusFilter = statusFilterSelect.value;
-    if (["interview", "interviewed", "rejected"].includes(statusFilter)) {
-      state.date = "all";
-      dateSelect.value = "all";
-      setGlobalDateRange(resolveDateRange("all"));
-      renderCrmDateControl();
-      const url = new URL(window.location.href);
-      url.searchParams.set("date", "all");
-      window.history.replaceState(null, "", url);
-    }
-    syncStatusToUrl();
-    commit();
+    applyStatusFilter(statusFilterSelect.value);
   });
   dateSelect.addEventListener("change", () => {
     state.date = dateSelect.value;
@@ -1179,6 +1272,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
         allRecords = [];
         currentRecords = [];
         statusEl.textContent = `Failed to load CRM: ${error instanceof Error ? error.message : String(error)}`;
+        renderStageSummary();
       }
     }
   }
@@ -1194,6 +1288,7 @@ export async function mountCrmView(root: HTMLElement, initial: CrmUrlState): Pro
 
   paintHead();
   refreshStatusFilter();
+  renderStageSummary();
   const gmailPanelEl = root.querySelector<HTMLElement>("#crm-gmail-panel");
   if (gmailPanelEl) {
     mountGmailReviewPanel(gmailPanelEl, () => {

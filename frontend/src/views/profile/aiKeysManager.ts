@@ -9,32 +9,28 @@ import { api } from "../../api/client";
 import type { UserAiKey, UserUsageStats } from "../../api/types";
 import { escapeHtml } from "../../utils";
 import { showToast } from "../../ui/toast";
+import { renderIcon } from "../../ui/icons";
 
 export async function renderAiKeysManager(container: HTMLElement): Promise<void> {
   container.innerHTML = `
-    <div class="kjc-ai-keys-shell" style="margin-top: 1.5rem; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 1.5rem;">
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
+    <section class="kjc-dash-section kjc-ai-keys-card" aria-label="AI API keys">
+      <div class="kjc-keys-head">
         <div>
-          <h3 style="margin: 0; font-size: 1.1rem; font-weight: 600; display: inline-flex; align-items: center; gap: 8px;">
-            <span></span> AI API Keys (Bring Your Own Key)
-          </h3>
-          <p style="margin: 0.35rem 0 0; font-size: 0.85rem; color: var(--text-secondary);">
-            Add your own Gemini API key for unlimited evaluations. Your key is stored encrypted and is sent only to Google for your requests.
+          <div class="kjc-section-title">${renderIcon("Sparkles", { size: 16 })} <span>AI API Keys (Bring Your Own Key)</span></div>
+          <p class="kjc-section-desc">
+            Add your own Gemini API key for unlimited evaluations. Your key is stored encrypted and sent only to Google for your requests.
           </p>
         </div>
-        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"
-           style="font-size: 0.82rem; color: var(--accent-primary); text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
-          Get free Gemini Key ↗
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="kjc-text-link">
+          Get free Gemini Key ${renderIcon("ExternalLink", { size: 12 })}
         </a>
       </div>
 
-      <div id="kjc-byok-usage-slot" style="margin-bottom: 1.25rem;"></div>
-      <div id="kjc-byok-cards-slot">
-        <div style="padding: 1rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">
-          Loading AI key status...
-        </div>
+      <div id="kjc-byok-usage-slot" class="kjc-keys-usage-slot"></div>
+      <div id="kjc-byok-cards-slot" class="kjc-keys-cards-slot">
+        <div class="kjc-muted-note">Loading AI key status…</div>
       </div>
-    </div>
+    </section>
   `;
 
   await refreshAiKeysView(container);
@@ -62,67 +58,57 @@ async function refreshAiKeysView(container: HTMLElement): Promise<void> {
     const currentPref = prefData?.preference || (isPro ? "platform" : "auto");
     const geminiKey = keys.find((k) => k.provider.toLowerCase() === "gemini");
 
-    // 1. Render Routing Preference Toggle (for Pro users or users with BYOK key)
+    // 1. Routing preference toggle (for Pro users or users with a BYOK key)
     let preferenceHtml = "";
     if (isPro || geminiKey) {
       preferenceHtml = `
-        <div class="kjc-routing-pref-box" style="margin-bottom: 1rem; background: var(--bg-surface, var(--bg-elevated)); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.85rem 1rem;">
-          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem;">
+        <div class="kjc-routing-pref-box">
+          <div class="kjc-routing-head">
             <div>
-              <strong style="font-size: 0.88rem;">AI Routing Mode</strong>
-              <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">
-                Choose whether evaluations & autofill run on the Pro server pool or your personal key.
+              <strong class="kjc-routing-title">AI Routing Mode</strong>
+              <div class="kjc-routing-desc">
+                Choose whether evaluations and autofill use the Pro server pool or your personal key.
               </div>
             </div>
-            <div style="display: inline-flex; background: var(--bg-canvas, rgba(0,0,0,0.25)); padding: 3px; border-radius: 6px; border: 1px solid var(--border-color); gap: 2px;">
-              <button type="button" id="kjc-pref-platform-btn"
-                style="padding: 4px 10px; font-size: 0.78rem; border-radius: 4px; border: none; cursor: pointer; font-weight: 500; transition: all 0.15s ease; ${
-                  currentPref === "platform"
-                    ? "background: var(--accent-primary, #3b82f6); color: #fff;"
-                    : "background: transparent; color: var(--text-secondary);"
-                }">
+            <div class="kjc-pref-toggle" role="group" aria-label="AI routing mode">
+              <button type="button" id="kjc-pref-platform-btn" class="kjc-pref-btn${currentPref === "platform" ? " active" : ""}" aria-pressed="${currentPref === "platform"}">
                 Platform AI (Pro)
               </button>
-              <button type="button" id="kjc-pref-byok-btn"
-                style="padding: 4px 10px; font-size: 0.78rem; border-radius: 4px; border: none; cursor: pointer; font-weight: 500; transition: all 0.15s ease; ${
-                  currentPref === "byok"
-                    ? "background: var(--accent-primary, #3b82f6); color: #fff;"
-                    : "background: transparent; color: var(--text-secondary);"
-                }">
+              <button type="button" id="kjc-pref-byok-btn" class="kjc-pref-btn${currentPref === "byok" ? " active" : ""}" aria-pressed="${currentPref === "byok"}">
                 Personal Key (BYOK)
               </button>
             </div>
           </div>
-          <div style="font-size: 0.75rem; color: var(--text-muted);">
+          <div class="kjc-routing-active">
             Active mode: <strong>${
               currentPref === "platform"
-                ? "Platform Server Pool (Fast & included in Pro)"
-                : "Personal Gemini Key (Your quota & rate limits)"
+                ? "Platform server pool (fast, included in Pro)"
+                : "Personal Gemini key (your quota and rate limits)"
             }</strong>
           </div>
         </div>
       `;
     }
 
-    // 2. Render Usage Statistics
+    // 2. Usage statistics
     if (usageSlot && usageStats?.usage) {
       const serverUsage = usageStats.usage["ai_evaluations"];
       const byokUsage = usageStats.usage["ai_evaluations_byok"];
 
       usageSlot.innerHTML = `
         ${preferenceHtml}
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem; background: var(--bg-elevated); padding: 0.75rem 1rem; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.82rem;">
-          <div>
-            <span style="color: var(--text-muted);">Server-Key Quota:</span>
-            <div style="font-weight: 600; font-size: 0.95rem; margin-top: 2px;">
+        <div class="kjc-usage-grid">
+          <div class="kjc-usage-item">
+            <span class="kjc-usage-label">Server-Key Quota</span>
+            <span class="kjc-usage-value">
               ${serverUsage ? `${serverUsage.used} / ${isPro ? "∞ (Pro)" : serverUsage.limit}` : "0"}
-            </div>
+            </span>
           </div>
-          <div>
-            <span style="color: var(--text-muted);">Your Key (BYOK Usage):</span>
-            <div style="font-weight: 600; font-size: 0.95rem; margin-top: 2px; color: var(--accent-success, #10b981);">
+          <div class="kjc-usage-item">
+            <span class="kjc-usage-label">Your Key (BYOK Usage)</span>
+            <span class="kjc-usage-value is-positive">
               ${byokUsage ? `${byokUsage.used} evaluations` : "0"} (Unlimited)
-            </div>
+            </span>
           </div>
         </div>
       `;
@@ -130,79 +116,59 @@ async function refreshAiKeysView(container: HTMLElement): Promise<void> {
       usageSlot.innerHTML = preferenceHtml;
     }
 
-    // 3. Render Provider Cards
+    // 3. Provider cards
     cardsSlot.innerHTML = `
-      <div style="display: flex; flex-direction: column; gap: 1rem;">
-        <!-- Gemini Card (Active in v1) -->
-        <div class="kjc-byok-card" style="border: 1px solid var(--border-color); border-radius: 6px; padding: 1rem; background: var(--bg-surface, var(--bg-elevated));">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <span style="font-size: 1.2rem;"></span>
-              <strong>Google Gemini</strong>
-              <span style="font-size: 0.75rem; background: rgba(59, 130, 246, 0.15); color: #3b82f6; padding: 2px 6px; border-radius: 4px; font-weight: 500;">Default Provider</span>
-            </div>
-            ${
-              geminiKey
-                ? `<span class="kjc-badge" style="font-size: 0.75rem; padding: 3px 8px; border-radius: 4px; font-weight: 600; ${
-                    geminiKey.status === "active"
-                      ? "background: rgba(16, 185, 129, 0.15); color: #10b981;"
-                      : "background: rgba(239, 68, 68, 0.15); color: #ef4444;"
-                  }">${escapeHtml(geminiKey.status.toUpperCase())}</span>`
-                : `<span style="font-size: 0.75rem; color: var(--text-muted);">No key configured</span>`
-            }
+      <div class="kjc-byok-card">
+        <div class="kjc-byok-card-head">
+          <div class="kjc-byok-provider">
+            ${renderIcon("Sparkles", { size: 15 })}
+            <strong>Google Gemini</strong>
+            <span class="kjc-provider-chip">Default Provider</span>
           </div>
-
           ${
             geminiKey
-              ? `
-            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem;">
-              <div style="font-family: var(--font-mono, monospace); font-size: 0.9rem; background: var(--bg-canvas, rgba(0,0,0,0.2)); padding: 6px 12px; border-radius: 4px; border: 1px solid var(--border-color);">
-                ••••••••••••••••••••••••••••••${escapeHtml(geminiKey.key_last4)}
-              </div>
-              <div style="display: flex; gap: 0.5rem;">
-                <button type="button" id="kjc-test-gemini-btn" class="kjc-btn kjc-btn-sm">
-                  Test Key
-                </button>
-                <button type="button" id="kjc-remove-gemini-btn" class="kjc-btn kjc-btn-sm kjc-btn-danger">
-                  Remove
-                </button>
-              </div>
-            </div>
-            ${
-              geminiKey.last_error
-                ? `<div style="margin-top: 0.5rem; font-size: 0.78rem; color: var(--accent-danger, #ef4444);">
-                    ${escapeHtml(geminiKey.last_error)}
-                  </div>`
-                : ""
-            }
-            <div style="margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-muted);">
-              ${geminiKey.last_validated_at ? `Last verified: ${escapeHtml(geminiKey.last_validated_at)}` : ""}
-            </div>
-          `
-              : `
-            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
-              <input type="password" id="kjc-gemini-key-input" placeholder="AIzaSy... (39 characters)"
-                     autocomplete="off" spellcheck="false"
-                     style="flex: 1; min-width: 240px; padding: 7px 10px; font-size: 0.85rem; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-canvas, #1a1a1a); color: var(--text-primary);" />
-              <button type="button" id="kjc-save-gemini-btn" class="kjc-btn kjc-btn-primary">
-                Save & Test Key
-              </button>
-            </div>
-            <div style="margin-top: 0.4rem; font-size: 0.75rem; color: var(--text-muted);">
-              Key format: Starts with <code>AIza</code> (39 characters). Tested live before storing.
-            </div>
-          `
+              ? `<span class="kjc-key-status ${geminiKey.status === "active" ? "is-active" : "is-error"}">${escapeHtml(geminiKey.status.toUpperCase())}</span>`
+              : `<span class="kjc-field-hint">No key configured</span>`
           }
         </div>
 
-        <!-- Coming Soon Providers -->
-        <div style="opacity: 0.6; border: 1px dashed var(--border-color); border-radius: 6px; padding: 0.75rem 1rem; display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem;">
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <span></span>
-            <span>Groq Cloud, OpenAI & OpenRouter</span>
+        ${
+          geminiKey
+            ? `
+          <div class="kjc-key-row">
+            <div class="kjc-key-mask">••••••••••••••••••••••••••••••${escapeHtml(geminiKey.key_last4)}</div>
+            <div class="kjc-key-actions">
+              <button type="button" id="kjc-test-gemini-btn" class="kjc-btn kjc-btn-sm">
+                Test Key
+              </button>
+              <button type="button" id="kjc-remove-gemini-btn" class="kjc-btn kjc-btn-sm kjc-btn-danger">
+                Remove
+              </button>
+            </div>
           </div>
-          <span style="font-size: 0.75rem; background: var(--bg-elevated); padding: 2px 8px; border-radius: 4px; color: var(--text-muted);">Coming Soon</span>
-        </div>
+          ${geminiKey.last_error ? `<div class="kjc-inline-error kjc-key-error" role="alert">${escapeHtml(geminiKey.last_error)}</div>` : ""}
+          <div class="kjc-field-hint">
+            ${geminiKey.last_validated_at ? `Last verified: ${escapeHtml(geminiKey.last_validated_at)}` : ""}
+          </div>
+        `
+            : `
+          <div class="kjc-key-form">
+            <input type="password" id="kjc-gemini-key-input" class="kjc-input kjc-key-input" placeholder="AIzaSy... (39 characters)"
+                   autocomplete="off" spellcheck="false" aria-label="Gemini API key" />
+            <button type="button" id="kjc-save-gemini-btn" class="kjc-btn kjc-btn-primary">
+              Save &amp; Test Key
+            </button>
+          </div>
+          <div class="kjc-field-hint">
+            Key format: starts with <code>AIza</code> (39 characters). Tested live before storing.
+          </div>
+        `
+        }
+      </div>
+
+      <div class="kjc-byok-soon">
+        <span>Groq Cloud, OpenAI &amp; OpenRouter</span>
+        <span class="kjc-soon-chip">Coming Soon</span>
       </div>
     `;
 
@@ -310,7 +276,12 @@ async function refreshAiKeysView(container: HTMLElement): Promise<void> {
       });
     }
   } catch (error) {
-    cardsSlot.innerHTML = `<div style="color: var(--accent-danger); font-size: 0.85rem;">Could not load AI key settings: ${escapeHtml(error instanceof Error ? error.message : String(error))} <button type="button" class="kjc-btn" id="kjc-byok-retry">Retry</button></div>`;
+    cardsSlot.innerHTML = `
+      <div class="kjc-inline-error" role="alert">
+        Could not load AI key settings: ${escapeHtml(error instanceof Error ? error.message : String(error))}
+        <button type="button" class="kjc-btn kjc-btn-sm" id="kjc-byok-retry">Retry</button>
+      </div>
+    `;
     cardsSlot.querySelector("#kjc-byok-retry")?.addEventListener("click", () => void refreshAiKeysView(container));
   }
 }

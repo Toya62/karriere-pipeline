@@ -46,6 +46,22 @@ describe("authModal - verification state", () => {
     expect(onBack).toHaveBeenCalled();
   });
 
+  it("stops polling for Google Identity Services when the modal closes", () => {
+    vi.useFakeTimers();
+    try {
+      delete (window as any).google;
+      openAuthModal();
+      // Let the poll interval start, then close the modal.
+      vi.advanceTimersByTime(400);
+      document.querySelector<HTMLButtonElement>("#auth-modal-close")?.click();
+      expect(vi.getTimerCount()).toBe(0);
+      // Advancing past the old 5s give-up timeout must stay harmless.
+      vi.advanceTimersByTime(6000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("renders Google Sign-In container and handles GIS credentials", async () => {
     const { api } = await import("../../api/client");
     const googleSpy = vi.spyOn(api.auth, "google").mockResolvedValueOnce({

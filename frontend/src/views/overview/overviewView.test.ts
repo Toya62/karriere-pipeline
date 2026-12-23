@@ -188,4 +188,147 @@ describe("overviewView", () => {
     expect(container.textContent).not.toContain("all time");
     expect(container.textContent).not.toContain("Updated");
   });
+
+  it("renders a pipeline stage breakdown from real tracker stages", () => {
+    const container = document.createElement("div");
+    const stats: FunnelStatsResponse = {
+      stages: { draft: 1, applied: 12, screening: 4, interview: 3, offer: 1, rejected: 2, total: 23 },
+      conversions: { applied_to_interview: 0.1, interview_to_offer: 0.5 },
+      weekly_activity: [],
+      top_recommendations: [],
+      counts: {
+        total_jobs: 10,
+        pending_evaluations: 0,
+        total_evaluated: 10,
+        total_approved: 5,
+        total_applied: 12,
+        ready_to_submit_count: 1,
+        uncompiled_approved_count: 1,
+      },
+      ready_to_submit: [],
+      ready_to_generate: [],
+      portal_harvest: {},
+    };
+
+    renderOverview(container, stats, resolveDateRange("7d"));
+
+    const card = container.querySelector(".kjc-dash-stages");
+    expect(card).not.toBeNull();
+    expect(card?.textContent).toContain("Pipeline stages");
+    const rows = container.querySelectorAll(".kjc-stage-row");
+    expect(rows.length).toBe(5);
+    expect(container.querySelector('[data-stage="applied"] .kjc-stage-count')?.textContent).toBe("12");
+    expect(container.querySelector('[data-stage="interview"] .kjc-stage-count')?.textContent).toBe("3");
+    expect(container.querySelector('[data-stage="offer"] .kjc-stage-count')?.textContent).toBe("1");
+    expect(container.querySelector('[data-stage="rejected"] .kjc-stage-count')?.textContent).toBe("2");
+    expect(container.querySelector<HTMLElement>('[data-stage="applied"] .kjc-stage-bar')?.style.width).toBe("100%");
+    expect(container.textContent).toContain("22 records across tracked stages");
+  });
+
+  it("keeps the stage breakdown zero-safe when no applications are tracked", () => {
+    const container = document.createElement("div");
+    const stats: FunnelStatsResponse = {
+      stages: { draft: 0, applied: 0, screening: 0, interview: 0, offer: 0, rejected: 0, total: 0 },
+      conversions: { applied_to_interview: 0, interview_to_offer: 0 },
+      weekly_activity: [],
+      top_recommendations: [],
+      counts: {
+        total_jobs: 0,
+        pending_evaluations: 0,
+        total_evaluated: 0,
+        total_approved: 0,
+        total_applied: 0,
+        ready_to_submit_count: 0,
+        uncompiled_approved_count: 0,
+      },
+      ready_to_submit: [],
+      ready_to_generate: [],
+      portal_harvest: {},
+    };
+
+    renderOverview(container, stats, resolveDateRange("all"));
+
+    expect(container.querySelectorAll(".kjc-stage-row").length).toBe(5);
+    expect(container.querySelector<HTMLElement>('[data-stage="applied"] .kjc-stage-bar')?.style.width).toBe("0%");
+    expect(container.textContent).toContain("No tracked application records yet.");
+  });
+
+  it("makes KPI cards buttons that navigate to the right workspace and filters", () => {
+    window.history.replaceState(null, "", "/app/");
+    const container = document.createElement("div");
+    const stats: FunnelStatsResponse = {
+      stages: { draft: 0, applied: 4, screening: 0, interview: 0, offer: 0, rejected: 0, total: 4 },
+      conversions: { applied_to_interview: 0, interview_to_offer: 0 },
+      weekly_activity: [],
+      top_recommendations: [],
+      counts: {
+        total_jobs: 20,
+        pending_evaluations: 0,
+        total_evaluated: 20,
+        total_approved: 8,
+        total_applied: 4,
+        ready_to_submit_count: 2,
+        uncompiled_approved_count: 1,
+      },
+      ready_to_submit: [],
+      ready_to_generate: [],
+      portal_harvest: {},
+    };
+
+    renderOverview(container, stats, resolveDateRange("7d"));
+
+    const kpis = container.querySelectorAll<HTMLButtonElement>("button.kjc-kpi-card");
+    expect(kpis.length).toBe(4);
+
+    const events: Array<{ view?: string }> = [];
+    const onPop = (e: Event) => events.push((e as PopStateEvent).state as { view?: string });
+    window.addEventListener("popstate", onPop);
+    try {
+      kpis[2].click();
+      expect(events[0]?.view).toBe("applications");
+      let url = new URL(window.location.href);
+      expect(url.searchParams.get("view")).toBe("applications");
+      expect(url.searchParams.get("status")).toBe("prepared");
+      expect(url.searchParams.get("date")).toBe("all");
+
+      kpis[0].click();
+      expect(events[1]?.view).toBe("opportunities");
+      url = new URL(window.location.href);
+      expect(url.searchParams.get("view")).toBe("opportunities");
+      expect(url.searchParams.get("status")).toBeNull();
+    } finally {
+      window.removeEventListener("popstate", onPop);
+    }
+  });
+
+  it("hides the quick-start banner for active users and shows it for new users", async () => {
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    localStorage.removeItem("kjc_hero_dismissed");
+
+    const cleanup = await mountOverviewView(root);
+    expect(root.querySelector("#kjc-hero-slot")?.innerHTML.trim()).toBe("");
+    expect(root.querySelector("#kjc-health-label")?.textContent).toBe("Pipeline active");
+    cleanup();
+
+    const { api } = await import("../../api/client");
+    (api.funnelStats as any).mockResolvedValueOnce({
+      stages: { draft: 0, applied: 0, screening: 0, interview: 0, offer: 0, rejected: 0, total: 0 },
+      conversions: { applied_to_interview: 0, interview_to_offer: 0 },
+      weekly_activity: [],
+      top_recommendations: [],
+      counts: { total_jobs: 0, total_approved: 0, total_applied: 0, pending_evaluations: 0, total_evaluated: 0, ready_to_submit_count: 0, uncompiled_approved_count: 0 },
+      ready_to_submit: [],
+      ready_to_generate: [],
+      portal_harvest: {},
+    });
+    (api.candidateProfile as any).mockResolvedValueOnce({ has_profile: false, personal_info: { name: "New User" } });
+
+    const cleanup2 = await mountOverviewView(root);
+    expect(root.querySelector("#kjc-hero-slot")?.textContent).toContain("Start with your CV");
+    expect(root.querySelector("#kjc-health-label")?.textContent).toBe("No roles yet");
+    expect(root.querySelector("#kjc-health-pill")?.classList.contains("kjc-health-pill--idle")).toBe(true);
+    cleanup2();
+    root.remove();
+  });
 });
