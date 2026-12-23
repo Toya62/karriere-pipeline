@@ -537,27 +537,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function detectPortal(url) {
-    const u = (url || "").toLowerCase();
-    if (u.includes("greenhouse.io") || u.includes("gh_jid")) return "GREENHOUSE";
-    if (u.includes("personio.de") || u.includes("personio.com") || u.includes("personio")) return "PERSONIO";
-    if (u.includes("ashbyhq.com") || u.includes("ashby")) return "ASHBY";
-    if (u.includes("myworkdayjobs.com") || u.includes("workday")) return "WORKDAY";
-    if (u.includes("jobs.lever.co") || u.includes("lever.co")) return "LEVER";
-    if (u.includes("smartrecruiters.com")) return "SMARTRECRUITERS";
-    if (u.includes("apply.workable.com") || u.includes("workable.com")) return "WORKABLE";
-    if (u.includes("bamboohr.com")) return "BAMBOOHR";
-    if (u.includes("recruitee.com")) return "RECRUITEE";
-    if (u.includes("taleo.net")) return "TALEO";
-    if (u.includes("successfactors.eu") || u.includes("successfactors.com") || u.includes("jobs2web.com")) return "SUCCESSFACTORS";
-    if (u.includes("icims.com")) return "ICIMS";
-    if (u.includes("softgarden.io")) return "SOFTGARDEN";
-    if (u.includes("join.com")) return "JOIN";
-    if (u.includes("breezy.hr")) return "BREEZYHR";
-    if (u.includes("teamtailor.com")) return "TEAMTAILOR";
-    if (u.includes("jobvite.com")) return "JOBVITE";
-    if (u.includes("linkedin.com")) return "LINKEDIN";
-    if (u.includes("xing.com")) return "XING";
-    if (u.includes("indeed.com") || u.includes("indeed.de")) return "INDEED";
+    const engine = typeof globalThis !== "undefined" ? globalThis.SarathiFormEngine : null;
+    if (engine && engine.detectPortal) {
+      const portal = engine.detectPortal(url);
+      if (portal === "generic") return "CAREER PORTAL";
+      return engine.getPortalLabel(portal).toUpperCase();
+    }
     return "CAREER PORTAL";
   }
 
@@ -576,7 +561,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         try {
           if (chrome.scripting) {
             await chrome.scripting.insertCSS({ target: { tabId }, files: ["content.css"] }).catch(() => {});
-            await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+            await chrome.scripting.executeScript({ target: { tabId }, files: ["form_engine.js", "content.js"] });
             await new Promise((r) => setTimeout(r, 200));
             return await chrome.tabs.sendMessage(tabId, message);
           }
@@ -602,12 +587,15 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (response && response.success) {
         const fileList = response.attachedFiles && response.attachedFiles.length > 0
-          ? `<br><small style="opacity:0.9;font-size:11px;display:block;margin-top:4px;"><b>Attached:</b> ${response.attachedFiles.join(", ")}</small>`
+          ? `<br><small style="opacity:0.9;font-size:11px;display:block;margin-top:4px;"><b>Attached:</b> ${escapeHtml(response.attachedFiles.join(", "))}</small>`
           : "";
         const aiInfo = response.aiFilledCount ? ` (including <b>${response.aiFilledCount}</b> resolved by AI)` : "";
+        const aiWarning = response.aiError
+          ? `<br><span style="display:block;margin-top:4px;"><b>AI:</b> ${escapeHtml(response.aiError)}</span>`
+          : "";
         showBanner(
-          "success",
-          `<strong>✓ Auto-Fill Complete!</strong> Filled <b>${response.filledCount}</b> fields${aiInfo} and attached <b>${response.attachedCount}</b> files.${fileList}`
+          response.aiError ? "warning" : "success",
+          `${response.aiError ? "<strong>⚠ Partially filled.</strong>" : "<strong>✓ Auto-Fill Complete!</strong>"} Filled <b>${response.filledCount}</b> fields${aiInfo} and attached <b>${response.attachedCount}</b> files.${fileList}${aiWarning}`
         );
         if (response.attachedCount > 0) {
           if (docCvStatus) {
@@ -620,13 +608,13 @@ document.addEventListener("DOMContentLoaded", async () => {
           }
         }
       } else {
-        showBanner("error", response?.error || "Could not fill form on this tab. Ensure form is visible.");
+        showBanner("error", escapeHtml(response?.error || "Could not fill form on this tab. Ensure form is visible."));
       }
     } catch (err) {
-      showBanner("error", `Could not connect to active page: ${err.message}. Refresh tab and retry.`);
+      showBanner("error", escapeHtml(`Could not connect to active page: ${err.message}. Refresh tab and retry.`));
     } finally {
       btnFillAll.disabled = false;
-      btnFillAll.innerHTML = `<span class="btn-icon"></span><span class="btn-label" id="btn-fill-label">Autofill This Page</span>`;
+      btnFillAll.innerHTML = `<span class="btn-icon"></span><span class="btn-label" id="btn-fill-label">${aiOnlyMode ? "AI Autofill This Page" : "Autofill This Page"}</span>`;
     }
   });
 

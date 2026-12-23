@@ -62,10 +62,10 @@ def _get_ssl_context() -> ssl.SSLContext:
 def test_gemini_key_live(key: str, timeout: int = 5) -> tuple[bool, str, int]:
     """Test a Gemini API key with a minimal generateContent ping.
     Sends key via x-goog-api-key HTTP header over verified TLS (never in URL query string).
+    Tries the current default model first and falls back to the older stable model on 404.
     Returns (success, error_message, status_code).
     """
-    model = "gemini-2.5-flash-lite"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    models = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]
     payload = {
         "contents": [{"parts": [{"text": "ping"}]}],
         "generationConfig": {"maxOutputTokens": 1},
@@ -75,23 +75,31 @@ def test_gemini_key_live(key: str, timeout: int = 5) -> tuple[bool, str, int]:
         "Content-Type": "application/json",
         "x-goog-api-key": key.strip(),
     }
-    req = urllib.request.Request(url, data=data, headers=headers)
 
-    try:
-        with urllib.request.urlopen(req, timeout=timeout, context=_get_ssl_context()) as resp:
-            if resp.status == 200:
-                return True, "", 200
-            return False, f"Unexpected response status: {resp.status}", resp.status
-    except urllib.error.HTTPError as exc:
-        code = exc.code
+    last_result: tuple[bool, str, int] = (False, "Gemini key validation failed", 502)
+    for index, model in enumerate(models):
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        req = urllib.request.Request(url, data=data, headers=headers)
         try:
-            body = json.loads(exc.read().decode("utf-8", errors="ignore"))
-            msg = body.get("error", {}).get("message", exc.reason)
-        except Exception:
-            msg = str(exc.reason or f"HTTP {code}")
-        return False, msg, code
-    except Exception as exc:
-        return False, str(exc), 502
+            with urllib.request.urlopen(req, timeout=timeout, context=_get_ssl_context()) as resp:
+                if resp.status == 200:
+                    return True, "", 200
+                last_result = (False, f"Unexpected response status: {resp.status}", resp.status)
+        except urllib.error.HTTPError as exc:
+            code = exc.code
+            try:
+                body = json.loads(exc.read().decode("utf-8", errors="ignore"))
+                msg = body.get("error", {}).get("message", exc.reason)
+            except Exception:
+                msg = str(exc.reason or f"HTTP {code}")
+            last_result = (False, msg, code)
+            # Only a missing model should try the next model. Bad keys stop immediately.
+            if code == 404 and index < len(models) - 1:
+                continue
+            return last_result
+        except Exception as exc:
+            return False, str(exc), 502
+    return last_result
 
 
 class AddKeyRequest(BaseModel):

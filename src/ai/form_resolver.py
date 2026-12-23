@@ -10,6 +10,7 @@ import os
 import json
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional
 from pydantic import BaseModel, Field
 
@@ -342,7 +343,11 @@ def _parse_and_sanitize_resolutions(
         # 5. Country / Land: strictly country name / code, never street address or house number
         elif any(k in combined_ident for k in ["country", "staat", "nation"]) and not any(k in combined_ident for k in ["city", "postal", "zip", "plz", "phone", "dial"]):
             if re.search(r"\b(str|straße|strasse|street|ave|road|weg|\d+)\b", val, re.I):
-                r["value"] = cand_country or "Germany"
+                if cand_country:
+                    r["value"] = cand_country
+                else:
+                    r["action"] = "skip"
+                    r["value"] = None
 
     return {
         "success": True,
@@ -388,20 +393,26 @@ def resolve_form_fields(
             "error": None,
         }
 
-    # If many fields on page, chunk into batches of 15 to ensure low latency and prevent token exhaustion
+    # Large forms: resolve batches of 15 fields in parallel to cut total wait time.
     if len(fields) > 15:
         chunk_size = 15
-        all_resolutions = []
-        errors = []
-        for i in range(0, len(fields), chunk_size):
-            chunk = fields[i : i + chunk_size]
-            chunk_res = resolve_form_fields(
+        chunks = [fields[i : i + chunk_size] for i in range(0, len(fields), chunk_size)]
+
+        def _resolve_chunk(chunk: list[dict[str, Any]]) -> dict[str, Any]:
+            return resolve_form_fields(
                 fields=chunk,
                 job_context=job_context,
                 candidate_profile=candidate_profile,
                 candidate_name=candidate_name,
                 user_id=user_id,
             )
+
+        with ThreadPoolExecutor(max_workers=min(3, len(chunks))) as pool:
+            chunk_results = list(pool.map(_resolve_chunk, chunks))
+
+        all_resolutions = []
+        errors = []
+        for chunk_res in chunk_results:
             if chunk_res.get("success"):
                 all_resolutions.extend(chunk_res.get("resolutions", []))
             elif chunk_res.get("error"):
@@ -436,8 +447,8 @@ def resolve_form_fields(
         cand_ctx = candidate_profile
         name = candidate_name or "the candidate"
     else:
-        cand_ctx = getattr(config, "CANDIDATE_PROFILE_CONTEXT", "")
-        name = "Toyanath Pandey"
+        cand_ctx = ""
+        name = candidate_name or "the candidate"
 
     is_primary_admin = "toyanath" in name.lower()
 
@@ -467,50 +478,55 @@ def resolve_form_fields(
         if m_pz:
             cand_postal = m_pz.group(0)
 
-    cand_country = p_info.get("country") or "Germany"
+    cand_country = p_info.get("country") or ""
 
-    # For primary admin (Toyanath), fall back to AGENTS.md verified Essen address
-    if is_primary_admin:
-        if not cand_city:
-            cand_city = "Essen"
-        if not cand_postal:
-            cand_postal = "45144"
+    def _tri_bool(value: Any) -> Optional[bool]:
+        if value is True or value is False:
+            return value
+        if isinstance(value, (int, float)):
+            return bool(value) if value in (0, 1) else None
+        s = str(value or "").strip().lower()
+        if s in ("true", "yes", "ja", "1", "y"):
+            return True
+        if s in ("false", "no", "nein", "0", "n"):
+            return False
+        return None
 
-    if is_primary_admin:
-        agents_rules = _load_agents_md()
-        candidate_rules = f"""{agents_rules}
-- Never claim skills or certifications not explicitly in candidate profile.
-- German level is strictly: "B2 (aktiv in Entwicklung)". Never claim C1 or fluent. English is C1.
-- Candidate has valid EU work authorization; does NOT require visa sponsorship.
-- Candidate is ready and willing to relocate anywhere in Germany.
-- Expected salary: ~60.000 € – 68.000 € gross per annum.
-- Availability / Notice Period: Immediately / short notice."""
+    work_auth = _tri_bool(p_info.get("work_auth_eu", p_prefs.get("work_auth_eu")))
+    relocation = _tri_bool(p_info.get("relocation", p_prefs.get("willing_to_relocate")))
+    salary_val = p_info.get("salary_expectations") or p_prefs.get("expected_salary") or ""
+    avail_val = p_info.get("available_from") or p_info.get("notice_period") or p_prefs.get("notice_period") or ""
+    travel_val = p_info.get("travel_readiness") or p_prefs.get("travel_readiness") or ""
+
+    p_langs = p_dict.get("languages", {})
+    if isinstance(p_langs, dict) and p_langs:
+        lang_str = ", ".join(f"{k} ({v})" for k, v in p_langs.items())
     else:
-        salary_val = p_info.get("salary_expectations") or p_prefs.get("expected_salary") or "negotiable based on role"
-        avail_val = p_info.get("available_from") or "available on short notice"
-        reloc_val = p_info.get("relocation") or "flexible"
+        lang_parts = []
+        if p_info.get("english_level"):
+            lang_parts.append(f"English ({p_info['english_level']})")
+        if p_info.get("german_level"):
+            lang_parts.append(f"German ({p_info['german_level']})")
+        lang_str = ", ".join(lang_parts)
 
-        p_langs = p_dict.get("languages", {})
-        if isinstance(p_langs, dict) and p_langs:
-            lang_str = ", ".join(f"{k} ({v})" for k, v in p_langs.items())
-        else:
-            lang_str = f"English ({p_info.get('english_level', 'fluent')})"
-            if p_info.get("german_level"):
-                lang_str += f", German ({p_info['german_level']})"
+    cand_gender = p_info.get("gender") or "not provided"
+    cand_salutation = p_info.get("salutation") or p_info.get("anrede") or ""
+    cand_pronouns = p_info.get("pronouns") or ""
+    driver_lic = p_info.get("driver_license") or p_info.get("führerschein") or "not provided"
+    admin_rules = _load_agents_md() + "\n" if is_primary_admin else ""
 
-        cand_gender = p_info.get("gender") or "unstated"
-        cand_salutation = p_info.get("salutation") or p_info.get("anrede") or ""
-        cand_pronouns = p_info.get("pronouns") or ""
-        driver_lic = p_info.get("driver_license") or p_info.get("führerschein") or "None / Unstated"
-
-        candidate_rules = f"""- Ground every statement strictly in {name}'s verified profile facts.
-- Never invent technologies, credentials, or experience not present in the profile.
-- Expected salary: {salary_val}
-- Language proficiency: {lang_str}
-- Driver's License: {driver_lic} (NEVER claim a driver's license unless explicitly verified above)
-- Gender / Salutation / Pronouns: Gender: {cand_gender}, Salutation: {cand_salutation or 'appropriate'}, Pronouns: {cand_pronouns or 'appropriate'}
-- Availability / Notice Period: {avail_val}
-- Relocation readiness: {reloc_val}"""
+    candidate_rules = f"""{admin_rules}- Ground every statement strictly in {name}'s verified profile facts.
+- Never invent technologies, credentials, education, years of experience, or language levels.
+- If a fact is missing from the profile (salary, availability, notice period, work authorization, relocation, travel readiness, source, license), set action "skip" and value null. Never guess or invent it.
+- Expected salary: {salary_val or "not provided"}
+- Language proficiency: {lang_str or "not provided"}
+- Work authorization for the job location: {"yes" if work_auth is True else ("no" if work_auth is False else "not provided")}
+- Visa sponsorship: {"not required" if work_auth is True else "not provided"}
+- Relocation readiness: {"yes" if relocation is True else ("no" if relocation is False else "not provided")}
+- Travel readiness: {travel_val or "not provided"}
+- Availability / Notice Period: {avail_val or "not provided"}
+- Driver's License: {driver_lic} (never claim a license unless explicitly provided)
+- Gender / Salutation / Pronouns: Gender: {cand_gender}, Salutation: {cand_salutation or "not provided"}, Pronouns: {cand_pronouns or "not provided"}"""
 
     prompt = f"""You are an autonomous form-filling AI for job application forms.
 Analyze each form field descriptor and determine what action and grounded value to fill.
@@ -518,42 +534,30 @@ Analyze each form field descriptor and determine what action and grounded value 
 === ABSOLUTE TRUTH RULES (NEVER VIOLATE) ===
 {candidate_rules}
 - First Name, Last Name, Full Name: MUST contain ONLY letters, hyphens, and spaces. NEVER include digits or numbers (0-9).
-- Postal Code (Postleitzahl / PLZ / ZIP): MUST be strictly the postal code digits (e.g. "{cand_postal or '10115'}"). NEVER output street name, city, or full address in a postal code field.
-- City / Ort: MUST be strictly the city name (e.g. "{cand_city or 'Berlin'}"). NEVER output street address or numbers in a city field.
-- Country / Land / Staat: MUST be strictly candidate's residence country ("{cand_country or 'Germany'}"). NEVER output street address, postal code, or full address. If options are present, select matching country option.
-- Street / Address Line 1: MUST be street name and house number. NEVER duplicate this into postal code or city.
-- Phone Extension (Durchwahl / Ext): action: "skip", value: null (unless candidate explicitly specifies an extension). NEVER put the phone number in an extension field.
-- Voluntary Demographics / EEO / Equal Opportunity: For voluntary questions (gender, race, ethnicity, veteran status, disability), unless candidate explicitly specifies a choice, default to "Decline to state", "Prefer not to say", or action: "skip". NEVER force or assume voluntary demographic values.
+- Postal Code (Postleitzahl / PLZ / ZIP): use only the candidate postal code from the profile{f' ("{cand_postal}")' if cand_postal else ''}. If missing, action "skip". NEVER output street, city, or full address.
+- City / Ort: use only the candidate city from the profile{f' ("{cand_city}")' if cand_city else ''}. If missing, action "skip". NEVER output a street address or numbers.
+- Country / Land / Staat: use only the candidate residence country from the profile{f' ("{cand_country}")' if cand_country else ''}. If missing, action "skip". If options are present, select the matching country option.
+- Street / Address Line 1: use only the candidate street and house number from the profile. NEVER duplicate it into postal code or city.
+- Phone Extension (Durchwahl / Ext): action: "skip", value: null (unless the profile explicitly has an extension). NEVER put the phone number in an extension field.
+- Voluntary Demographics / EEO / Equal Opportunity: for voluntary questions (gender, race, ethnicity, veteran status, disability), unless the profile explicitly gives a verified value, use "Decline to state", "Prefer not to say", or action "skip". NEVER assume demographic values.
 - Radio buttons (type: "radio") and Checkboxes (type: "checkbox"):
-  * If the option represents candidate's truth (e.g. Yes for work auth/relocation, No for visa sponsorship/criminal record/former employee), set action: "click", value: "click" (or matching option text).
-  * If the option represents opposite/false choice, set action: "skip", value: null.
+  * Only choose an option when the candidate profile explicitly proves it (for example work authorization or relocation when the profile says yes). Otherwise action: "skip", value: null.
+  * For a radio group, return action "click" and value equal to the exact option text.
 - Dropdowns & Comboboxes (tag: "select", role: "combobox", or fields with non-empty "options" list):
-  * When options are provided, pick the exact matching string from options: set action: "select_option", value: "<exact option text>", selected_option_index: <index>.
-  * For Gender / Diversity / EEO: If unstated or private, choose "Prefer not to say" / "Decline to state" / "Not specified". If stated, match candidate.
-  * For "How did you hear about us?" / Source: choose "LinkedIn", "Job Board", or "Company Career Page".
-  * For Highest Education: choose "Master's Degree" / "Master of Science" (or equivalent in options).
-  * For Years of Experience: choose option corresponding to 2–3 years.
-  * For Work Authorization: choose "Yes" / "Authorized to work in Germany/EU".
-  * For Visa Sponsorship: choose "No" / "Does not require sponsorship".
-- Standard Screening Questions:
-  * Availability / Earliest start date: Immediate / within 30 days.
-  * Notice period: Immediate / 1 month.
-  * Salary expectations: If text field output candidate's salary (e.g. "65.000 €"), if numeric input output digits only (e.g. "65000").
-  * Willingness to travel: Flexible / up to 20%.
-  * Relocation readiness: Ready to relocate anywhere in Germany.
-  * Legally authorized to work in Germany/EU: Yes.
-  * Require visa sponsorship now or future: No.
-  * Non-compete / Relatives working here / Former employee: No.
-  * Criminal record / Disciplinary actions: No.
-- If field is open-ended ("Why this role?"): provide a concise 2–3 sentence professional answer tailored to {company} and {position}.
-- Do NOT skip fields that have truthful answers derived from candidate facts or standard business practices. Only skip fields that are completely inapplicable or optional internal codes.
+  * When options are provided, pick the exact matching string from options: action "select_option", value "<exact option text>", selected_option_index: <index>.
+  * For Gender / Diversity / EEO: if unstated, choose "Prefer not to say" / "Decline to state" if available, else skip. If stated, match the profile.
+  * For "How did you hear about us?" / Source: action "skip" unless the profile states a source. Do NOT assume a job board.
+  * For Highest Education, Years of Experience, Work Authorization, Visa Sponsorship: use only verified profile facts. If missing, action "skip".
+- Screening questions (Availability, Notice period, Salary, Willingness to travel, Relocation, Non-compete, Relatives at the company, Former employee, Criminal record): fill only from the verified facts above. If the fact is missing, action "skip". NEVER guess answers such as "No".
+- If a field is open-ended ("Why this role?"): provide a concise 2-3 sentence professional answer grounded in the verified profile and tailored to {company or "the company"} and {position or "the role"}.
+- Skipping unknown or optional internal fields is correct. Accuracy matters more than coverage.
 
 === VERIFIED CANDIDATE PROFILE ===
 {cand_ctx}
 
 === JOB APPLICATION CONTEXT ===
 Company: {company or "Target Employer"}
-Position: {position or "Software / Systems Engineer"}
+Position: {position or "Software Engineer"}
 Description Excerpt:
 {description[:3000]}
 
@@ -582,37 +586,45 @@ Output STRICTLY valid JSON conforming to this schema:
 
     # If user has configured their own active BYOK key, route exclusively through AIRouter.
     # Otherwise, use the server Gemini client first, then fall back to AIRouter.
-    client = None if user_has_active_byok(user_id) else get_gemini_client()
+    if user_has_active_byok(user_id):
+        client = None
+    else:
+        try:
+            client = get_gemini_client(timeout_ms=12000)
+        except TypeError as te:
+            if "timeout_ms" in str(te):
+                client = get_gemini_client()
+            else:
+                raise
     models_to_try = list(PREFERRED_GEMINI_MODELS)
 
     last_error = ""
     if client:
-        for model_name in models_to_try:
-            try:
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                    config={
-                        "temperature": 0.2,
-                        "max_output_tokens": 8192,
-                        "response_mime_type": "application/json",
-                    },
-                )
-                raw_text = (response.text or "").strip()
-                result = _parse_and_sanitize_resolutions(raw_text, fields, cand_postal, cand_city, cand_country)
-                if result.get("success"):
-                    return result
-            except Exception as e:
-                last_error = str(e)
-                logger.warning(f"Model {model_name} failed for form field resolution: {e}")
-                time.sleep(0.5)
-                continue
+        # Try one fast Gemini model directly. The AI Router fallback handles other models below.
+        model_name = models_to_try[0]
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config={
+                    "temperature": 0.2,
+                    "max_output_tokens": 2048,
+                    "response_mime_type": "application/json",
+                },
+            )
+            raw_text = (response.text or "").strip()
+            result = _parse_and_sanitize_resolutions(raw_text, fields, cand_postal, cand_city, cand_country)
+            if result.get("success"):
+                return result
+        except Exception as e:
+            last_error = str(e)
+            logger.warning(f"Model {model_name} failed for form field resolution: {e}")
 
-    # Fallback to Universal AI Router (OmniRoute / 9Router / Groq / OpenRouter)
+    # Fallback to Universal AI Router (Gemini rotation / Groq / OpenRouter / etc.)
     try:
         logger.info("Attempting form field resolution via AI Router fallback...")
         router = get_ai_router()
-        raw_text = router.generate_content(prompt, user_id=user_id, task_type="matching")
+        raw_text = router.generate_content(prompt, user_id=user_id, task_type="matching", max_tokens=2048, fast=True)
         if raw_text:
             result = _parse_and_sanitize_resolutions(raw_text, fields, cand_postal, cand_city, cand_country)
             if result.get("success"):

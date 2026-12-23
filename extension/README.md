@@ -1,12 +1,16 @@
-# Sarathi - ATS Auto-Fill & AI Copilot Browser Extension (v1.4.1)
+# Sarathi - ATS Auto-Fill & AI Copilot Browser Extension (v1.4.2)
 
 Manifest V3 browser extension for high-precision, automated ATS job applications on Greenhouse, Personio, Ashby, Workday, Lever, SmartRecruiters, Softgarden, JOIN, and modern career portals.
+
+Database job boards are supported too: LinkedIn, Indeed, Xing, StepStone, Arbeitsagentur (BA), Bund.de, Arbeitnow, and Freehire. On job boards the extension does not draw buttons or fill forms. It records external apply links for the crawler instead. Auto-fill starts on the real application form after the redirect.
 
 ---
 
 ## Key Features
 
-- **1-Click ATS Auto-Fill**: Injects verified candidate profile data (first name, last name, email, phone, location, LinkedIn, GitHub, notice period, salary, relocation, education, experience, and custom answers) directly into ATS forms.
+- **1-Click ATS Auto-Fill**: Fills verified profile data into ATS forms. It never invents an address, work authorization, relocation answer, source, currency, or salary period when the profile has no value. Placeholder profiles such as "Your Name" are rejected.
+- **Faster AI Autofill**: Sends only required, labeled fields (up to 12) from full autofill, groups radio questions, and caps explicit AI fill at 35 fields. Backend calls use one fast Gemini model, a short timeout, a token cap, and minimal thinking.
+- **Clear AI Errors**: If the AI provider is missing or fails, the popup and page show the reason instead of hiding it. A missing key reports: "No AI provider configured."
 - **Semantic Type Guards**: Enforces strict validation preventing digit injection into candidate names, address leaking into postal code subfields, or malformed country/phone codes.
 - **Workday Multi-Step & Subfield Prioritization**: Dedicated field resolvers for multi-step Workday flows; prioritizes exact postal code and city selectors over generic `addressline1` containers.
 - **Tailored Multi-Doc Auto-Attach**: Matches active job URL with CRM records via `/api/applications/lookup`, downloads tailored CV & Cover Letter as Base64, and attaches to `<input type="file">` upload zones via native `DataTransfer` file API with automatic document classification.

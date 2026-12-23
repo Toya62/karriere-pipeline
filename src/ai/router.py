@@ -17,6 +17,7 @@ import json
 import logging
 import re
 import time
+import inspect
 import urllib.request
 import urllib.error
 import ssl
@@ -307,6 +308,8 @@ class AIRouter:
         response_mime_type: Optional[str] = None,
         user_id: Optional[int] = None,
         task_type: str = "writing",
+        max_tokens: Optional[int] = None,
+        fast: bool = False,
     ) -> str:
         """
         Executes prompt across available AI providers with automatic fallback:
@@ -344,19 +347,15 @@ class AIRouter:
                 for model in [m for m in models_to_try if not self._is_disabled("gemini", m)][:2]:
                     gemini_attempts += 1
                     try:
-                        try:
-                            result = self._call_gemini(
-                                prompt,
-                                model=model,
-                                key=key,
-                                schema=schema,
-                                response_mime_type=response_mime_type,
-                            )
-                        except TypeError as te:
-                            if "response_mime_type" in str(te):
-                                result = self._call_gemini(prompt, model=model, key=key, schema=schema)
-                            else:
-                                raise
+                        result = self._gemini_call(
+                            prompt,
+                            model=model,
+                            key=key,
+                            schema=schema,
+                            response_mime_type=response_mime_type,
+                            max_tokens=max_tokens,
+                            fast=fast,
+                        )
                         if result:
                             self.gemini_consecutive_failures = 0
                             self.last_provider_used = f"gemini ({model})"
@@ -384,19 +383,15 @@ class AIRouter:
             # User BYOK key path: isolated, never touches server gemini pool or circuit breaker
             for model in [m for m in models_to_try][:2]:
                 try:
-                    try:
-                        result = self._call_gemini(
-                            prompt,
-                            model=model,
-                            key=byok_key,
-                            schema=schema,
-                            response_mime_type=response_mime_type,
-                        )
-                    except TypeError as te:
-                        if "response_mime_type" in str(te):
-                            result = self._call_gemini(prompt, model=model, key=byok_key, schema=schema)
-                        else:
-                            raise
+                    result = self._gemini_call(
+                        prompt,
+                        model=model,
+                        key=byok_key,
+                        schema=schema,
+                        response_mime_type=response_mime_type,
+                        max_tokens=max_tokens,
+                        fast=fast,
+                    )
                     if result:
                         self.last_provider_used = f"gemini-byok ({model})"
                         self.last_key_origin = "byok"
@@ -478,7 +473,41 @@ class AIRouter:
             if gem_res:
                 return gem_res
 
+        if not errors:
+            if not self.keys:
+                detail = (
+                    "No AI provider configured. Add a Gemini API key in Profile → AI Keys "
+                    "or set GEMINI_API_KEY on the server."
+                )
+            else:
+                detail = "All configured AI providers are disabled or cooling down. Try again later."
+            raise RuntimeError(f"All AI Router providers failed. Errors: {detail}")
         raise RuntimeError(f"All AI Router providers failed. Errors: {'; '.join(errors)}")
+
+    def _gemini_call(
+        self,
+        prompt: str,
+        model: str,
+        key: str,
+        schema: Optional[Dict[str, Any]] = None,
+        response_mime_type: Optional[str] = None,
+        max_tokens: Optional[int] = None,
+        fast: bool = False,
+    ) -> str:
+        """Call _call_gemini with only the kwargs its (possibly mocked) signature accepts."""
+        kwargs: Dict[str, Any] = {"model": model, "key": key, "schema": schema}
+        try:
+            params = inspect.signature(self._call_gemini).parameters
+            accepts_any = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+            if "response_mime_type" in params or accepts_any:
+                kwargs["response_mime_type"] = response_mime_type
+            if "max_tokens" in params or accepts_any:
+                kwargs["max_tokens"] = max_tokens
+            if "fast" in params or accepts_any:
+                kwargs["fast"] = fast
+        except (TypeError, ValueError):
+            pass
+        return self._call_gemini(prompt, **kwargs)
 
     def _call_gemini(
         self,
@@ -487,6 +516,8 @@ class AIRouter:
         key: str,
         schema: Optional[Dict[str, Any]] = None,
         response_mime_type: Optional[str] = None,
+        max_tokens: Optional[int] = None,
+        fast: bool = False,
     ) -> str:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         gen_config: Dict[str, Any] = {
@@ -498,6 +529,15 @@ class AIRouter:
             gen_config["responseMimeType"] = "application/json"
         else:
             gen_config["responseMimeType"] = "text/plain"
+
+        # Fast, short answers: cap output tokens and minimize thinking latency on Gemini 3 models.
+        token_cap = max_tokens or (2048 if fast else None)
+        if token_cap:
+            gen_config["maxOutputTokens"] = int(token_cap)
+        if "gemini-3.5" in model:
+            gen_config["thinkingConfig"] = {"thinkingLevel": "minimal"}
+        elif "gemini-3" in model:
+            gen_config["thinkingConfig"] = {"thinkingBudget": 0}
 
         if schema:
             gen_config["responseSchema"] = schema
@@ -513,8 +553,8 @@ class AIRouter:
             "x-goog-api-key": key.strip(),
         }
         req = urllib.request.Request(url, data=data, headers=headers)
-        
-        with urllib.request.urlopen(req, timeout=25, context=_get_ssl_context()) as resp:
+        timeout = 12 if fast else 25
+        with urllib.request.urlopen(req, timeout=timeout, context=_get_ssl_context()) as resp:
             resp_data = json.loads(resp.read().decode("utf-8"))
             candidates = resp_data.get("candidates", [])
             if candidates:
