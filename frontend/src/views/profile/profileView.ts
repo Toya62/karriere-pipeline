@@ -8,12 +8,82 @@ import { mountResumeUploader } from "./resumeUploader";
 import { renderFilterRulesEditor } from "./filterRulesEditor";
 import { renderAiKeysManager } from "./aiKeysManager";
 
+export interface ProfileCompletenessInput {
+  personal_info?: { name?: string | null; email?: string | null };
+  education?: unknown[];
+  experience?: unknown[];
+  skills?: Record<string, unknown>;
+  projects?: unknown[];
+  filter_rules?: {
+    discipline?: string | null;
+    target_titles?: string[];
+    inclusion_keywords?: string[];
+  } | null;
+}
+
+export interface ProfileCompleteness {
+  percent: number;
+  completed: number;
+  total: number;
+  missing: string[];
+  isComplete: boolean;
+}
+
+/**
+ * Score how much of the profile is filled in. Every check maps to a section
+ * that the matching pipeline actually reads, so the meter never shows a
+ * decorative "100%" when data is missing.
+ */
+export function computeProfileCompleteness(
+  profile?: ProfileCompletenessInput | null
+): ProfileCompleteness {
+  const p = profile || {};
+  const personal = p.personal_info || {};
+  const skills = p.skills || {};
+  const hasSkills = Object.values(skills).some((value) =>
+    Array.isArray(value)
+      ? value.some((item) => String(item ?? "").trim().length > 0)
+      : String(value ?? "").trim().length > 0
+  );
+  const rules = p.filter_rules || {};
+  const hasRules = Boolean(
+    (Array.isArray(rules.target_titles) && rules.target_titles.length > 0) ||
+      (Array.isArray(rules.inclusion_keywords) && rules.inclusion_keywords.length > 0) ||
+      (rules.discipline && rules.discipline !== "General Engineering")
+  );
+
+  const checks: Array<{ label: string; done: boolean }> = [
+    { label: "contact details", done: Boolean(personal.name || personal.email) },
+    { label: "education", done: Array.isArray(p.education) && p.education.length > 0 },
+    { label: "work experience", done: Array.isArray(p.experience) && p.experience.length > 0 },
+    { label: "skills", done: hasSkills },
+    { label: "projects", done: Array.isArray(p.projects) && p.projects.length > 0 },
+    { label: "matching rules", done: hasRules },
+  ];
+  const completed = checks.filter((check) => check.done).length;
+  const total = checks.length;
+
+  return {
+    percent: total > 0 ? Math.round((completed / total) * 100) : 0,
+    completed,
+    total,
+    missing: checks.filter((check) => !check.done).map((check) => check.label),
+    isComplete: completed === total,
+  };
+}
+
+type ProfileTabId = "profile" | "matching" | "ai";
+
+const PROFILE_TABS: Array<{ id: ProfileTabId; label: string; icon: "User" | "Target" | "FileText" }> = [
+  { id: "profile", label: "Profile", icon: "User" },
+  { id: "matching", label: "Job matching", icon: "Target" },
+  { id: "ai", label: "AI & documents", icon: "FileText" },
+];
+
 export async function mountProfileView(root: HTMLElement): Promise<void> {
   root.innerHTML = `
     <div class="kjc-profile-shell">
-      <div id="kjc-profile-loading" style="padding: 3rem; text-align: center; color: var(--text-muted);">
-        Loading candidate profile...
-      </div>
+      <div id="kjc-profile-loading" class="kjc-profile-loading" role="status">Loading candidate profile…</div>
     </div>
   `;
 
@@ -33,8 +103,119 @@ export async function mountProfileView(root: HTMLElement): Promise<void> {
       renderProfile(container, profile);
     }
   } catch (error) {
-    container.innerHTML = `<div style="color: var(--accent-danger); padding: 2rem; text-align: center;">Failed to load profile: ${String(error)}</div>`;
+    container.innerHTML = `
+      <div class="kjc-profile-loading kjc-inline-error" role="alert">
+        Failed to load profile: ${escapeHtml(error instanceof Error ? error.message : String(error))}
+      </div>
+    `;
   }
+}
+
+function renderEducation(education: CandidateProfileResponse["education"]): string {
+  if (!education || education.length === 0) {
+    return `<div class="kjc-profile-empty">No formal education entries yet. Upload a CV to add your academic background.</div>`;
+  }
+  return `
+    <div class="kjc-edu-list">
+      ${education
+        .map((edu) => {
+          const degree = edu.degree || "Degree";
+          const uni = edu.university || (edu as { institution?: string }).institution || "";
+          const year = edu.graduation_year || (edu as { period?: string }).period || "";
+          const details =
+            edu.details ||
+            (edu as { thesis?: string }).thesis ||
+            (Array.isArray((edu as { coursework_highlights?: string[] }).coursework_highlights)
+              ? (edu as { coursework_highlights?: string[] }).coursework_highlights!.join(" • ")
+              : "");
+          return `
+            <div class="kjc-edu-card">
+              <div class="kjc-edu-head">
+                <span class="kjc-edu-degree">${escapeHtml(degree)}</span>
+                ${year ? `<span class="kjc-edu-year">${escapeHtml(String(year))}</span>` : ""}
+              </div>
+              ${uni ? `<div class="kjc-edu-uni">${escapeHtml(uni)}</div>` : ""}
+              ${details ? `<div class="kjc-edu-details">${escapeHtml(String(details))}</div>` : ""}
+            </div>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
+}
+
+function renderExperience(experience: NonNullable<CandidateProfileResponse["experience"]>): string {
+  if (!experience || experience.length === 0) {
+    return `<div class="kjc-profile-empty">No work experience recorded yet. Upload a CV to extract your verified work history.</div>`;
+  }
+  return `
+    <div class="kjc-timeline">
+      ${experience
+        .map((exp) => {
+          const role = exp.role || (exp as { title?: string }).title || (exp as { position?: string }).position || "Professional Experience";
+          const company = exp.company || (exp as { employer?: string }).employer || (exp as { organization?: string }).organization || "";
+          const period = exp.period || (exp as { dates?: string }).dates || "";
+          let desc = exp.description || "";
+          if (!desc && (exp as { responsibilities?: string | string[] }).responsibilities) {
+            const resp = (exp as { responsibilities?: string | string[] }).responsibilities;
+            desc = Array.isArray(resp) ? resp.join(" • ") : String(resp);
+          }
+          const meta = [company, period].filter(Boolean).join(" • ");
+          return `
+            <div class="kjc-timeline-item">
+              <div class="kjc-timeline-title">${escapeHtml(String(role))}</div>
+              ${meta ? `<div class="kjc-timeline-meta">${escapeHtml(meta)}</div>` : ""}
+              ${desc ? `<p class="kjc-timeline-desc">${escapeHtml(String(desc))}</p>` : ""}
+            </div>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
+}
+
+function renderProjects(projects: CandidateProfileResponse["projects"]): string {
+  if (!projects || projects.length === 0) {
+    return `<div class="kjc-profile-empty">No highlighted projects yet. Add them to strengthen your application stories.</div>`;
+  }
+  return `
+    <div class="kjc-project-grid">
+      ${projects
+        .map(
+          (p) => `
+            <div class="kjc-project-card">
+              <div class="kjc-project-name">${escapeHtml(p.name || "Project")}</div>
+              ${p.repo ? `<a href="https://${escapeHtml(p.repo)}" target="_blank" rel="noopener" class="kjc-project-link">${escapeHtml(p.repo)} ${renderIcon("ExternalLink", { size: 12 })}</a>` : ""}
+              ${p.description ? `<p class="kjc-project-desc">${escapeHtml(p.description)}</p>` : ""}
+            </div>
+          `
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderSkills(skills: CandidateProfileResponse["skills"]): string {
+  const entries = skills ? Object.entries(skills) : [];
+  if (entries.length === 0) {
+    return `<div class="kjc-profile-empty">No skills detected yet. Upload a CV to build your skill list.</div>`;
+  }
+  return entries
+    .map(([category, list]) => {
+      const arr = Array.isArray(list) ? list : String(list).split(", ");
+      return `
+        <div class="kjc-skill-category">
+          <div class="kjc-skill-category-title">${escapeHtml(category.replace(/_/g, " "))}</div>
+          <div class="kjc-skill-pills">
+            ${arr
+              .filter((s) => String(s).trim().length > 0)
+              .map((s) => `<span class="kjc-skill-pill">${escapeHtml(String(s).trim())}</span>`)
+              .join("")}
+          </div>
+        </div>
+      `;
+    })
+    .join("");
 }
 
 export function renderProfile(
@@ -42,7 +223,7 @@ export function renderProfile(
   profile: CandidateProfileResponse,
   recommendations?: any
 ): void {
-  const personal_info = profile?.personal_info || {};
+  const personal_info = profile?.personal_info || ({} as CandidateProfileResponse["personal_info"]);
   const education = Array.isArray(profile?.education) ? profile.education : [];
   const experience = Array.isArray(profile?.experience) ? profile.experience : [];
   const skills = profile?.skills || {};
@@ -50,266 +231,204 @@ export function renderProfile(
   const integrity_status = profile?.integrity_status || "Verified profile facts";
   const hasProfile = Boolean(
     profile?.has_profile ||
-    personal_info?.name ||
-    experience.length > 0 ||
-    education.length > 0 ||
-    Object.keys(skills).length > 0
+      personal_info?.name ||
+      experience.length > 0 ||
+      education.length > 0 ||
+      Object.keys(skills).length > 0
   );
   const target_titles =
-    (Array.isArray(profile?.target_titles) && profile.target_titles.length > 0)
+    Array.isArray(profile?.target_titles) && profile.target_titles.length > 0
       ? profile.target_titles
-      : (Array.isArray(profile?.filter_rules?.target_titles) && profile.filter_rules!.target_titles.length > 0)
+      : Array.isArray(profile?.filter_rules?.target_titles) && profile.filter_rules!.target_titles.length > 0
         ? profile.filter_rules!.target_titles
         : [];
 
   const targetTitlesText =
-    (target_titles && target_titles.length > 0)
-      ? target_titles.join(" • ")
-      : "Engineering Candidate • Technical Systems";
+    target_titles.length > 0 ? target_titles.join(" • ") : "Engineering Candidate • Technical Systems";
+
+  const completeness = computeProfileCompleteness(profile);
+  const percent = hasProfile ? completeness.percent : 0;
+
+  const metaChips = [
+    personal_info.location
+      ? `<span class="kjc-profile-meta-chip">${renderIcon("MapPin", { size: 13 })} ${escapeHtml(personal_info.location)}</span>`
+      : "",
+    personal_info.relocation
+      ? `<span class="kjc-profile-meta-chip">${renderIcon("Globe", { size: 13 })} ${escapeHtml(personal_info.relocation)}</span>`
+      : "",
+    personal_info.email
+      ? `<span class="kjc-profile-meta-chip">${renderIcon("User", { size: 13 })} ${escapeHtml(personal_info.email)}</span>`
+      : "",
+    personal_info.phone
+      ? `<span class="kjc-profile-meta-chip">${escapeHtml(personal_info.phone)}</span>`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("");
+
+  const meterNote = completeness.isComplete
+    ? integrity_status
+    : `Missing: ${completeness.missing.join(", ")}`;
 
   container.innerHTML = `
-    <!-- Hero / Profile Header -->
-    <div class="kjc-profile-hero">
-      <div>
-        <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-          <h1 class="kjc-profile-name" style="margin: 0;">${escapeHtml(personal_info.name || "Candidate Profile")}</h1>
+    <header class="kjc-profile-hero">
+      <div class="kjc-profile-hero-main">
+        <span class="kjc-eyebrow">Candidate profile</span>
+        <div class="kjc-profile-title-row">
+          <h1 class="kjc-profile-name">${escapeHtml(personal_info.name || "Candidate Profile")}</h1>
           <button type="button" id="kjc-reupload-btn" class="kjc-btn kjc-btn-sm">
-            Update / Re-analyze CV
+            ${renderIcon("RefreshCw", { size: 13 })} Update / Re-analyze CV
           </button>
         </div>
         <div class="kjc-profile-target">${escapeHtml(targetTitlesText)}</div>
-        <div style="font-size: 0.88rem; color: var(--text-secondary); margin-top: 0.5rem; display: flex; gap: 1rem; flex-wrap: wrap;">
-          ${personal_info.location ? `<span>${escapeHtml(personal_info.location)}</span>` : ""}
-          <span>${escapeHtml(personal_info.relocation || "Ready to relocate")}</span>
-          ${personal_info.email ? `<span>${escapeHtml(personal_info.email)}</span>` : ""}
-          ${personal_info.phone ? `<span>${escapeHtml(personal_info.phone)}</span>` : ""}
-        </div>
+        ${metaChips ? `<div class="kjc-profile-meta">${metaChips}</div>` : ""}
       </div>
 
       <div class="kjc-profile-meter-box">
-        <div style="display: flex; justify-content: space-between; font-size: 0.82rem; font-weight: 600;">
-          <span style="color: var(--accent-success);">Profile Status</span>
-          <span style="color: var(--accent-success);">${hasProfile ? "100% Active" : "Pending CV"}</span>
+        <div class="kjc-profile-meter-top">
+          <span>Profile completeness</span>
+          <strong>${hasProfile ? `${percent}%` : "Pending CV"}</strong>
         </div>
-        <div class="kjc-meter-track">
-          <div class="kjc-meter-fill" style="width: ${hasProfile ? '100%' : '15%'};"></div>
+        <div class="kjc-meter-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${hasProfile ? percent : 0}" aria-label="Profile completeness">
+          <div class="kjc-meter-fill" style="width: ${percent}%;"></div>
         </div>
-        <div style="font-size: 0.75rem; color: var(--text-muted); line-height: 1.35;">
-          ${escapeHtml(integrity_status || "Verified profile facts")}
+        <div class="kjc-profile-meter-note ${completeness.isComplete ? "is-complete" : ""}">
+          ${escapeHtml(`${completeness.completed}/${completeness.total} sections · ${meterNote}`)}
         </div>
       </div>
-    </div>
+    </header>
 
-    <!-- Discovery & Matching Dynamic Filter Rules -->
-    <div id="kjc-filter-rules-slot"></div>
-
-    <!-- Discovery Automation & Cron Schedule Status -->
-    <div id="kjc-cron-schedule-slot" style="margin-top: 1.25rem;">
-      <section class="kjc-dash-section">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
-          <div>
-            <div class="kjc-section-title" style="margin-bottom: 0.25rem; display: flex; align-items: center; gap: 0.5rem;">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              Automated Job Discovery &amp; Regular Scraping (Cron)
-            </div>
-            <div style="font-size: 0.82rem; color: var(--text-muted);">
-              Runs automated daily morning scrape (07:00 UTC) across active portals with Gemini AI match scoring.
-            </div>
-          </div>
-          <button type="button" id="kjc-open-scraper-from-profile" class="kjc-btn kjc-btn-primary">
-            Configure Scraper &amp; Cron Schedule
+    <div class="kjc-profile-tabs" role="tablist" aria-label="Candidate profile sections">
+      ${PROFILE_TABS.map(
+        (tab, index) => `
+          <button
+            type="button"
+            class="kjc-profile-tab${index === 0 ? " active" : ""}"
+            id="kjc-profile-tab-${tab.id}"
+            role="tab"
+            aria-selected="${index === 0 ? "true" : "false"}"
+            aria-controls="kjc-profile-panel-${tab.id}"
+            tabindex="${index === 0 ? "0" : "-1"}"
+            data-profile-tab="${tab.id}"
+          >
+            ${renderIcon(tab.icon, { size: 14 })}
+            <span>${tab.label}</span>
           </button>
+        `
+      ).join("")}
+    </div>
+
+    <section class="kjc-profile-panel" id="kjc-profile-panel-profile" role="tabpanel" aria-labelledby="kjc-profile-tab-profile">
+      <div class="kjc-profile-grid">
+        <div class="kjc-profile-col">
+          <section class="kjc-dash-section" id="kjc-experience-section">
+            <div class="kjc-section-title">${renderIcon("Briefcase", { size: 16 })} Experience</div>
+            ${renderExperience(experience)}
+          </section>
+          <section class="kjc-dash-section" id="kjc-education-section">
+            <div class="kjc-section-title">${renderIcon("Landmark", { size: 16 })} Education</div>
+            ${renderEducation(education)}
+          </section>
         </div>
-      </section>
-    </div>
-
-    <!-- AI Keys Management (BYOK) -->
-    <div id="kjc-ai-keys-slot"></div>
-
-    <!-- Main Grid: Timeline + Skills + AI Copilot -->
-    <div class="kjc-profile-grid">
-      <!-- Left Column: Work History & Education -->
-      <div style="display: flex; flex-direction: column; gap: 1.5rem;">
-        <!-- Education -->
-        <section class="kjc-dash-section">
-          <div class="kjc-section-title">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
-            Education &amp; Academic Background
-          </div>
-          <div style="display: flex; flex-direction: column; gap: 1rem;">
-            ${(education && education.length > 0)
-              ? education
-                  .map(
-                    (edu: any) => {
-                      const degree = edu.degree || "Degree";
-                      const uni = edu.university || edu.institution || "";
-                      const year = edu.graduation_year || edu.period || "";
-                      const details = edu.details || edu.thesis || (Array.isArray(edu.coursework_highlights) ? edu.coursework_highlights.join(" • ") : "");
-                      return `
-                  <div style="background: var(--bg-elevated); padding: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                      <span style="font-weight: 600; color: var(--text-primary);">${escapeHtml(degree)}</span>
-                      <span style="font-size: 0.8rem; color: var(--accent-brass); font-weight: 600;">${escapeHtml(year)}</span>
-                    </div>
-                    ${uni ? `<div style="font-size: 0.85rem; color: var(--accent-primary); margin-top: 2px;">${escapeHtml(uni)}</div>` : ""}
-                    ${details ? `<div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 6px; line-height: 1.4;">${escapeHtml(details)}</div>` : ""}
-                  </div>
-                `;
-                    }
-                  )
-                  .join("")
-              : `
-                  <div style="padding: 1.25rem; text-align: center; color: var(--text-muted); font-size: 0.85rem; background: var(--bg-elevated); border: 1px dashed var(--border-color); border-radius: var(--radius-sm);">
-                    No formal education entries extracted yet. Upload a CV to populate academic background.
-                  </div>
-                `}
-          </div>
-        </section>
-
-        <!-- Experience Timeline (Zero hardcoded Toyanath fallback) -->
-        <section class="kjc-dash-section">
-          <div class="kjc-section-title">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-            Verified Experience History
-          </div>
-          <div style="padding-top: 0.5rem;">
-            ${(experience && experience.length > 0)
-              ? experience
-                  .map(
-                    (exp: any, idx) => {
-                      const role = exp.role || exp.title || exp.position || "Professional Experience";
-                      const company = exp.company || exp.employer || exp.organization || "";
-                      const period = exp.period || exp.dates || "";
-                      let desc = exp.description || "";
-                      if (!desc && exp.responsibilities) {
-                        desc = Array.isArray(exp.responsibilities) ? exp.responsibilities.join(" • ") : String(exp.responsibilities);
-                      }
-                      const meta = [company, period].filter(Boolean).join(" • ");
-                      return `
-                  <div class="kjc-timeline-item" ${idx === experience.length - 1 ? 'style="border-left-color: transparent;"' : ''}>
-                    <div class="kjc-timeline-title">${escapeHtml(role)}</div>
-                    ${meta ? `<div class="kjc-timeline-meta">${escapeHtml(meta)}</div>` : ""}
-                    ${desc ? `
-                    <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.45; margin-top: 4px;">
-                      ${escapeHtml(desc)}
-                    </p>` : ""}
-                  </div>
-                `;
-                    }
-                  )
-                  .join("")
-              : `
-                  <div style="padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: 0.85rem; background: var(--bg-elevated); border: 1px dashed var(--border-color); border-radius: var(--radius-sm);">
-                    No work experience history recorded yet. Upload a resume to automatically extract verified work history.
-                  </div>
-                `}
-          </div>
-        </section>
-
-        <!-- Technical Projects -->
-        <section class="kjc-dash-section">
-          <div class="kjc-section-title">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
-            Technical Projects
-          </div>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.85rem;">
-            ${(projects && projects.length > 0)
-              ? projects
-                  .map(
-                    (p) => `
-                  <div style="background: var(--bg-elevated); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 1rem; display: flex; flex-direction: column; gap: 0.4rem;">
-                    <div style="font-weight: 600; color: var(--text-primary); font-size: 0.95rem;">${escapeHtml(p.name)}</div>
-                    ${p.repo ? `<a href="https://${escapeHtml(p.repo)}" target="_blank" rel="noopener" style="font-size: 0.78rem; color: var(--accent-primary); text-decoration: none;">${escapeHtml(p.repo)} ↗</a>` : ""}
-                    <p style="font-size: 0.8rem; color: var(--text-secondary); line-height: 1.4; margin-top: 4px;">${escapeHtml(p.description || "")}</p>
-                  </div>
-                `
-                  )
-                  .join("")
-              : `
-                  <div style="padding: 1.25rem; text-align: center; color: var(--text-muted); font-size: 0.85rem; background: var(--bg-elevated); border: 1px dashed var(--border-color); border-radius: var(--radius-sm); grid-column: 1 / -1;">
-                    No highlighted projects registered yet.
-                  </div>
-                `}
-          </div>
-        </section>
+        <div class="kjc-profile-col">
+          <section class="kjc-dash-section" id="kjc-skills-section">
+            <div class="kjc-section-title">${renderIcon("Zap", { size: 16 })} Skills &amp; competencies</div>
+            <div class="kjc-skills-list">${renderSkills(skills)}</div>
+          </section>
+          <section class="kjc-dash-section" id="kjc-projects-section">
+            <div class="kjc-section-title">${renderIcon("FolderArchive", { size: 16 })} Technical projects</div>
+            ${renderProjects(projects)}
+          </section>
+          <section class="kjc-dash-section kjc-guardrails" aria-label="Integrity guardrails">
+            <div class="kjc-section-title">${renderIcon("Lock", { size: 16 })} Integrity guardrails</div>
+            <p class="kjc-guardrails-text">Every CV and application uses only verified facts from this profile. No invented tools and no inflated seniority.</p>
+          </section>
+        </div>
       </div>
+    </section>
 
-      <!-- Right Column: AI Career Copilot + Skills + Documents -->
-      <div style="display: flex; flex-direction: column; gap: 1.5rem;">
-        <!-- AI Career Copilot Dialog (Placed Prominently) -->
-        <div id="kjc-copilot-slot"></div>
-
-        <!-- Credential & Supplementary Documents -->
-        <section class="kjc-dash-section" id="kjc-docs-section">
-          <div class="kjc-section-title">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-            Candidate Documents (ATS Auto-Upload)
-          </div>
-          <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.75rem;">
-            Official certificates automatically uploaded to Personio, Greenhouse, and Ashby portals.
-          </div>
-          <div id="kjc-docs-list" style="display: flex; flex-direction: column; gap: 0.75rem;">
-            <div style="color: var(--text-muted); font-size: 0.85rem;">Loading documents...</div>
-          </div>
-        </section>
-
-        <!-- Skills Taxonomy -->
-        <section class="kjc-dash-section">
-          <div class="kjc-section-title">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-            Skills &amp; Competencies
-          </div>
-
-          <div style="display: flex; flex-direction: column; gap: 0.75rem;">
-            ${skills && Object.keys(skills).length > 0
-              ? Object.entries(skills)
-                  .map(([cat, skList]) => {
-                    const arr = Array.isArray(skList) ? skList : String(skList).split(", ");
-                    return `
-                    <div class="kjc-skill-category">
-                      <div class="kjc-skill-category-title">${escapeHtml(cat.replace(/_/g, " "))}</div>
-                      <div class="kjc-skill-pills">
-                        ${arr.map((s) => `<span class="kjc-skill-pill">${escapeHtml(String(s).trim())}</span>`).join("")}
-                      </div>
-                    </div>
-                  `;
-                  })
-                  .join("")
-              : `
-                  <div style="padding: 1rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">
-                    No skill taxonomy detected yet.
-                  </div>
-                `}
-          </div>
-        </section>
-
-        <!-- Honesty Contract Notice -->
-        <section class="kjc-dash-section" style="border-color: rgba(91, 139, 239, 0.3); background: rgba(91, 139, 239, 0.03);">
-          <div style="font-weight: 600; font-size: 0.95rem; color: var(--accent-primary); display: flex; align-items: center; gap: 6px;">
-            <span></span> Integrity Guardrails
-          </div>
-          <div style="font-size: 0.82rem; color: var(--text-secondary); line-height: 1.5;">
-            Every CV and application generated by this platform strictly adheres to verified facts. Zero hallucinated tools, zero inflated seniorities.
-          </div>
-        </section>
+    <section class="kjc-profile-panel" id="kjc-profile-panel-matching" role="tabpanel" aria-labelledby="kjc-profile-tab-matching" hidden>
+      <div class="kjc-profile-grid kjc-profile-grid--matching">
+        <div class="kjc-profile-col">
+          <div id="kjc-filter-rules-slot"></div>
+        </div>
+        <div class="kjc-profile-col">
+          <div id="kjc-copilot-slot"></div>
+          <section class="kjc-dash-section kjc-automation-note" id="kjc-cron-schedule-slot" aria-label="Automated discovery">
+            <div class="kjc-section-title">${renderIcon("Calendar", { size: 16 })} Automated discovery</div>
+            <p class="kjc-section-desc">One automated scrape runs each day at 07:00 UTC on the server. New jobs are then scored with AI. An administrator manages this schedule.</p>
+            <p class="kjc-section-desc">Need fresh roles now? Run discovery or matching on demand.</p>
+            <button type="button" id="kjc-open-scraper-from-profile" class="kjc-btn">
+              ${renderIcon("Play", { size: 13 })} Open Job Scraper
+            </button>
+          </section>
+        </div>
       </div>
-    </div>
+    </section>
+
+    <section class="kjc-profile-panel" id="kjc-profile-panel-ai" role="tabpanel" aria-labelledby="kjc-profile-tab-ai" hidden>
+      <div class="kjc-profile-grid kjc-profile-grid--ai">
+        <div class="kjc-profile-col">
+          <div id="kjc-ai-keys-slot"></div>
+        </div>
+        <div class="kjc-profile-col">
+          <section class="kjc-dash-section" id="kjc-docs-section">
+            <div class="kjc-section-title">${renderIcon("FileText", { size: 16 })} Candidate documents <span class="kjc-section-hint">ATS auto-upload</span></div>
+            <p class="kjc-section-desc">Official certificates and PDFs are uploaded to Personio, Greenhouse and Ashby portals.</p>
+            <div id="kjc-docs-status" class="kjc-docs-status" role="status" hidden></div>
+            <div id="kjc-docs-list" class="kjc-docs-list">
+              <div class="kjc-muted-note">Loading documents…</div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
   `;
 
-  // Mount AI Copilot in slot
+  // Tab switching: all panels stay mounted so data loads once and state is kept.
+  const tabs = Array.from(container.querySelectorAll<HTMLButtonElement>(".kjc-profile-tab"));
+  const panels = Array.from(container.querySelectorAll<HTMLElement>(".kjc-profile-panel"));
+
+  const activateTab = (tabId: string, focus = false) => {
+    tabs.forEach((tab) => {
+      const isActive = tab.dataset.profileTab === tabId;
+      tab.classList.toggle("active", isActive);
+      tab.setAttribute("aria-selected", String(isActive));
+      tab.tabIndex = isActive ? 0 : -1;
+      if (isActive && focus) tab.focus();
+    });
+    panels.forEach((panel) => {
+      panel.hidden = panel.id !== `kjc-profile-panel-${tabId}`;
+    });
+  };
+
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => activateTab(tab.dataset.profileTab || "profile"));
+    tab.addEventListener("keydown", (e) => {
+      let nextIndex = index;
+      if (e.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+      else if (e.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
+      else if (e.key === "Home") nextIndex = 0;
+      else if (e.key === "End") nextIndex = tabs.length - 1;
+      else return;
+      e.preventDefault();
+      activateTab(tabs[nextIndex].dataset.profileTab || "profile", true);
+    });
+  });
+
+  // Mount sub-widgets once, regardless of the active tab.
   const copilotSlot = container.querySelector<HTMLElement>("#kjc-copilot-slot");
   if (copilotSlot) {
     mountAiCopilotDialog(copilotSlot, { profile, recommendations });
   }
 
-  // Wire up Re-upload button
   const reuploadBtn = container.querySelector<HTMLButtonElement>("#kjc-reupload-btn");
   if (reuploadBtn) {
     reuploadBtn.addEventListener("click", () => {
       container.innerHTML = "";
       mountResumeUploader(container, {
         title: "Re-analyze Candidate Resume",
-        subtitle: "Upload a fresh PDF resume to re-extract your engineering timeline and update your job scraping recommendations.",
+        subtitle: "Upload a fresh PDF resume to re-extract your work history and update your matching preferences.",
         onSuccess: (newProfile, newRecs) => {
           renderProfile(container, newProfile, newRecs);
         },
@@ -317,7 +436,6 @@ export function renderProfile(
     });
   }
 
-  // Wire up Scraper & Cron settings button
   const openScraperBtn = container.querySelector<HTMLButtonElement>("#kjc-open-scraper-from-profile");
   if (openScraperBtn) {
     openScraperBtn.addEventListener("click", () => {
@@ -335,7 +453,7 @@ export function renderProfile(
 
   const aiKeysSlot = container.querySelector<HTMLElement>("#kjc-ai-keys-slot");
   if (aiKeysSlot) {
-    renderAiKeysManager(aiKeysSlot);
+    void renderAiKeysManager(aiKeysSlot);
   }
 }
 
@@ -368,13 +486,14 @@ export function setupFilterRulesEditor(
     return createEditor(initialRules, true);
   }
 
-  api.getFilterRules()
+  api
+    .getFilterRules()
     .then((rules) => {
       const isAutoTuned = Boolean(rules.discipline && rules.discipline !== "General Engineering");
       createEditor(rules, isAutoTuned);
     })
     .catch((err) => {
-      slot.innerHTML = `<div style="color: var(--accent-danger); font-size: 0.85rem;">Could not load filter rules: ${escapeHtml(err instanceof Error ? err.message : String(err))}</div>`;
+      slot.innerHTML = `<div class="kjc-dash-section kjc-inline-error" role="alert">Could not load filter rules: ${escapeHtml(err instanceof Error ? err.message : String(err))}</div>`;
     });
 
   return activeEditor;
@@ -382,63 +501,65 @@ export function setupFilterRulesEditor(
 
 async function setupDocumentsManager(container: HTMLElement): Promise<void> {
   const listEl = container.querySelector<HTMLElement>("#kjc-docs-list");
+  const statusEl = container.querySelector<HTMLElement>("#kjc-docs-status");
   if (!listEl) return;
 
-  async function refresh() {
+  function setStatus(message: string, isError = false): void {
+    if (!statusEl) return;
+    statusEl.hidden = !message;
+    statusEl.textContent = message;
+    statusEl.classList.toggle("is-error", isError);
+  }
+
+  async function refresh(): Promise<void> {
     try {
       const res = await api.listDocuments();
       renderDocsList(res.documents);
     } catch (e) {
-      if (listEl) listEl.innerHTML = `<div style="color: var(--accent-danger); font-size: 0.85rem;">Failed to load documents: ${escapeHtml(e instanceof Error ? e.message : String(e))}</div>`;
+      if (listEl) {
+        listEl.innerHTML = `<div class="kjc-inline-error" role="alert">Failed to load documents: ${escapeHtml(e instanceof Error ? e.message : String(e))}</div>`;
+      }
     }
   }
 
-  function renderDocsList(docs: any[]) {
+  function renderDocsList(docs: any[]): void {
     if (!listEl) return;
-    listEl.innerHTML = docs.map((doc) => `
-      <div style="background: var(--bg-elevated); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.85rem; display: flex; flex-direction: column; gap: 0.5rem;">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem;">
-          <div>
-            <div style="font-weight: 600; font-size: 0.9rem; color: var(--text-primary);">${escapeHtml(doc.title)}</div>
-            <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">${escapeHtml(doc.description)}</div>
+    if (!docs || docs.length === 0) {
+      listEl.innerHTML = `<div class="kjc-profile-empty">No documents yet. Upload certificates or a CV to reuse them in applications.</div>`;
+      return;
+    }
+    listEl.innerHTML = docs
+      .map(
+        (doc) => `
+        <div class="kjc-doc-card">
+          <div class="kjc-doc-main">
+            <div class="kjc-doc-title">${escapeHtml(doc.title)}</div>
+            <div class="kjc-doc-desc">${escapeHtml(doc.description)}</div>
           </div>
-          <span style="font-size: 0.72rem; padding: 2px 8px; border-radius: 12px; font-weight: 600; white-space: nowrap; ${doc.exists ? 'background: rgba(16, 185, 129, 0.15); color: var(--accent-success);' : 'background: rgba(148, 163, 184, 0.15); color: var(--text-muted);'}">
-            ${doc.exists ? `✓ ${doc.size_human}` : 'Not uploaded'}
+          <span class="kjc-doc-status ${doc.exists ? "is-ready" : "is-missing"}">
+            ${doc.exists ? `${renderIcon("Check", { size: 12 })} ${escapeHtml(doc.size_human)}` : "Not uploaded"}
           </span>
+          <div class="kjc-doc-actions">
+            ${
+              doc.exists && doc.download_url
+                ? `<a href="${escapeHtml(doc.download_url)}" target="_blank" rel="noopener" class="kjc-btn kjc-btn-sm">${renderIcon("Eye", { size: 13 })} View PDF</a>`
+                : `<span class="kjc-doc-unavailable">${renderIcon("Eye", { size: 13 })} No PDF yet</span>`
+            }
+            <label tabindex="0" role="button" aria-label="${doc.exists ? "Replace PDF for " + escapeHtml(doc.title) : "Upload PDF for " + escapeHtml(doc.title)}" class="kjc-btn kjc-btn-sm kjc-doc-file-label">
+              <span>${doc.exists ? `${renderIcon("RefreshCw", { size: 13 })} Replace PDF` : `${renderIcon("Upload", { size: 13 })} Upload PDF`}</span>
+              <input type="file" accept=".pdf" data-category="${escapeHtml(doc.key)}" class="kjc-doc-file-input" tabindex="-1" hidden>
+            </label>
+            ${
+              doc.exists
+                ? `<button type="button" class="kjc-btn kjc-btn-sm kjc-btn-danger kjc-doc-delete-btn" data-category="${escapeHtml(doc.key)}" data-title="${escapeHtml(doc.title)}">${renderIcon("Trash2", { size: 13 })} Delete</button>`
+                : ""
+            }
+          </div>
         </div>
+      `
+      )
+      .join("");
 
-        <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 4px;">
-          ${doc.exists && doc.download_url ? `
-            <a href="${escapeHtml(doc.download_url)}" target="_blank" rel="noopener" style="font-size: 0.78rem; color: var(--accent-primary); text-decoration: none; padding: 4px 10px; background: rgba(59, 130, 246, 0.1); border-radius: 4px; border: 1px solid rgba(59, 130, 246, 0.2); display: inline-flex; align-items: center; gap: 5px;">
-              ${renderIcon("Eye", { size: 13 })} View PDF
-            </a>
-          ` : `
-            <span style="font-size: 0.78rem; color: var(--text-muted); opacity: 0.5; padding: 4px 10px; background: rgba(148, 163, 184, 0.1); border-radius: 4px; border: 1px solid rgba(148, 163, 184, 0.2); display: inline-flex; align-items: center; gap: 5px; cursor: not-allowed;" title="No CV yet">
-              ${renderIcon("Eye", { size: 13 })} No PDF yet
-            </span>
-          `}
-
-          <label tabindex="0" role="button" aria-label="${doc.exists ? 'Replace PDF for ' + escapeHtml(doc.title) : 'Upload PDF for ' + escapeHtml(doc.title)}" class="kjc-doc-file-label" style="font-size: 0.78rem; cursor: pointer; padding: 4px 10px; background: var(--bg-card); border-radius: 4px; border: 1px solid var(--border-color); color: var(--text-secondary); display: inline-flex; align-items: center; gap: 5px;">
-            <span>${doc.exists ? `${renderIcon("RefreshCw", { size: 13 })} Replace PDF` : `${renderIcon("Upload", { size: 13 })} Upload PDF`}</span>
-            <input type="file" accept=".pdf" data-category="${escapeHtml(doc.key)}" style="position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none;" class="kjc-doc-file-input" tabindex="-1">
-          </label>
-
-          ${doc.exists ? `
-            <button
-              type="button"
-              class="kjc-doc-delete-btn"
-              data-category="${escapeHtml(doc.key)}"
-              data-title="${escapeHtml(doc.title)}"
-              style="font-size: 0.78rem; cursor: pointer; padding: 4px 10px; background: rgba(239, 68, 68, 0.1); border-radius: 4px; border: 1px solid rgba(239, 68, 68, 0.25); color: var(--accent-danger); display: inline-flex; align-items: center; gap: 5px;"
-            >
-              ${renderIcon("Trash2", { size: 13 })} Delete
-            </button>
-          ` : ''}
-        </div>
-      </div>
-    `).join("");
-
-    // Wire up delete listeners
     listEl.querySelectorAll<HTMLButtonElement>(".kjc-doc-delete-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const category = btn.getAttribute("data-category");
@@ -447,63 +568,55 @@ async function setupDocumentsManager(container: HTMLElement): Promise<void> {
         if (!confirm(`Are you sure you want to delete ${title}?`)) return;
 
         btn.disabled = true;
-        btn.textContent = "⏳ Deleting...";
+        btn.textContent = "Deleting…";
         try {
           await api.deleteDocument(category);
+          setStatus(`${title} deleted.`);
           await refresh();
         } catch (err) {
-          alert(`Failed to delete document: ${String(err)}`);
+          setStatus(`Failed to delete document: ${err instanceof Error ? err.message : String(err)}`, true);
           btn.disabled = false;
           btn.textContent = "Delete";
         }
       });
     });
 
-    // Wire up keyboard accessibility for label buttons
-    listEl.querySelectorAll<HTMLLabelElement>(".kjc-doc-file-label").forEach((lbl) => {
-      lbl.addEventListener("keydown", (e) => {
+    listEl.querySelectorAll<HTMLLabelElement>(".kjc-doc-file-label").forEach((label) => {
+      label.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          lbl.querySelector<HTMLInputElement>(".kjc-doc-file-input")?.click();
+          label.querySelector<HTMLInputElement>(".kjc-doc-file-input")?.click();
         }
       });
     });
 
-    // Wire up upload listeners
-    listEl.querySelectorAll<HTMLInputElement>(".kjc-doc-file-input").forEach((inp) => {
-      inp.addEventListener("change", async () => {
-        const file = inp.files?.[0];
-        const category = inp.getAttribute("data-category");
+    listEl.querySelectorAll<HTMLInputElement>(".kjc-doc-file-input").forEach((input) => {
+      input.addEventListener("change", async () => {
+        const file = input.files?.[0];
+        const category = input.getAttribute("data-category");
         if (!file || !category) return;
 
         if (!file.name.toLowerCase().endsWith(".pdf")) {
-          alert("Only PDF files are supported.");
+          setStatus("Only PDF files are supported.", true);
           return;
         }
 
-        const parentCard = inp.closest("div");
-        if (parentCard) parentCard.style.opacity = "0.5";
-
+        const card = input.closest(".kjc-doc-card");
+        card?.classList.add("is-busy");
+        setStatus(`Uploading ${file.name}…`);
         try {
-          const reader = new FileReader();
-          reader.onload = async () => {
-            try {
-              const b64 = reader.result as string;
-              await api.uploadDocument(category, file.name, b64);
-              await refresh();
-            } catch (upErr) {
-              alert(`Upload failed: ${String(upErr)}`);
-              if (parentCard) parentCard.style.opacity = "1";
-            }
-          };
-          reader.onerror = () => {
-            alert("Failed to read file.");
-            if (parentCard) parentCard.style.opacity = "1";
-          };
-          reader.readAsDataURL(file);
+          const b64 = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result as string);
+            reader.onerror = () => reject(new Error("Failed to read file."));
+            reader.readAsDataURL(file);
+          });
+          await api.uploadDocument(category, file.name, b64);
+          setStatus(`${file.name} uploaded.`);
+          await refresh();
         } catch (err) {
-          alert(`Upload failed: ${String(err)}`);
-          if (parentCard) parentCard.style.opacity = "1";
+          setStatus(`Upload failed: ${err instanceof Error ? err.message : String(err)}`, true);
+          card?.classList.remove("is-busy");
         }
       });
     });

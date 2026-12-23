@@ -1,6 +1,6 @@
 import { getTheme, toggleTheme } from "./theme";
 import { openExtensionInstallModal } from "../views/common/extensionInstallModal";
-import { renderIcon } from "./icons";
+import { renderIcon, type IconName } from "./icons";
 
 export type AppViewMode =
   | "overview"
@@ -44,14 +44,15 @@ export interface ShellHandle {
 const WORKSPACES: Array<{
   id: "overview" | "opportunities" | "applications" | "scraper" | "profile" | "system";
   label: string;
+  icon: IconName;
   adminOnly?: boolean;
 }> = [
-  { id: "overview", label: "Overview" },
-  { id: "opportunities", label: "Opportunities" },
-  { id: "applications", label: "Applications" },
-  { id: "scraper", label: "Job Scraper" },
-  { id: "profile", label: "Profile" },
-  { id: "system", label: "System", adminOnly: true },
+  { id: "overview", label: "Overview", icon: "Target" },
+  { id: "opportunities", label: "Opportunities", icon: "Briefcase" },
+  { id: "applications", label: "Applications", icon: "FolderArchive" },
+  { id: "scraper", label: "Job Scraper", icon: "Terminal" },
+  { id: "profile", label: "Profile", icon: "User" },
+  { id: "system", label: "System", icon: "Lock", adminOnly: true },
 ];
 
 export function mountAppShell(root: HTMLElement, opts: ShellOptions): ShellHandle {
@@ -72,7 +73,8 @@ export function mountAppShell(root: HTMLElement, opts: ShellOptions): ShellHandl
         class="kjc-nav-tab${current === item.id ? " active" : ""}"
         data-view="${item.id}"${current === item.id ? ' aria-current="page"' : ""}
       >
-        ${item.label}
+        <span class="kjc-nav-icon" aria-hidden="true">${renderIcon(item.icon, { size: 15 })}</span>
+        <span class="kjc-nav-label">${item.label}</span>
       </button>
     `
       )
@@ -209,8 +211,31 @@ export function mountAppShell(root: HTMLElement, opts: ShellOptions): ShellHandl
     opts.onNavigate("overview");
   });
 
-  mobileMenuBtn.addEventListener("click", () => {
-    mobileMenu.classList.toggle("hidden");
+  const closeMobileMenu = () => {
+    mobileMenu.classList.add("hidden");
+    mobileMenuBtn.setAttribute("aria-expanded", "false");
+  };
+
+  mobileMenuBtn.setAttribute("aria-expanded", "false");
+  mobileMenuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isHidden = mobileMenu.classList.toggle("hidden");
+    mobileMenuBtn.setAttribute("aria-expanded", String(!isHidden));
+  });
+
+  document.addEventListener("click", (e) => {
+    if (mobileMenu.classList.contains("hidden")) return;
+    const target = e.target as Node | null;
+    if (target && !mobileMenu.contains(target) && !mobileMenuBtn.contains(target)) {
+      closeMobileMenu();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !mobileMenu.classList.contains("hidden")) {
+      closeMobileMenu();
+      mobileMenuBtn.focus();
+    }
   });
 
   cmdkBtn?.addEventListener("click", () => opts.onOpenPalette());

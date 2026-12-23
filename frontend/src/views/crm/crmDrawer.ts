@@ -112,7 +112,7 @@ export function createCrmDrawer(): CrmDrawer {
       const existing = String(record.description ?? "").trim();
       const isPrepared = !record.status || record.status.toLowerCase() === "prepared" || record.status.toLowerCase() === "draft";
       const submitActionBtn = isPrepared
-        ? `<button type="button" class="kjc-btn kjc-btn-primary" data-role="submit-app" style="background:var(--accent-success, #10b981);font-weight:600;">Submit Application</button>`
+        ? `<button type="button" class="kjc-btn kjc-btn-primary" data-role="submit-app">Submit Application</button>`
         : `<button type="button" class="kjc-btn" data-role="submit-app">Re-Submit / Log Send</button>`;
 
       const hasFiles = Boolean(record.cv_pdf_path || record.cover_pdf_path);
@@ -134,27 +134,27 @@ export function createCrmDrawer(): CrmDrawer {
           : "";
 
       const pkgBtn = hasFiles && pkgZipUrl
-        ? `<a class="kjc-btn kjc-btn-primary" id="kcd-download-bundle" href="${pkgZipUrl}" download style="background:var(--accent-primary, #3b82f6);color:#fff;font-weight:600;display:inline-flex;align-items:center;gap:6px;">${renderIcon("FolderDown", { size: 15 })} Download Package (ZIP)</a>`
+        ? `<a class="kjc-btn kjc-btn-primary" id="kcd-download-bundle" href="${pkgZipUrl}" download>${renderIcon("FolderDown", { size: 15 })} Download Package (ZIP)</a>`
         : "";
 
       const cvLink = cvDownloadUrl
-        ? `<a class="kjc-btn" href="${cvDownloadUrl}" download title="Download CV PDF" style="display:inline-flex;align-items:center;gap:6px;">${renderIcon("FileDown", { size: 14 })} Download CV</a>`
+        ? `<a class="kjc-btn" href="${cvDownloadUrl}" download title="Download CV PDF">${renderIcon("FileDown", { size: 14 })} Download CV</a>`
         : "";
       const clLink = clDownloadUrl
-        ? `<a class="kjc-btn" href="${clDownloadUrl}" download title="Download Cover Letter PDF" style="display:inline-flex;align-items:center;gap:6px;">${renderIcon("FileDown", { size: 14 })} Download Cover</a>`
+        ? `<a class="kjc-btn" href="${clDownloadUrl}" download title="Download Cover Letter PDF">${renderIcon("FileDown", { size: 14 })} Download Cover</a>`
         : "";
       const jobUrlLink = record.job_url
-        ? `<a class="kjc-btn" href="${escapeHtml(record.job_url)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;">Open Portal ${renderIcon("ExternalLink", { size: 13 })}</a>`
+        ? `<a class="kjc-btn" href="${escapeHtml(record.job_url)}" target="_blank" rel="noopener noreferrer">Open Portal ${renderIcon("ExternalLink", { size: 13 })}</a>`
         : "";
 
       bodyEl.innerHTML = `
-        <div class="kjc-modal-action-bar" style="gap:8px;flex-wrap:wrap;">
+        <div class="kjc-modal-action-bar kjc-crm-drawer-actions">
           ${submitActionBtn}
           ${pkgBtn}
           <button type="button" class="kjc-btn" data-role="email">Draft Recruiter Email</button>
           ${cvLink}
           ${clLink}
-          <button type="button" class="kjc-btn" data-role="generate" style="display:inline-flex;align-items:center;gap:6px;">${renderIcon("Zap", { size: 14 })} Re-Generate Files</button>
+          <button type="button" class="kjc-btn" data-role="generate">${renderIcon("Zap", { size: 14 })} Re-Generate Files</button>
           ${jobUrlLink}
           <button type="button" class="kjc-btn" data-role="copy-desc" ${existing ? "" : "disabled"}>
             ${existing ? "Copy Description" : "Loading..."}
@@ -162,11 +162,10 @@ export function createCrmDrawer(): CrmDrawer {
         </div>
 
         <div class="kjc-modal-card kjc-copilot-card">
-          <div class="kjc-card-title" style="display:flex;align-items:center;justify-content:space-between;">
-            <div style="display:flex;align-items:center;gap:6px;">
-              <span style="font-size:16px;"></span>
+          <div class="kjc-card-title kjc-crm-copilot-head">
+            <div class="kjc-crm-copilot-title">
               <strong>Application Form Copilot</strong>
-              <span class="kjc-badge" style="font-size:10px;text-transform:uppercase;background:rgba(37,99,235,0.12);color:var(--accent-primary,#2563eb);padding:2px 6px;border-radius:4px;font-weight:600;">AI Assistant</span>
+              <span class="kjc-badge kjc-crm-ai-badge">AI Assistant</span>
             </div>
           </div>
           <p class="kjc-copilot-subtitle">Paste questions from the company application portal (e.g. Workday / Greenhouse) to generate concise, tailored 2–4 sentence answers based on your profile & this job.</p>
@@ -180,8 +179,8 @@ export function createCrmDrawer(): CrmDrawer {
 
           <div class="kjc-copilot-input-group">
             <textarea class="kjc-copilot-textarea" data-role="copilot-input" placeholder="Paste application form question here (or click a preset above, press Cmd+Enter to run)..." rows="2"></textarea>
-            <div style="display:flex;justify-content:flex-end;margin-top:6px;">
-              <button type="button" class="kjc-btn kjc-btn-primary sarathi-copilot-send" data-role="copilot-ask" style="display:inline-flex;align-items:center;gap:6px;">
+            <div class="kjc-crm-copilot-send-row">
+              <button type="button" class="kjc-btn kjc-btn-primary sarathi-copilot-send" data-role="copilot-ask">
                 <span>Generate Answer</span>
               </button>
             </div>

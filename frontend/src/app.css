@@ -4659,3 +4659,56 @@ textarea:focus {
   }
 }
 
+
+/* ==========================================================================
+   SHELL POLISH (2026-12) — icon navigation and mobile menu rows
+   ========================================================================== */
+.kjc-nav-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.kjc-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: currentColor;
+  opacity: 0.65;
+  flex-shrink: 0;
+  transition: opacity 140ms ease;
+}
+
+.kjc-nav-tab:hover .kjc-nav-icon,
+.kjc-nav-tab.active .kjc-nav-icon {
+  opacity: 1;
+}
+
+.kjc-mobile-nav .kjc-nav-tab {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.kjc-mobile-menu {
+  box-shadow: var(--shadow-md);
+  padding: 10px 12px;
+}
+
+.kjc-cmdk-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-raised);
+  color: var(--fg-3);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
