@@ -768,22 +768,29 @@ def generate_application(
             with open(meta_path, 'w', encoding='utf-8') as f:
                 json.dump(meta, f, indent=2, ensure_ascii=False)
 
-            # Clean up .tex sources and LaTeX build artifacts after compilation
-            if clean_tex and cv_pdf_path and cover_pdf_path:
+            # Clean up each .tex source and its LaTeX build artifacts independently
+            # once its own PDF exists; keep the .tex of any file whose PDF failed.
+            if clean_tex:
                 try:
                     _ARTIFACT_SUFFIXES = (
                         '.tex', '.aux', '.log', '.out', '.toc',
                         '.synctex.gz', '.fls', '.fdb_latexmk', '.bbl', '.blg',
                     )
-                    for base in (cv_tex_path[:-4], cover_tex_path[:-4]):
+                    cleaned_any = False
+                    for tex_file, pdf_file in ((cv_tex_path, cv_pdf_path), (cover_tex_path, cover_pdf_path)):
+                        if not (pdf_file and os.path.exists(pdf_file)):
+                            continue
+                        base = tex_file[:-4]
                         for suffix in _ARTIFACT_SUFFIXES:
                             artifact = base + suffix
                             if os.path.exists(artifact):
                                 try:
                                     os.remove(artifact)
+                                    cleaned_any = True
                                 except Exception:
                                     pass
-                    logger.info("  ✓ Cleaned up .tex source & build artifacts")
+                    if cleaned_any:
+                        logger.info("  ✓ Cleaned up compiled .tex source & build artifacts")
                 except Exception as ce:
                     logger.warning(f"  Could not clean build artifacts: {ce}")
 
