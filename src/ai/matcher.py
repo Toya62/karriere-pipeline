@@ -57,8 +57,9 @@ Use the supplied profile as the only source of candidate facts. Do not assume qu
 
 1. LANGUAGE GATE:
    - Candidate has: German B2 (active development) and English C1 (fluent).
-   - REJECT as "REJECTED_LANGUAGE" or "REJECTED_NATIVE_EXCLUSIVE" ONLY IF the posting strictly requires "verhandlungssicheres Deutsch", "fließend Deutsch (C1/C2)", "sehr gute/verhandlungssichere Deutschkenntnisse", or "Muttersprachler" WITHOUT English as an alternative.
-   - ACCEPT if the posting asks for "gute Deutschkenntnisse" (B2), "Deutsch B2", or operates in an English-first or international team environment.
+   - REJECT as "REJECTED_LANGUAGE" or "REJECTED_NATIVE_EXCLUSIVE" ONLY IF the posting strictly requires "verhandlungssicheres Deutsch", "fließend Deutsch (C1/C2)", "sehr gute/verhandlungssichere Deutschkenntnisse", "Deutschkenntnisse auf C1-Niveau", or "Muttersprachler" WITHOUT English as an explicit alternative.
+   - "Gute Englischkenntnisse" or an "international team" is a bonus, NOT an alternative to a hard German C1 requirement. Accept English as an alternative only when the posting says English is sufficient/working language or that German is not required.
+   - ACCEPT if the posting asks for "gute Deutschkenntnisse" (B2), "Deutsch B2", or operates in an English-first team where German is not required.
 
 2. SENIORITY & EXPERIENCE GATE:
    - Candidate has: M.Sc. Computer and Systems Engineering (TU Ilmenau) + ~2.5 years combined engineering experience across research and industry.
@@ -315,8 +316,9 @@ Languages: German ({german_level}), English ({english_level})
 
 1. LANGUAGE GATE:
    - Candidate has German ({german_level}) and English ({english_level}).
-   - REJECT as "REJECTED_LANGUAGE" ONLY IF the posting strictly requires a higher German level than {german_level} WITHOUT English as an alternative (if candidate already has C1/C2/Native German, do not reject for German requirements).
-   - ACCEPT if the posting accepts German {german_level} or operates in English.
+   - REJECT as "REJECTED_LANGUAGE" ONLY IF the posting strictly requires a higher German level than {german_level} WITHOUT English as an explicit alternative (if candidate already has C1/C2/Native German, do not reject for German requirements).
+   - "Sehr gute Deutschkenntnisse", "fließende Deutschkenntnisse", "verhandlungssicher" and C1/C2 levels are above B2. A separate mention of "gute Englischkenntnisse" or an "international team" is a bonus, NOT an alternative.
+   - ACCEPT if the posting accepts German {german_level}, explicitly accepts English as working language, or says German is not required.
 
 2. SENIORITY & EXPERIENCE GATE:
    - ACCEPT roles asking for 0–3 years experience, Junior, or Mid-level in the candidate's target discipline.

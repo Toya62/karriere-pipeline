@@ -269,14 +269,12 @@ class UserFilterContext:
         elif isinstance(skills_raw, list):
             extracted_skills.extend(str(v) for v in skills_raw if v)
 
-        arch_kw = (
-            []
-            if (custom_inclusions and archetype.slug == "general_engineering")
-            else archetype.relevance_keywords
-        )
-        relevance_keywords = list(
-            dict.fromkeys((custom_inclusions or []) + extracted_skills + arch_kw)
-        )
+        # Use the CV / filter-skill vocabulary when the profile provides one.
+        # Merging archetype defaults would add skills the candidate never
+        # listed (for example Java or Kafka) and let unrelated jobs pass.
+        explicit_keywords = list(dict.fromkeys((custom_inclusions or []) + extracted_skills))
+        arch_kw = [] if explicit_keywords else archetype.relevance_keywords
+        relevance_keywords = list(dict.fromkeys(explicit_keywords + arch_kw))
 
         # 3. Noise keywords: Universal spam + custom exclusions + archetype forbidden noise
         noise_keywords = list(dict.fromkeys(UNIVERSAL_SPAM_KEYWORDS + (custom_exclusions or []) + archetype.forbidden_noise))
@@ -410,10 +408,15 @@ def filter_job_for_user(job: dict[str, Any], ctx: UserFilterContext) -> tuple[bo
     # 5. Target Title Match (Primary gate)
     title_match = ctx.target_title_pat.search(title)
 
-    # 6. Relevance Match in Description
-    relevance_match = ctx.relevance_pat.search(full_text)
+    # 6. Relevance fallback when the title is not an exact target title:
+    #    the title must name a verified profile skill AND the posting must
+    #    contain at least two distinct verified skill terms. A single generic
+    #    keyword in the description (e.g. "Python nice to have" on a sales ad)
+    #    must not let an unrelated job through.
+    relevance_matches = {m.group(0).lower() for m in ctx.relevance_pat.finditer(full_text)}
+    title_relevance = bool(ctx.relevance_pat.search(title))
 
-    if not title_match and not relevance_match:
+    if not title_match and not (title_relevance and len(relevance_matches) >= 2):
         return False, "rejected: missing target_title and domain relevance"
 
     # 7. Junior/Mid Seniority & Experience Ceiling (evaluated after domain relevance)
@@ -481,9 +484,27 @@ def filter_tenant_language(
     if not is_dach_region(countries):
         return df.copy()
 
-    g_low = str(german_level or "B2").lower()
-    if any(tok in g_low for tok in ("c1", "c2", "native", "muttersprach", "fließend", "fluent", "verhandlungssicher")):
+    if _german_level_allows_all(german_level):
         return df.copy()
 
     return filter_language(df)
+
+
+_CEFR_LEVEL_RE = re.compile(r"\b(a1|a2|b1|b2|c1|c2)\b", re.IGNORECASE)
+
+
+def _german_level_allows_all(german_level: Any) -> bool:
+    """Return True only when the German level is C1/C2 or native.
+
+    Parse the CEFR level first so a label like "B2 (fließend)" is still
+    treated as B2 and does not disable the language gate.
+    """
+    low = str(german_level or "B2").lower()
+    match = _CEFR_LEVEL_RE.search(low)
+    if match:
+        return match.group(1).lower() in ("c1", "c2")
+    return any(
+        tok in low
+        for tok in ("native", "muttersprach", "fließend", "fliessend", "fluent", "verhandlungssicher")
+    )
 
