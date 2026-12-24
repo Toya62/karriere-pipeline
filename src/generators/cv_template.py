@@ -564,7 +564,16 @@ def find_nonconforming_dates(text: str, language: str = "de") -> list[str]:
 _LAYOUT_VIOLATION_PATTERNS = (
     ("table layout", re.compile(r"\\begin\{[^}]*(?:tabular|longtable|tabu|array)[^}]*\}|\\begin\{tabular\*?\}", re.IGNORECASE)),
     ("multi-column layout", re.compile(r"\\begin\{multicols?\*?\}|\\twocolumn\b|\\begin\{minipage\}|\\begin\{multicol\}", re.IGNORECASE)),
-    ("graphics or icons", re.compile(r"\\includegraphics|\\begin\{tikzpicture\}|\\begin\{picture\}|\\fontawesome|\\fa[A-Z][a-zA-Z]*\b|\\icon\b", re.IGNORECASE)),
+    (
+        "graphics or icons",
+        re.compile(
+            r"\\includegraphics|\\begin\{tikzpicture\}|\\begin\{picture\}"
+            r"|\\fontawesome|\\usepackage(?:\[[^\]]*\])?\{fontawesome\d*\}"
+            r"|\\fa(?:Icon|Cloud|Phone|Envelope|Home|User|Github|Linkedin|MapMarker|Globe|Code|Briefcase|GraduationCap|Calendar|Check|Star|Circle|Square|Arrow)\b"
+            r"|\\icon\b",
+            re.IGNORECASE,
+        ),
+    ),
     (
         "white or hidden text",
         re.compile(
@@ -583,11 +592,93 @@ _LAYOUT_VIOLATION_PATTERNS = (
 )
 
 
+def _strip_latex_comments(tex: str) -> str:
+    """Remove unescaped %... comments line by line without disturbing \\%."""
+    cleaned_lines: list[str] = []
+    for line in (tex or "").splitlines():
+        if line.lstrip().startswith("%"):
+            continue
+        cleaned_lines.append(re.sub(r"(?<!\\)%.*$", "", line))
+    return "\n".join(cleaned_lines)
+
+
 def find_layout_violations(tex: str) -> list[str]:
     """Return layout/visibility hazards in CV LaTeX source (empty = clean)."""
+    scannable = _strip_latex_comments(tex)
     violations: list[str] = []
     for label, pattern in _LAYOUT_VIOLATION_PATTERNS:
-        match = pattern.search(tex or "")
+        match = pattern.search(scannable)
         if match:
             violations.append(f"{label}: {match.group(0).strip()[:48]!r}")
     return violations
+
+
+# ---------------------------------------------------------------------------
+# De-slop sanitization & cover-letter cliché detection
+# ---------------------------------------------------------------------------
+
+_INVISIBLE_UNICODE_RE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff]")
+_PROSE_EM_DASH_RE = re.compile(r"\s*\u2014\s*")
+_BANNED_COVER_OPENINGS = (
+    "mit großem interesse",
+    "i am writing to express",
+    "hiermit bewerbe ich mich",
+    "i would like to apply for",
+    "sehr geehrte damen und herren, ich bewerbe mich hiermit",
+)
+_SLOP_BODY_RE = re.compile(
+    r"\b("
+    r"delve|tapestry|testament|elevate|empower|harness|unlock|streamline|revolutionize|"
+    r"leverage|embark|seamless|seamlessly|pivotal|paramount|multifaceted|cutting-edge|"
+    r"meticulous|transformative|ever-evolving|vibrant|myriad|synergy|paradigm|"
+    r"passionate|thrilled|proven track record|results-driven|detail-oriented|team player|"
+    r"hit the ground running|"
+    r"leidenschaftlich|nahtlos|ganzheitlich|zukunftsorientiert|synergien|"
+    r"stets bestrebt|mit begeisterung|überzeugender leistungsnachweis"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def deslop_latex_text(tex: str) -> str:
+    """Strip invisible AI watermarks, ellipsis glyphs, NBSP, curly apostrophes, and prose em-dashes.
+
+    Preserves German quotation marks („...“) and LaTeX structural commands.
+    """
+    if not tex:
+        return tex
+    out = _INVISIBLE_UNICODE_RE.sub("", tex)
+    out = out.replace("\u00a0", " ")
+    out = out.replace("\u2026", "...")
+    out = out.replace("\u2018", "'").replace("\u2019", "'")
+    # Preserve German „...“ quotation pairs; only straighten standalone English curly quotes.
+    if "\u201e" not in out:
+        out = out.replace("\u201c", '"').replace("\u201d", '"')
+    out = _PROSE_EM_DASH_RE.sub(" - ", out)
+    # Fix common German ß corruption in cover letters.
+    out = out.replace("GrüSSen", "Grüßen").replace("groSSem", "großem")
+    return out
+
+
+def find_cover_slop_issues(tex: str) -> list[str]:
+    """Return banned opening phrases, ß corruptions, or AI-slop terms in cover letter LaTeX."""
+    scannable = _strip_latex_comments(tex)
+    # Ignore locked thesis title containing "seamless".
+    scannable_filtered = re.sub(
+        r"a\s+seamless\s+mapping\s+of\s+stream\s+processing",
+        "",
+        scannable,
+        flags=re.IGNORECASE,
+    )
+    low_raw = scannable_filtered.lower()
+    low = scannable_filtered.casefold()
+    issues: list[str] = []
+    for phrase in _BANNED_COVER_OPENINGS:
+        if phrase.casefold() in low:
+            issues.append(f"banned opening: {phrase!r}")
+    if "grüssen" in low_raw or "grüss" in low_raw:
+        issues.append("german spelling: use 'Grüßen' (ß), not 'SS/ss'")
+    slop_hits = sorted({m.group(0).lower() for m in _SLOP_BODY_RE.finditer(scannable_filtered)})
+    if slop_hits:
+        issues.append("ai-slop terms: " + ", ".join(slop_hits[:8]))
+    return issues
