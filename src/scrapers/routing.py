@@ -244,3 +244,30 @@ def normalize_portal_slug(raw: Optional[str]) -> str:
     if "freehire" in p:
         return "freehire"
     return p
+
+
+def build_portal_filter_sql(
+    portal_slug: str,
+    *,
+    alias: str = "j",
+    fallback_sql: str = "",
+    fallback_params: Optional[List[Any]] = None,
+) -> tuple[str, list[Any]]:
+    """Return a SQL predicate and params that match a portal tag.
+
+    The jobs.portal column can hold one label or a combined label such as
+    ``ba, linkedin`` after cross-portal deduplication. Matching checks the tag
+    as a comma-separated token so a combined row appears under every portal
+    view. Rows with portal IS NULL fall back to the URL condition.
+    """
+    slug = normalize_portal_slug(portal_slug) or str(portal_slug or "").strip().lower()
+    normalized_col = f"REPLACE(LOWER(COALESCE({alias}.portal, '')), ' ', '')"
+    tag_sql = f"(',' || {normalized_col} || ',') LIKE ?"
+    params: list[Any] = [f"%,{slug},%"]
+    if fallback_sql:
+        sql = f"({tag_sql} OR ({alias}.portal IS NULL AND {fallback_sql}))"
+        if fallback_params:
+            params.extend(fallback_params)
+    else:
+        sql = tag_sql
+    return sql, params

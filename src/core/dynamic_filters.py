@@ -95,7 +95,7 @@ UNIVERSAL_SENIORITY_KEYWORDS: list[str] = [
 ]
 
 _JUNIOR_MID_SENIORITY_PAT = re.compile(
-    r"\b(senior|sr\.?|lead|staff|distinguished|fellow|leiter(?:in)?|teamleit\w*|abteilungsleit\w*|bereichsleit\w*|architekt(?:in)?|architect|manager)\b",
+    r"\b(senior|sr\.?|lead|teamlead\w*|team\s+lead\w*|staff|distinguished|fellow|leiter(?:in)?|teamleit\w*|abteilungsleit\w*|bereichsleit\w*|architekt(?:in)?|architect|manager)\b",
     re.IGNORECASE,
 )
 
@@ -126,6 +126,31 @@ _CS_FLEX_TITLES: list[str] = [
     "Forward Deployed Engineer",
     "Site Reliability Engineer",
     "Systems Engineer",
+    "System Engineer",
+    "Systemingenieur",
+    "DevOps Engineer",
+    "DevSecOps Engineer",
+    "Machine Learning Engineer",
+    "ML Engineer",
+    "AI Engineer",
+    "KI Entwickler",
+    "Data Engineer",
+    "Database Engineer",
+    "Data Platform Engineer",
+    "Analytics Engineer",
+    "Linux Administrator",
+    "Linux-Administrator",
+    "Linux Engineer",
+    "Infrastructure Engineer",
+    "Observability Engineer",
+    "Kubernetes Engineer",
+    "Systemadministrator Linux",
+    "Systementwickler",
+    "Datenbankentwickler",
+    "Wissenschaftliche/r Mitarbeiter/in",
+    "Wissenschaftliche*r Mitarbeiter*in",
+    "Wissenschaftlicher Mitarbeiter",
+    "Wissenschaftliche Mitarbeiterin",
 ]
 
 _CS_DISCIPLINE_MARKERS = (

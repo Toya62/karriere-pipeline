@@ -356,9 +356,10 @@ def run_scrape_ba(queries: list[str] = None, user_profile: dict = None):
 
     ba_frames = []
     consecutive_net_errors = 0
+    seen_ba_refs: set[str] = set()
     for query in active_queries:
         try:
-            jobs = scrape_arbeitsagentur(query, max_results=BA_MAX_RESULTS)
+            jobs = scrape_arbeitsagentur(query, max_results=BA_MAX_RESULTS, seen_refs=seen_ba_refs)
             consecutive_net_errors = 0
             count = len(jobs)
             if count:

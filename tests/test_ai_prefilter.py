@@ -201,6 +201,17 @@ def test_c1_german_description_rejected_without_english_alternative(description)
     assert res["status"] == "REJECTED_LANGUAGE"
 
 
+def test_optional_german_wording_not_rejected_by_prefilter():
+    assert prefilter_job(
+        "Python Developer",
+        "Sehr gute Deutschkenntnisse von Vorteil. Englisch C1.",
+    ) is None
+    assert prefilter_job(
+        "Python Developer",
+        "Gute Deutschkenntnisse sind wünschenswert. Python, SQL.",
+    ) is None
+
+
 def test_hatz_it_security_engineer_c2_description_rejected():
     """Regression: Motorenfabrik Hatz requires German C2.
 

@@ -24,6 +24,16 @@ except ImportError:
 
 DB_PATH = "data/karriere.db"
 
+
+def pending_age_sql(alias: str = "j") -> str:
+    """SQL predicate for pending jobs inside the matcher age window.
+
+    Legacy rows can have an empty scraped_at value. They stayed UNMATCHED
+    forever because the matcher and pending counters required a non-empty
+    timestamp. Keep undated rows eligible so they receive one evaluation.
+    """
+    return f"({alias}.scraped_at IS NULL OR {alias}.scraped_at = '' OR {alias}.scraped_at >= ?)"
+
 _PG_POOL = None
 _PG_POOL_LOCK = threading.Lock()
 

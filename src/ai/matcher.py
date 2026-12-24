@@ -850,7 +850,7 @@ def run_gemini_matcher_on_db(
     If max_age_days is set, only jobs whose scraped_at lies within that many days are selected.
     If user_id is provided, matches against the candidate's profile and saves results to user_jobs.
     """
-    from src.db.database import get_db_connection, is_postgres, get_user_profile
+    from src.db.database import get_db_connection, is_postgres, get_user_profile, pending_age_sql
     if not is_postgres() and not os.path.exists(db_path):
         logger.error(f"Database not found: {db_path}")
         return []
@@ -876,7 +876,7 @@ def run_gemini_matcher_on_db(
         WHERE e.id IS NULL AND length(j.description) > 30
         '''
     if portal:
-        from src.scrapers.routing import normalize_portal_slug
+        from src.scrapers.routing import normalize_portal_slug, build_portal_filter_sql
         p_slug = normalize_portal_slug(portal)
 
         url_fallbacks = {
@@ -892,12 +892,15 @@ def run_gemini_matcher_on_db(
             "indeed": "j.url LIKE '%indeed%'",
         }
         if p_slug in url_fallbacks:
-            fallback_sql = url_fallbacks[p_slug]
-            q += f" AND (j.portal = ? OR (j.portal IS NULL AND {fallback_sql}))"
-            params.append(p_slug)
+            portal_sql, portal_params = build_portal_filter_sql(
+                p_slug, fallback_sql=url_fallbacks[p_slug]
+            )
         else:
-            q += " AND (j.portal = ? OR (j.portal IS NULL AND j.url LIKE ?))"
-            params.extend([p_slug, f"%{p_slug}%"])
+            portal_sql, portal_params = build_portal_filter_sql(
+                p_slug, fallback_sql="j.url LIKE ?", fallback_params=[f"%{p_slug}%"]
+            )
+        q += f" AND {portal_sql}"
+        params.extend(portal_params)
 
     if min_job_id is not None and min_job_id > 0:
         q += ' AND j.id >= ?'
@@ -905,8 +908,9 @@ def run_gemini_matcher_on_db(
     if max_age_days is not None and max_age_days > 0:
         # scraped_at is stored as 'YYYY-MM-DD HH:MM:SS' text on both SQLite and PostgreSQL,
         # so a string comparison against a Python-computed cutoff works on both ('?' is translated for PG).
+        # Undated legacy rows stay eligible (see pending_age_sql) so they are not skipped forever.
         cutoff = (datetime.now(GERMAN_TZ) - timedelta(days=max_age_days)).strftime("%Y-%m-%d %H:%M:%S")
-        q += " AND j.scraped_at IS NOT NULL AND j.scraped_at != '' AND j.scraped_at >= ?"
+        q += f" AND {pending_age_sql('j')}"
         params.append(cutoff)
     q += ' ORDER BY j.id DESC'
 

@@ -156,7 +156,9 @@ ENGLISH_OVERRIDE_PATTERNS = [
     r"english\s+speaking\s+(team|environment|company|workplace)",
     r"no\s+german\s+(required|needed|necessary)",
     r"german\s+(is\s+)?(not\s+required|not\s+needed|not\s+necessary|a\s+plus|optional|nice\s+to\s+have)",
+    r"german\s+(?:language\s+|skills?\s+)?(?:is\s+|are\s+)?(?:a\s+plus|optional|nice\s+to\s+have)",
     r"deutsch\s+(ist\s+)?nicht\s+(erforderlich|notwendig|zwingend|vorausgesetzt)",
+    r"deutsch\w*\s*(?:kenntnisse\s+)?(?:sind\s+)?(?:von\s+vorteil|w(?:ü|ue)nschenswert|hilfreich|optional|nicht\s+zwingend)",
 ]
 _GERMAN_B2_ACCEPTED_RE = re.compile(
     r"(?:deutsch|german).{0,25}\bb2\s*(?:/|oder|or|bis|-)\s*c1\b"
@@ -187,6 +189,8 @@ ENGLISH_OK_PATTERNS = [
     r"no\s+german\s+(required|needed|necessary)",
     r"german\s+(is\s+)?(not\s+required|not\s+needed|not\s+necessary|optional|nice\s+to\s+have)",
     r"deutsch\s+(ist\s+)?nicht\s+(erforderlich|notwendig|zwingend|vorausgesetzt)",
+    r"deutsch\w*\s*(?:kenntnisse\s+)?(?:sind\s+)?(?:von\s+vorteil|w(?:\u00fc|ue)nschenswert|hilfreich|optional|nicht\s+zwingend)",
+    r"german\s+(?:language\s+|skills?\s+)?(?:is\s+|are\s+)?(?:a\s+plus|optional|nice\s+to\s+have)",
     r"kein\s+deutsch\s+(erforderlich|notwendig|n(?:\u00f6|oe)tig)",
     r"deutschkenntnisse\s+(sind\s+)?nicht\s+(erforderlich|notwendig|n(?:\u00f6|oe)tig)",
 ]

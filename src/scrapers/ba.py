@@ -15,9 +15,9 @@ from src.config import MAX_DAYS
 from src.core.logger import get_logger
 logger = get_logger(__name__)
 
-# v6 was tested but returns empty stellenangebote - reverted to v4/jobs which is
-# confirmed working. v4/app/jobs is the alternative mobile endpoint but also untested.
-# Revisit v6 if BA deprecates v4.
+# v6/jobs is the active search endpoint (returns ergebnisliste). v4/jobs is kept as
+# a fallback, but BA currently rejects v4 search requests with HTTP 403. v4
+# jobdetails still works and is used for descriptions.
 _SEARCH_URL    = "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v6/jobs"
 _SEARCH_V4_URL = "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobs"
 _DETAIL_V4     = "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobdetails"
@@ -128,7 +128,7 @@ def _ba_get(url: str, *, retries: int = 2, **kwargs):
     return None
 
 
-def scrape_arbeitsagentur(query: str, max_results: int = 25) -> list[dict]:
+def scrape_arbeitsagentur(query: str, max_results: int = 25, seen_refs: set[str] | None = None) -> list[dict]:
     """
     Fetch jobs from the Bundesagentur fur Arbeit public REST API.
 
@@ -157,7 +157,10 @@ def scrape_arbeitsagentur(query: str, max_results: int = 25) -> list[dict]:
     page      = 1
     page_size = min(max_results, 100)
     fetched   = 0
-    seen_refs: set[str] = set()
+    # Shared across queries in one BA run so a job returned by several search
+    # terms is not fetched (and detailed) again for every query.
+    if seen_refs is None:
+        seen_refs = set()
     # Guard against an API that ignores `page` and repeats page 1 forever.
     max_pages = 20
 
