@@ -314,7 +314,7 @@ def list_jobs(
             except Exception:
                 pass
 
-        from src.scrapers.routing import normalize_portal_slug
+        from src.scrapers.routing import normalize_portal_slug, build_portal_filter_sql
         portal_select = "j.portal" if has_portal_col else "'' as portal"
         date_posted_select = "j.date_posted" if has_date_posted_col else "''"
 
@@ -350,30 +350,31 @@ def list_jobs(
             FROM jobs j
             '''
             target_p = normalize_portal_slug(portal or raw_dataset)
-            portal_cond = "1=1"
-            if target_p == 'linkedin':
-                portal_cond = "(j.portal = 'linkedin' OR j.url LIKE '%linkedin.com%' OR j.url LIKE '%licdn%')"
-            elif target_p == 'indeed':
-                portal_cond = "(j.portal = 'indeed' OR j.url LIKE '%indeed.%')"
-            elif target_p == 'xing':
-                portal_cond = "(j.portal = 'xing' OR j.url LIKE '%xing.com%')"
-            elif target_p == 'ba':
-                portal_cond = "(j.portal = 'ba' OR j.url LIKE '%arbeitsagentur.de%')"
-            elif target_p == 'bund':
-                portal_cond = "(j.portal = 'bund' OR j.url LIKE '%bund.de%' OR j.url LIKE '%interamt.de%')"
-            elif target_p == 'personio':
-                portal_cond = "(j.portal = 'personio' OR j.url LIKE '%personio%')"
-            elif target_p == 'ashby':
-                portal_cond = "(j.portal = 'ashby' OR j.url LIKE '%ashbyhq%')"
-            elif target_p == 'greenhouse':
-                portal_cond = "(j.portal = 'greenhouse' OR j.url LIKE '%greenhouse.io%' OR j.url LIKE '%gh_jid%')"
-            elif target_p == 'arbeitnow':
-                portal_cond = "(j.portal = 'arbeitnow' OR j.url LIKE '%arbeitnow%')"
-            elif target_p == 'freehire':
-                portal_cond = "(j.portal = 'freehire' OR j.url LIKE '%freehire%')"
+            guest_url_fallbacks = {
+                'linkedin': "(j.url LIKE '%linkedin.com%' OR j.url LIKE '%licdn%')",
+                'indeed': "j.url LIKE '%indeed.%'",
+                'xing': "j.url LIKE '%xing.com%'",
+                'ba': "j.url LIKE '%arbeitsagentur.de%'",
+                'bund': "(j.url LIKE '%bund.de%' OR j.url LIKE '%interamt.de%')",
+                'personio': "j.url LIKE '%personio%'",
+                'ashby': "j.url LIKE '%ashbyhq%'",
+                'greenhouse': "(j.url LIKE '%greenhouse.io%' OR j.url LIKE '%gh_jid%')",
+                'arbeitnow': "j.url LIKE '%arbeitnow%'",
+                'freehire': "j.url LIKE '%freehire%'",
+            }
+            if target_p in guest_url_fallbacks:
+                portal_cond, portal_params = build_portal_filter_sql(
+                    target_p, fallback_sql=guest_url_fallbacks[target_p]
+                )
+            elif target_p and target_p != 'all':
+                portal_cond, portal_params = build_portal_filter_sql(
+                    target_p, fallback_sql="j.url LIKE ?", fallback_params=[f"%{target_p}%"]
+                )
+            else:
+                portal_cond, portal_params = "1=1", []
 
             q = base_select + f" WHERE {portal_cond} ORDER BY j.id DESC LIMIT 100"
-            df = pd.read_sql_query(q, conn)
+            df = pd.read_sql_query(q, conn, params=portal_params or None)
             conn.close()
             df = clean_jobs_df(df)
             records = df.to_dict(orient='records')
@@ -514,14 +515,21 @@ def list_jobs(
             if target_portal in url_fallbacks:
                 fallback_cond = url_fallbacks[target_portal]
                 if has_portal_col:
-                    q_where.append(f"(j.portal = ? OR (j.portal IS NULL AND {fallback_cond}))")
-                    params.append(target_portal)
+                    portal_sql, portal_params = build_portal_filter_sql(
+                        target_portal, fallback_sql=fallback_cond
+                    )
+                    q_where.append(portal_sql)
+                    params.extend(portal_params)
                 else:
                     q_where.append(fallback_cond)
             else:
                 if has_portal_col:
-                    q_where.append("(j.portal = ? OR (j.portal IS NULL AND j.url LIKE ?))")
-                    params.extend([target_portal, f"%{target_portal}%"])
+                    portal_sql, portal_params = build_portal_filter_sql(
+                        target_portal, fallback_sql="j.url LIKE ?",
+                        fallback_params=[f"%{target_portal}%"],
+                    )
+                    q_where.append(portal_sql)
+                    params.extend(portal_params)
                 else:
                     q_where.append("j.url LIKE ?")
                     params.append(f"%{target_portal}%")

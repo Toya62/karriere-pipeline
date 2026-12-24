@@ -736,7 +736,7 @@ def get_pending_matches(
     """Return count of recent pending jobs that need AI evaluation."""
     from datetime import datetime, timedelta
     from src.core.utils import GERMAN_TZ
-    from src.db.database import get_db_connection
+    from src.db.database import get_db_connection, pending_age_sql
 
     user_id = current_user.get("id", 0)
 
@@ -757,22 +757,22 @@ def get_pending_matches(
             # (id 1). The old `user_id > 1` branch sent the admin down the
             # unscoped legacy path (F15 class).
             cursor.execute(
-                """
+                f"""
                 SELECT COUNT(*) FROM jobs j
                 LEFT JOIN user_jobs uj ON j.id = uj.job_id AND uj.user_id = ?
                 WHERE uj.id IS NULL AND length(j.description) > 30
-                AND j.scraped_at IS NOT NULL AND j.scraped_at != '' AND j.scraped_at >= ?
+                AND {pending_age_sql()}
                 """,
                 (user_id, cutoff),
             )
         else:
             # Single-user mode keeps the legacy evaluations table.
             cursor.execute(
-                """
+                f"""
                 SELECT COUNT(*) FROM jobs j
                 LEFT JOIN evaluations e ON j.id = e.job_id
                 WHERE e.id IS NULL AND length(j.description) > 30
-                AND j.scraped_at IS NOT NULL AND j.scraped_at != '' AND j.scraped_at >= ?
+                AND {pending_age_sql()}
                 """,
                 (cutoff,),
             )

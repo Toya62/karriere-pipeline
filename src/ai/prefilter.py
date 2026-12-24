@@ -23,7 +23,7 @@ TITLE_RULES: list[tuple[str, list[str], str]] = [
     ),
     (
         "REJECTED_SENIORITY_EXP",
-        [r"senior", r"lead", r"principal", r"head\s+of", r"architect", r"leiter(?:in)?"],
+        [r"senior", r"lead", r"team\s*lead(?:er)?\w*", r"principal", r"head\s+of", r"architect", r"leiter(?:in)?"],
         "Title indicates a senior/lead/management-level role.",
     ),
     (
@@ -68,7 +68,9 @@ _ENGLISH_ALT_RE = re.compile(
     r"englisch\s+(?:ist\s+)?(?:ausreichend|reicht|gen\u00fcgt)|"
     r"no\s+german\s+(?:required|needed|necessary)|"
     r"german\s+(?:is\s+)?not\s+(?:required|needed|necessary)|"
+    r"german\s+(?:language\s+|skills?\s+)?(?:is\s+|are\s+)?(?:a\s+plus|optional|nice\s+to\s+have)|"
     r"deutsch\s+(?:ist\s+)?nicht\s+(?:erforderlich|notwendig|zwingend|vorausgesetzt)|"
+    r"deutsch\w*\s*(?:kenntnisse\s+)?(?:sind\s+)?(?:von\s+vorteil|wünschenswert|hilfreich|optional|nicht\s+zwingend)|"
     r"kein\s+deutsch\s+(?:erforderlich|notwendig|nötig)"
     r")",
     re.I,

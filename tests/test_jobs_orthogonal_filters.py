@@ -124,3 +124,38 @@ def test_pre_ai_for_user_only_returns_unevaluated(seeded_data):
     companies = [j["company"] for j in jobs]
     assert seeded_data["co1"] not in companies
     assert seeded_data["co2"] in companies
+
+
+def test_portal_view_returns_jobs_with_combined_portal_labels(seeded_data):
+    headers = seeded_data["headers"]
+    user_id = seeded_data["user_id"]
+    company = f"Combined Portal {uuid.uuid4().hex[:8]}"
+    url = f"https://www.linkedin.com/jobs/view/combined-{uuid.uuid4().hex}"
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """INSERT INTO jobs (company, title, url, location, description, portal, scraped_by_user_id, scraped_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            company,
+            "DevOps Engineer (m/w/d)",
+            url,
+            "Berlin",
+            "Python Docker Kubernetes Linux",
+            "ba, linkedin",
+            user_id,
+            "2026-12-24 10:00:00",
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+    for portal in ("ba", "linkedin"):
+        res = client.get(f"/api/jobs?portal={portal}", headers=headers)
+        assert res.status_code == 200
+        jobs = res.json()
+        assert any(j["company"] == company for j in jobs), f"missing under portal={portal}"
+
+    res_arbeitnow = client.get("/api/jobs?portal=arbeitnow", headers=headers)
+    assert res_arbeitnow.status_code == 200
+    assert not any(j["company"] == company for j in res_arbeitnow.json())

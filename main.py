@@ -231,7 +231,7 @@ def _count_jobs_for_portal_since(
     it was actually scraped inside this run window.
     """
     from src.db.database import get_db_connection, is_postgres
-    from src.scrapers.routing import normalize_portal_slug
+    from src.scrapers.routing import normalize_portal_slug, build_portal_filter_sql
 
     if not (is_postgres() or os.path.exists(db_path)):
         return 0
@@ -239,13 +239,16 @@ def _count_jobs_for_portal_since(
     if p_slug not in ALLOWED_PORTAL_SLUGS:
         return 0
     url_sql, url_params = PORTAL_URL_PATTERNS[p_slug]
+    portal_sql, portal_params = build_portal_filter_sql(
+        p_slug, fallback_sql=url_sql, fallback_params=url_params
+    )
     clauses = [
         "j.scraped_at IS NOT NULL",
         "j.scraped_at != ''",
         "j.scraped_at >= ?",
-        f"(j.portal = ? OR (j.portal IS NULL AND {url_sql}))",
+        portal_sql,
     ]
-    params: list = [since_stamp, p_slug, *url_params]
+    params: list = [since_stamp, *portal_params]
 
     cur_run = run_id
     if cur_run is None and os.environ.get("CURRENT_RUN_ID", "").isdigit():
@@ -353,7 +356,8 @@ def _run_portal_and_ai(
         # falling back silently inside the count query below.
         match_max_days = _get_auto_match_max_age_days()
 
-        from src.scrapers.routing import normalize_portal_slug
+        from src.db.database import pending_age_sql
+        from src.scrapers.routing import normalize_portal_slug, build_portal_filter_sql
         p_slug = normalize_portal_slug(portal_name)
 
         # F3: reject any slug outside the allowlist instead of interpolating
@@ -365,8 +369,10 @@ def _run_portal_and_ai(
                 "pending-jobs query. Allowed: " + ", ".join(sorted(ALLOWED_PORTAL_SLUGS))
             )
         url_sql, url_params = PORTAL_URL_PATTERNS[p_slug]
-        p_filter = f"AND (j.portal = ? OR {url_sql})"
-        sql_params = [p_slug, *url_params]
+        portal_sql, portal_params = build_portal_filter_sql(
+            p_slug, fallback_sql=url_sql, fallback_params=url_params
+        )
+        p_filter = f"AND {portal_sql}"
 
         if is_postgres() or os.path.exists(db_path):
             try:
@@ -374,21 +380,21 @@ def _run_portal_and_ai(
                 from datetime import datetime, timedelta
                 cutoff = (datetime.now(GERMAN_TZ) - timedelta(days=match_max_days)).strftime("%Y-%m-%d %H:%M:%S")
                 if user_id is not None:
-                    q_pending = """
+                    q_pending = f"""
                         SELECT COUNT(*) FROM jobs j
                         LEFT JOIN user_jobs uj ON j.id = uj.job_id AND uj.user_id = ?
                         WHERE uj.id IS NULL AND length(j.description) > 30 {p_filter}
-                        AND j.scraped_at IS NOT NULL AND j.scraped_at != '' AND j.scraped_at >= ?
-                    """.replace("{p_filter}", p_filter)
-                    params = (*sql_params, user_id, cutoff)
+                        AND {pending_age_sql()}
+                    """
+                    params = (user_id, *portal_params, cutoff)
                 else:
-                    q_pending = """
+                    q_pending = f"""
                         SELECT COUNT(*) FROM jobs j
                         LEFT JOIN evaluations e ON j.id = e.job_id
                         WHERE e.id IS NULL AND length(j.description) > 30 {p_filter}
-                        AND j.scraped_at IS NOT NULL AND j.scraped_at != '' AND j.scraped_at >= ?
-                    """.replace("{p_filter}", p_filter)
-                    params = (*sql_params, cutoff)
+                        AND {pending_age_sql()}
+                    """
+                    params = (*portal_params, cutoff)
                 with closing(get_db_connection(db_path)) as conn:
                     row = conn.cursor().execute(q_pending, params).fetchone()
                 pending_count = row[0] if row else 0
@@ -463,21 +469,22 @@ def _run_all_portals_pipelined(p_configs, auto_ai=True, user_profile=None, user_
         if not (is_postgres() or os.path.exists(db_path)):
             return 0
         try:
+            from src.db.database import pending_age_sql
             cutoff = (datetime.now(GERMAN_TZ) - timedelta(days=AUTO_MATCH_MAX_AGE_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
             if user_id is not None:
-                q = """
+                q = f"""
                     SELECT COUNT(*) FROM jobs j
                     LEFT JOIN user_jobs uj ON j.id = uj.job_id AND uj.user_id = ?
                     WHERE uj.id IS NULL AND length(j.description) > 30
-                    AND j.scraped_at IS NOT NULL AND j.scraped_at != '' AND j.scraped_at >= ?
+                    AND {pending_age_sql()}
                 """
                 params = (user_id, cutoff)
             else:
-                q = """
+                q = f"""
                     SELECT COUNT(*) FROM jobs j
                     LEFT JOIN evaluations e ON j.id = e.job_id
                     WHERE e.id IS NULL AND length(j.description) > 30
-                    AND j.scraped_at IS NOT NULL AND j.scraped_at != '' AND j.scraped_at >= ?
+                    AND {pending_age_sql()}
                 """
                 params = (cutoff,)
             with closing(get_db_connection(db_path)) as conn:
