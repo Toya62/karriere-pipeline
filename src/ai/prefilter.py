@@ -47,15 +47,26 @@ _COMPILED = [
 
 _STRICT_DE_LANG_RE = re.compile(
     r"(?:"
-    r"verhandlungssichere[nsr]?\s+deutsch(?:kenntnisse)?|"
-    r"flie(?:ss|ß)end(?:es?)?\s+deutsch\s*\(?\s*c[12]|"
-    r"deutsch(?:kenntnisse)?\s*(?:auf\s+)?(?:c1/c2|c2|muttersprach(?:niveau|lich))|"
+    r"verhandlungssicher\w*\s+deutsch\w*|"
+    r"sehr\s+gute[nrs]?\s+deutsch(?:kenntnisse)?|"
+    r"flie(?:ss|ß)end(?:e[nrs]?)?\s+deutsch(?:kenntnisse)?|"
+    r"deutsch\w*\s+flie(?:ss|ß)end|"
+    r"deutsch\w*.{0,40}\b(?:c1|c2|verhandlungssicher|muttersprach\w*)\b|"
+    r"\b(?:c1|c2|verhandlungssicher)\b.{0,20}deutsch|"
     r"muttersprachler(?:in)?"
     r")",
     re.I,
 )
 _ENGLISH_ALT_RE = re.compile(
-    r"(?:oder\s+englisch|or\s+english|english[- ]first|english\s+as\s+an?\s+alternative|working\s+language\s*(?:is\s*)?english)",
+    r"(?:"
+    r"oder\s+englisch|or\s+english|english[- ]first|"
+    r"english\s+as\s+an?\s+alternative|working\s+language\s*(?:is\s*)?english|"
+    r"englisch\s+als\s+alternative|english\s+(?:is\s+)?sufficient|"
+    r"no\s+german\s+(?:required|needed|necessary)|"
+    r"german\s+(?:is\s+)?not\s+(?:required|needed|necessary)|"
+    r"deutsch\s+(?:ist\s+)?nicht\s+(?:erforderlich|notwendig|zwingend|vorausgesetzt)|"
+    r"kein\s+deutsch\s+(?:erforderlich|notwendig|nötig)"
+    r")",
     re.I,
 )
 
@@ -90,6 +101,6 @@ def prefilter_job(title: str, description: str = "") -> dict | None:
             "interview_chance": "LOW",
             "match_score": 0,
             "recommended_doc_language": "GERMAN",
-            "decision_summary": f"Requires C1/C2 or native German without English alternative (matched '{m_lang.group(0)}').",
+            "decision_summary": f"Requires German above B2 without English alternative (matched '{m_lang.group(0)}').",
         }
     return None

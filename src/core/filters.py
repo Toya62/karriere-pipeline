@@ -135,24 +135,18 @@ HIGH_EXP_PATTERNS = [
 
 # ── Language filter patterns ──────────────────────────────────────────────────
 ENGLISH_OK_PATTERNS = [
-    r"english\s+(is\s+)?(sufficient|enough|required|mandatory|accepted|welcome)",
+    # Only explicit statements that English can replace the German requirement.
+    # A generic "international team" or "good English skills" mention does NOT
+    # waive a hard German C1/C2 requirement.
+    r"english\s+(is\s+)?(sufficient|enough)",
     r"working\s+language.{0,20}english",
-    r"englisch.{0,20}(ausreichend|gen\u00fcgt|akzeptiert|willkommen)",
-    r"sprache.{0,20}englisch",
-    r"international.{0,20}team",
-    r"english.{0,10}(b2|c1|c2)",
-    r"(b2|c1|c2).{0,10}english",
+    r"englisch.{0,20}(ausreichend|gen(?:\u00fc|ue)gt|reicht)",
+    r"englischkenntnisse.{0,30}(ausreichend|gen(?:\u00fc|ue)gen|reichen|reicht)",
     r"oder\s+englisch",
     r"or\s+english",
-    r"gute\s+englischkenntnisse",
-    r"englischkenntnisse.{0,30}(von\s+vorteil|w\u00fcnschenswert|hilfreich|ausreichend|gen\u00fcgen)",
-    r"englisch.{0,20}(b1|b2|c1|kenntnisse|vorteil)",
-    r"(b1|b2|c1).{0,10}englisch",
-    r"english\s+(language\s+)?(skills?\s+)?(are\s+)?(an?\s+)?(advantage|preferred|welcome|plus|sufficient|ok)",
-    r"communication\s+(in\s+)?english",
+    r"english\s+(language\s+)?(skills?\s+)?(are\s+)?(sufficient|enough|ok)",
     r"arbeitssprache.{0,20}englisch",
-    r"business\s+english",
-    r"englisch\s+(ist\s+)?(ausreichend|reicht|gen\u00fcgt|willkommen|ok)",
+    r"englisch\s+(ist\s+)?(ausreichend|reicht|gen(?:\u00fc|ue)gt|ok)",
     r"english\s+first",
     r"primarily\s+english",
     r"mainly\s+english",
@@ -160,8 +154,10 @@ ENGLISH_OK_PATTERNS = [
     r"we\s+(work|communicate|speak)\s+(in\s+)?english",
     r"english\s+speaking\s+(team|environment|company|workplace)",
     r"no\s+german\s+(required|needed|necessary)",
-    r"german\s+(is\s+)?(not\s+required|not\s+needed|not\s+necessary|a\s+plus|optional|nice\s+to\s+have)",
+    r"german\s+(is\s+)?(not\s+required|not\s+needed|not\s+necessary|optional|nice\s+to\s+have)",
     r"deutsch\s+(ist\s+)?nicht\s+(erforderlich|notwendig|zwingend|vorausgesetzt)",
+    r"kein\s+deutsch\s+(erforderlich|notwendig|n(?:\u00f6|oe)tig)",
+    r"deutschkenntnisse\s+(sind\s+)?nicht\s+(erforderlich|notwendig|n(?:\u00f6|oe)tig)",
 ]
 GERMAN_SOFT_PATTERNS = [
     r"deutsch.{0,20}(b1|b2|grundkenntnisse|gute\s+kenntnisse|von\s+vorteil|w\u00fcnschenswert|hilfreich)",
@@ -186,22 +182,28 @@ _verhandlung = "verhandlungssicher" if "C1" in _reject_levels else ""
 _hard_terms = "|".join(t for t in [_c1c2_terms, _native_terms, _verhandlung] if t)
 
 if _hard_terms:
+    _c1_like = "C1" in _reject_levels
     GERMAN_HARD_PATTERNS = [
         rf"deutsch.{{0,50}}\b({_hard_terms})\b",
         rf"({_hard_terms}).{{0,15}}deutsch",
         r"muttersprach.{0,10}deutsch" if "NATIVE" in _reject_levels else r"(?!x)x",  # never-match placeholder
-        r"verhandlungssicher.{0,20}deutsch" if "C1" in _reject_levels else r"(?!x)x",
-        r"verhandlungssichere\s+deutschkenntnisse" if "C1" in _reject_levels else r"(?!x)x",
-        r"interview.{0,20}deutsch" if "C1" in _reject_levels else r"(?!x)x",
-        rf"deutsch\s+auf\s+({_hard_terms.replace('|', '|')})\s+niveau",
+        r"verhandlungssicher.{0,20}deutsch" if _c1_like else r"(?!x)x",
+        r"verhandlungssichere\s+deutschkenntnisse" if _c1_like else r"(?!x)x",
+        r"interview.{0,20}deutsch" if _c1_like else r"(?!x)x",
+        rf"deutsch\s+auf\s+({_hard_terms})\s+niveau",
         rf"deutschkenntnisse\s+auf\s+({_hard_terms})\s+niveau",
         rf"sprachkenntnisse.{{0,15}}deutsch.{{0,20}}({_hard_terms})",
-        r"pr\u00e4sentationssichere?\s+deutsch" if "C1" in _reject_levels else r"(?!x)x",
+        r"pr\u00e4sentationssichere?\s+deutsch" if _c1_like else r"(?!x)x",
         rf"mindestens\s+({_c1c2_terms})" if _c1c2_terms else r"(?!x)x",
         rf"mind\.?\s+({_c1c2_terms})" if _c1c2_terms else r"(?!x)x",
         rf"(minimum|min\.?)\s+(level\s+)?({_c1c2_terms})" if _c1c2_terms else r"(?!x)x",
         rf"german.{{0,20}}({_c1c2_terms})" if _c1c2_terms else r"(?!x)x",
         rf"({_c1c2_terms}).{{0,20}}german" if _c1c2_terms else r"(?!x)x",
+        # Common C1-level phrasings that do not spell out "C1".
+        r"sehr\s+gute[nrs]?\s+deutsch" if _c1_like else r"(?!x)x",
+        r"flie(?:ss|\u00df)end(?:e[nrs]?)?\s+deutsch" if _c1_like else r"(?!x)x",
+        r"deutsch\w*\s+flie(?:ss|\u00df)end" if _c1_like else r"(?!x)x",
+        r"deutsch\w*.{0,20}flie(?:ss|\u00df)end" if _c1_like else r"(?!x)x",
     ]
 else:
     # User has native level - no German level is too high to reject
@@ -253,19 +255,16 @@ def _has_hard_german(t: str) -> bool:
 
 
 def should_reject_language(text: str, is_research: bool = False) -> bool:
-    """Reject only when the job requires German ABOVE the candidate's level.
+    """Reject when the job requires German ABOVE the candidate's level.
 
-    Two corrections over the naive hard-German check:
-    1. ENGLISH_OK_PATTERNS is honoured - a role that explicitly accepts
-       English (or lists English as a working language) is not rejected
-       even if it also mentions a high German level.
-    2. A C1/C2 requirement is only a rejection when it applies to GERMAN.
-       "Mindestens C1 Englisch" must not disqualify a C1-English candidate.
+    A generic English mention ("gute Englischkenntnisse", "internationales
+    Team") is a bonus requirement, not an alternative to a hard German
+    requirement. Only explicit English-as-alternative wording waives the gate.
     """
     t = text.lower() if text else ""
     if not _has_desc(t):
         return False
-    # English is accepted → no German-level rejection applies.
+    # Only explicit English-as-alternative wording waives the German gate.
     if any(re.search(p, t, re.I) for p in ENGLISH_OK_PATTERNS):
         return False
     return _has_hard_german(t)

@@ -2257,7 +2257,24 @@ def get_user_profile(user_id: int, conn=None) -> dict | None:
         if not row:
             return None
         raw_json = row[0] if isinstance(row, (tuple, list)) else row.get("profile_json")
-        return json.loads(raw_json) if raw_json else None
+        profile = json.loads(raw_json) if raw_json else None
+        # Keep CV / UI-tuned filter rules visible even if an older row stored
+        # them only in the separate filter_rules column.
+        if isinstance(profile, dict) and not profile.get("filter_rules"):
+            try:
+                cur.execute("SELECT filter_rules FROM candidate_profiles WHERE user_id = ?", (user_id,))
+                rules_row = cur.fetchone()
+                raw_rules = None
+                if rules_row:
+                    raw_rules = rules_row[0] if isinstance(rules_row, (tuple, list)) else rules_row.get("filter_rules")
+                if raw_rules:
+                    profile["filter_rules"] = json.loads(raw_rules) if isinstance(raw_rules, str) else raw_rules
+            except Exception:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+        return profile
     except Exception:
         return None
     finally:

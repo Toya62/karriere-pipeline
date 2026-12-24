@@ -186,6 +186,51 @@ def test_compound_words_intentionally_not_matched():
     assert prefilter_job("Teamleiter Softwareentwicklung", "") is None
 
 
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Sehr gute Deutschkenntnisse, gute Englischkenntnisse von Vorteil.",
+        "C1 Deutschkenntnisse erforderlich. Internationales Team.",
+        "Fließende Deutschkenntnisse (min. C1-Niveau) und gute Englischkenntnisse.",
+        "Verhandlungssichere Deutsch- und Englischkenntnisse.",
+    ],
+)
+def test_c1_german_description_rejected_without_english_alternative(description):
+    res = prefilter_job("Python Developer", description)
+    assert res is not None
+    assert res["status"] == "REJECTED_LANGUAGE"
+
+
+def test_hatz_it_security_engineer_c2_description_rejected():
+    """Regression: Motorenfabrik Hatz requires German C2.
+
+    BA returns the bullets in one flattened, truncated line without headings.
+    "Gute Englischkenntnisse" is a bonus, not an alternative to C2 German.
+    """
+    description = (
+        "Eigeninitiative und Interesse an der kontinuierlichen Weiterentwicklung "
+        "unserer IT-Sicherheitslandschaft- Kommunikationsstärke und die Fähigkeit, "
+        "komplexe sicherheitsrelevante Sachverhalte verständlich zu vermitteln- "
+        "Deutschkenntnisse auf C2-Niveau sowie gute Englischkenntnisse in Wort und "
+        "Schrift- Bereitschaft zur Teilnahme an der Rufbereitschaft - Flache Hiera"
+    )
+    res = prefilter_job("IT Security Engineer (m/w/d)", description)
+    assert res is not None
+    assert res["status"] == "REJECTED_LANGUAGE"
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Deutsch C1 oder Englisch. Python FastAPI.",
+        "We work in English. No German required.",
+        "German is not required; English is sufficient.",
+    ],
+)
+def test_explicit_english_alternative_not_rejected(description):
+    assert prefilter_job("Python Developer", description) is None
+
+
 def test_gemini_404_disables_only_that_model(monkeypatch):
     from src.ai.router import AIRouter
 
