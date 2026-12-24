@@ -635,23 +635,26 @@ export type DocumentIntentType =
 export function classifyDocumentIntent(intentOrText: string): DocumentIntentType {
   const lower = (intentOrText || "").toLowerCase();
 
-  if (/cover|anschreiben|motivation|letter|begleit/i.test(lower)) {
+  if (/\b(?:cover(?:ing)?\s*letter|coverletter|letter\s+of\s+(?:motivation|application)|motivation\s+letter|motivationsschreiben|bewerbungsschreiben|bewerbungsanschreiben|begleitschreiben|anschreiben|cover|motivation)\b/i.test(lower)) {
     return "cover";
   }
-  if (/urkunde|diplom|degree|bachelor|master|promotionsurkunde/i.test(lower)) {
-    return "urkunde";
-  }
-  if (/reference|zeugnis|zeugnisse|recommendation|empfehlung|arbeitszeugnis/i.test(lower)) {
-    return "references";
-  }
-  if (/transcript|noten|grades|noten\s*übersicht|transcript of records/i.test(lower)) {
+  if (/\b(?:transcripts?|transcript\s+of\s+records?|noten(?:spiegel|übersicht|zeugnis|liste)?|coursework|grades|leistungsnachweis(?:e)?|leistungsschein(?:e)?)\b/i.test(lower)) {
     return "transcripts";
   }
-  if (/certificate|zertifikat|bescheinigung|credential|schulung/i.test(lower)) {
+  if (/\b(?:resume|r[eé]sum[eé]|cv|curriculum\s+vitae|curriculum|lebenslauf|bewerbungslebenslauf)\b/i.test(lower)) {
+    return "cv";
+  }
+  if (/\b(?:urkunde(?:n)?|masterurkunde|bachelorurkunde|diplomurkunde|diploma(?:s)?|diplom(?:e)?|degree|abschluss(?:zeugnis)?|hochschulabschluss|hochschulzeugnis|studienabschluss|studienzeugnis|bachelor|master|graduation)\b/i.test(lower)) {
+    return "urkunde";
+  }
+  if (/\b(?:arbeitszeugnis(?:se)?|dienstzeugnis(?:se)?|referenz(?:en)?|reference(?:s)?|empfehlung(?:sschreiben)?|recommendation(?:s)?|zeugnis(?:se)?)\b/i.test(lower)) {
+    return "references";
+  }
+  if (/\b(?:certificates?|certifications?|zertifikat(?:e)?|bescheinigung(?:en)?)\b/i.test(lower)) {
     return "certificates";
   }
-  if (/resume|lebenslauf|\bcv\b|curriculum/i.test(lower)) {
-    return "cv";
+  if (/\b(?:other|others|andere[rsn]?|sonstig(?:e|es|er|en)?|weitere[rsn]?|additional|misc|miscellaneous|anlage(?:n)?|anh(?:a|ä)ng(?:e)?|attachments?|documents?|dokument(?:e|en)?|datei(?:en)?|unterlagen|bewerbungsunterlagen|optional)\b/i.test(lower)) {
+    return "other";
   }
   return "other";
 }
@@ -681,7 +684,7 @@ export function resolveDocumentForIntent(
   }
 
   if (intent === "cover") {
-    const clPath = appData.cover_letter_path || appData.cl_path;
+    const clPath = appData.cover_path || appData.cover_letter_path || appData.cl_path;
     if (clPath && !attachedDocKeys.has("cover")) {
       const filename = clPath.split("/").filter(Boolean).pop() || "cover_letter.pdf";
       return { path: clPath, filename, docKey: "cover" };
