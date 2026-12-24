@@ -502,16 +502,27 @@ _SENIORITY_HINTS = (
 
 
 def _correct_mislabel(res: dict) -> dict:
-    """Reclassify a mislabeled rejection so gate categories stay honest."""
+    """Enforce structured verdict consistency and reclassify mislabeled rejections."""
     if not isinstance(res, dict):
         return res
     status = res.get("status", "")
+    lang_verdict = res.get("language_verdict") or {}
+    can_apply_lang = lang_verdict.get("can_apply_with_profiled_level")
+
+    # 0. Never approve when the model's own structured language verdict fails.
+    if status == "APPROVED" and can_apply_lang is False:
+        res["status"] = "REJECTED_LANGUAGE"
+        res["is_approved"] = False
+        res["decision_summary"] = (
+            res.get("decision_summary", "") +
+            " [Auto-corrected: language_verdict.can_apply_with_profiled_level=false]"
+        )
+        return res
+
     if status != "REJECTED_TECH_MISMATCH":
         return res
 
     summary = (res.get("decision_summary") or "").lower()
-    lang_verdict = res.get("language_verdict") or {}
-    can_apply_lang = lang_verdict.get("can_apply_with_profiled_level")
 
     # 1. Only reclassify to REJECTED_LANGUAGE if the rejection summary itself cites
     # a strict language gate AND language_verdict did not explicitly mark language OK.
