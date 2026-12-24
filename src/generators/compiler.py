@@ -432,6 +432,12 @@ def _tighten_tex_layout(tex_path: str, level: int = 1) -> bool:
     return False
 
 
+def _is_cv_tex(path: str) -> bool:
+    """True for CV LaTeX files regardless of prefix (cv_*.tex) or suffix (*_cv.tex)."""
+    base = os.path.basename(path or "").lower()
+    return base.startswith("cv_") or "_cv" in base
+
+
 def compile_single_tex(
     tex_path: str,
     compiler_type: str | None = None,
@@ -478,7 +484,7 @@ def compile_single_tex(
     # Layout guardrail: CVs stay single-column with visible text only. Tables,
     # graphics, icons, white/hidden text, right-aligned dates and fancy page
     # headers must not reach a shippable PDF.
-    if "_cv" in os.path.basename(tex_path):
+    if _is_cv_tex(tex_path):
         layout_violations = find_layout_violations(tex_source)
         if layout_violations:
             logger.error(
@@ -688,7 +694,7 @@ def compile_all_applications(clean_tex: bool = True, push_git: bool = True, targ
             continue
 
         ats_expectations = None
-        if "_cv" in os.path.basename(tex):
+        if _is_cv_tex(tex):
             # CLI compile path must enforce the same ATS ship gate as the SaaS
             # generation path (headings, dates, placeholders, max 2 pages).
             try:
