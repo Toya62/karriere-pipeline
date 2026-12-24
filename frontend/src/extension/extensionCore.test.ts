@@ -149,11 +149,16 @@ describe("extensionCore — Field descriptor & label extraction", () => {
 describe("extensionCore — Document attachment resolution", () => {
   it("classifies document intents accurately", () => {
     expect(classifyDocumentIntent("Upload your CV / Resume")).toBe("cv");
+    expect(classifyDocumentIntent("Curriculum Vitae")).toBe("cv");
     expect(classifyDocumentIntent("Anschreiben / Motivation Letter")).toBe("cover");
+    expect(classifyDocumentIntent("Motivationsschreiben")).toBe("cover");
     expect(classifyDocumentIntent("Hochschulabschluss / Urkunde")).toBe("urkunde");
     expect(classifyDocumentIntent("Arbeitszeugnisse & References")).toBe("references");
+    expect(classifyDocumentIntent("Zeugnisse")).toBe("references");
     expect(classifyDocumentIntent("Transcript of Records / Notenübersicht")).toBe("transcripts");
+    expect(classifyDocumentIntent("Transcripts")).toBe("transcripts");
     expect(classifyDocumentIntent("Sonstige Bescheinigungen")).toBe("certificates");
+    expect(classifyDocumentIntent("Certificates")).toBe("certificates");
     expect(classifyDocumentIntent("Portfolio link or additional info")).toBe("other");
   });
 
