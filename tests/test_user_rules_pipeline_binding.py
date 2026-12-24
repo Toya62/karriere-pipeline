@@ -55,3 +55,66 @@ def test_pipeline_uses_custom_user_filter_rules_over_static_catalogs():
     assert approved_ex is False
     assert "Buchhalter" in reason_ex
 
+
+def test_screening_answers_citizenship_and_clearance_gating():
+    base_profile = {
+        "user_id": 201,
+        "archetype": "backend_platform",
+        "target_titles": ["Python Developer"],
+        "skills": {"Languages": ["Python"]},
+        "languages": {"German": "B2", "English": "C1"},
+    }
+    cit_job = {
+        "title": "Python Developer (m/w/d)",
+        "company": "Bund Corp",
+        "description": "Python backend role. German citizenship required.",
+    }
+    clear_job = {
+        "title": "Python Developer (m/w/d)",
+        "company": "Defense GmbH",
+        "description": "Python backend role. Sicherheitsüberprüfung Ü2 erforderlich.",
+    }
+
+    # Non-EU without clearance -> both rejected
+    non_eu_ctx = UserFilterContext.from_profile({
+        **base_profile,
+        "screening_answers": {
+            "citizenship_status": "non_eu",
+            "security_clearance_eligible": False,
+        },
+    })
+    ok_cit, reason_cit = filter_job_for_user(cit_job, non_eu_ctx)
+    assert ok_cit is False and "citizenship" in reason_cit
+    ok_clr, reason_clr = filter_job_for_user(clear_job, non_eu_ctx)
+    assert ok_clr is False and "clearance" in reason_clr
+
+    # EU citizen with clearance -> both pass
+    eu_ctx = UserFilterContext.from_profile({
+        **base_profile,
+        "screening_answers": {
+            "citizenship_status": "eu",
+            "security_clearance_eligible": True,
+        },
+    })
+    assert filter_job_for_user(cit_job, eu_ctx)[0] is True
+    assert filter_job_for_user(clear_job, eu_ctx)[0] is True
+
+
+def test_screening_answers_german_level_overrides_languages():
+    profile = {
+        "user_id": 202,
+        "archetype": "backend_platform",
+        "target_titles": ["Python Developer"],
+        "skills": {"Languages": ["Python"]},
+        "languages": {"German": "B2", "English": "C1"},
+        "screening_answers": {"german_level": "C1"},
+    }
+    ctx = UserFilterContext.from_profile(profile)
+    assert ctx.german_level == "C1"
+    c1_job = {
+        "title": "Python Developer (m/w/d)",
+        "company": "Kanzlei AG",
+        "description": "Python Backend. Verhandlungssicheres Deutsch (C1) zwingend erforderlich.",
+    }
+    assert filter_job_for_user(c1_job, ctx)[0] is True
+

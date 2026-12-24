@@ -7,6 +7,7 @@ import time
 from typing import Any
 
 import pandas as pd
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 
@@ -31,6 +32,7 @@ from src.dashboard.schemas import (
     MessageResponse,
     SuccessResponse,
 )
+from src.dashboard.cache import cache_get_json, cache_set_json
 from src.dashboard.state import CACHE, CACHE_TTL_SECONDS, clear_data_caches
 
 logger = get_logger(__name__)
@@ -81,10 +83,10 @@ def get_tracker(
         if not user_id or user_id <= 0:
             return page_records([], limit, offset)
 
-        now = time.time()
         tracker_cache_key = f"tracker_{user_id}"
-        if tracker_cache_key in CACHE and (now - CACHE[tracker_cache_key]["time"]) < CACHE_TTL_SECONDS:
-            return page_records(CACHE[tracker_cache_key]["data"], limit, offset)
+        cached_records = cache_get_json(tracker_cache_key, ttl=CACHE_TTL_SECONDS)
+        if cached_records is not None:
+            return page_records(cached_records, limit, offset)
 
         df = load_tracker_df(user_id=user_id)
         if not df.empty:
@@ -119,7 +121,7 @@ def get_tracker(
                 )
                 in ghosted_keys
             )
-        CACHE[tracker_cache_key] = {"data": records, "time": time.time()}
+        cache_set_json(tracker_cache_key, records, ttl=CACHE_TTL_SECONDS)
         return page_records(records, limit, offset)
     except Exception as e:
         logger.error(f"  [tracker] Unhandled error: {e}")
@@ -422,6 +424,315 @@ def lookup_application(
             "cover_filename": "",
             "extra_documents": extra_docs,
         }
+
+
+class AutoMarkAppliedRequest(BaseModel):
+    job_url: str = ""
+    referrer: str = ""
+    company: str = ""
+    page_title: str = ""
+
+
+class UndoAutoAppliedRequest(BaseModel):
+    application_id: int
+    previous_status: str = ""
+    previous_applied_at: str = ""
+
+
+_AUTO_MARK_ALLOWED_STATUSES = {"", "prepared", "draft", "not applied"}
+
+
+def _auto_mark_url_hints(job_url: str, referrer: str):
+    """Extract canonical URLs, job IDs, and ATS company slugs for matching."""
+    urls = [u for u in (job_url.strip(), referrer.strip()) if u]
+    canon_candidates: list[str] = []
+    target_ids: list[str] = []
+    ats_slugs: set[str] = set()
+    for raw in urls:
+        canon = _canonical_job_url(raw)
+        if canon and canon not in canon_candidates:
+            canon_candidates.append(canon)
+        m = re.search(r"(?:gh_jid=|/jobs?/|/job/|(?:_|/))([A-Za-z]{1,4}\d{4,}|\d{5,})", raw)
+        if m and m.group(1) not in target_ids:
+            target_ids.append(m.group(1))
+        try:
+            p = urllib.parse.urlparse(raw)
+            host = p.netloc.lower()
+            decoded_path = urllib.parse.unquote(p.path).lower()
+            m1 = re.match(r"^([a-z0-9\-]+)\.(?:jobs\.personio\.de|personio\.de|recruitee\.com|join\.com)$", host)
+            if m1 and m1.group(1) not in ("jobs", "www", "apply", "career", "careers"):
+                ats_slugs.add(m1.group(1))
+            m2 = re.match(
+                r"^(?:apply\.workable\.com|jobs\.lever\.co|boards\.greenhouse\.io|jobs\.ashbyhq\.com|jobs\.smartrecruiters\.com)/([a-z0-9\-]+)",
+                f"{host}{decoded_path}",
+            )
+            if m2:
+                ats_slugs.add(m2.group(1))
+            m3 = re.match(r"^([a-z0-9\-]+)\.(?:[a-z0-9\-]+\.)?myworkdayjobs\.com$", host)
+            if m3 and m3.group(1) not in ("jobs", "www", "apply"):
+                ats_slugs.add(m3.group(1))
+            m4 = re.match(r"^/(?:[a-z]{2}(?:-[a-z]{2})?/)?([a-z0-9\-]+)/", decoded_path)
+            if m4 and m4.group(1) not in ("job", "jobs", "apply", "careers", "career"):
+                ats_slugs.add(m4.group(1))
+        except Exception:
+            pass
+    return canon_candidates, target_ids, ats_slugs
+
+
+def _find_auto_mark_match(user_id: int, body: AutoMarkAppliedRequest):
+    """Find one clear CRM application for a submitted form, or None when unsure."""
+    try:
+        df = load_tracker_df(user_id=user_id)
+    except Exception as e:
+        logger.warning(f"[auto-mark] Could not load applications: {e}")
+        return None
+    if df is None or df.empty:
+        return None
+
+    canon_candidates, target_ids, ats_slugs = _auto_mark_url_hints(body.job_url, body.referrer)
+    company_lower = body.company.strip().lower()
+    if len(company_lower) < 3:
+        company_lower = ""
+    company_slug = re.sub(r"[^a-z0-9]+", "-", company_lower).strip("-") if company_lower else ""
+    page_title_lower = body.page_title.strip().lower()
+
+    scored = []
+    for _, row in df.iterrows():
+        r_url = clean_cell(row.get("job_url"))
+        r_canon = _canonical_job_url(r_url) if r_url else ""
+        r_co_lower = clean_cell(row.get("company")).lower()
+        r_co_slug = re.sub(r"[^a-z0-9]+", "-", r_co_lower).strip("-")
+        r_pos_lower = clean_cell(row.get("position")).lower()
+
+        url_score = 0
+        if r_canon and r_canon in canon_candidates:
+            url_score = 100
+        elif target_ids and r_url and any(tid in r_url for tid in target_ids):
+            url_score = 40
+
+        company_score = 0
+        if company_lower and r_co_lower:
+            if company_lower == r_co_lower:
+                company_score = max(company_score, 60)
+            elif len(r_co_lower) >= 4 and (company_lower in r_co_lower or r_co_lower in company_lower):
+                company_score = max(company_score, 50)
+        if company_slug and r_co_slug:
+            if company_slug == r_co_slug:
+                company_score = max(company_score, 60)
+            elif len(r_co_slug) >= 4 and (company_slug in r_co_slug or r_co_slug in company_slug):
+                company_score = max(company_score, 45)
+        if ats_slugs and r_co_slug and any(
+            s == r_co_slug or (len(r_co_slug) >= 4 and (s in r_co_slug or r_co_slug in s))
+            for s in ats_slugs
+        ):
+            company_score = max(company_score, 70)
+
+        position_score = 0
+        if r_pos_lower and len(r_pos_lower) >= 4 and page_title_lower and r_pos_lower in page_title_lower:
+            position_score = 30
+
+        # Exact URL match is strong. Otherwise require a second signal (company or role)
+        # so a shared ATS company slug never marks the wrong role as Applied.
+        acceptable = (
+            url_score >= 100
+            or (url_score >= 40 and (company_score > 0 or position_score > 0))
+            or (company_score >= 55 and position_score > 0)
+        )
+        if acceptable:
+            scored.append((url_score + company_score + position_score, row))
+
+    if not scored:
+        return None
+    scored.sort(key=lambda item: item[0], reverse=True)
+    if len(scored) > 1 and scored[0][0] == scored[1][0]:
+        return None
+    return scored[0][1]
+
+
+@router.post("/applications/auto-mark-applied")
+def auto_mark_applied(
+    body: AutoMarkAppliedRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    """Mark Prepared/Draft/Not applied -> Applied after a confirmed form submit.
+
+    Never overwrites later stages (Interview, Offer, Rejected, Interviewed, etc.).
+    """
+    from datetime import datetime
+
+    user_id = int(current_user.get("id") or 0)
+    if user_id <= 0:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+
+    try:
+        match = _find_auto_mark_match(user_id, body)
+        if match is None:
+            return {
+                "success": True,
+                "marked": False,
+                "reason": "not_found",
+                "status": None,
+                "previous_status": None,
+                "application_id": None,
+                "company": "",
+                "position": "",
+                "job_url": "",
+            }
+
+        raw_id = match.get("id")
+        application_id = int(raw_id) if raw_id is not None and not pd.isna(raw_id) else None
+        company = clean_cell(match.get("company"))
+        position = clean_cell(match.get("position"))
+        job_url = clean_cell(match.get("job_url"))
+        current_status = clean_cell(match.get("status"))
+        previous_date = clean_cell(match.get("date_applied"))
+        base = {
+            "success": True,
+            "marked": False,
+            "application_id": application_id,
+            "status": current_status or "Applied",
+            "previous_status": current_status,
+            "company": company,
+            "position": position,
+            "job_url": job_url,
+        }
+
+        norm = current_status.lower()
+        if application_id is None:
+            return {**base, "reason": "not_found"}
+        if norm in ("applied", "sent"):
+            return {**base, "reason": "already_applied", "status": current_status or "Applied"}
+        if norm not in _AUTO_MARK_ALLOWED_STATUSES:
+            return {**base, "reason": "status_kept", "status": current_status}
+
+        today = datetime.now().strftime("%Y-%m-%d")
+        with get_db_connection(DB_PATH) as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                UPDATE applications
+                SET status = 'Applied', applied_at = ?
+                WHERE id = ? AND user_id = ?
+                  AND LOWER(COALESCE(status, '')) IN ('', 'prepared', 'draft', 'not applied')
+                """,
+                (today, application_id, user_id),
+            )
+            if cur.rowcount == 0:
+                cur.execute(
+                    "SELECT status FROM applications WHERE id = ? AND user_id = ? LIMIT 1",
+                    (application_id, user_id),
+                )
+                latest_row = cur.fetchone()
+                latest = clean_cell(latest_row[0]) if latest_row else current_status
+                conn.rollback()
+                if latest.lower() in ("applied", "sent"):
+                    return {**base, "reason": "already_applied", "status": latest or "Applied"}
+                return {**base, "reason": "status_kept", "status": latest}
+            conn.commit()
+
+        clear_data_caches()
+        git_sync_async("feat: extension auto-mark application applied [auto]")
+        return {
+            **base,
+            "marked": True,
+            "reason": "marked_applied",
+            "status": "Applied",
+            "previous_status": current_status or "Prepared",
+            "previous_applied_at": previous_date,
+            "applied_at": today,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"[auto-mark] Failed to mark application applied: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/applications/undo-auto-applied")
+def undo_auto_applied(
+    body: UndoAutoAppliedRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    """Undo an automatic Prepared -> Applied change while the row is still Applied."""
+    user_id = int(current_user.get("id") or 0)
+    if user_id <= 0:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+
+    try:
+        app_id = int(body.application_id)
+        prev = clean_cell(body.previous_status)
+        if prev.lower() not in ("prepared", "draft", "not applied"):
+            prev = "Prepared"
+        prev_date = clean_cell(body.previous_applied_at)
+
+        with get_db_connection(DB_PATH) as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT status FROM applications WHERE id = ? AND user_id = ? LIMIT 1",
+                (app_id, user_id),
+            )
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Application not found.")
+            current = clean_cell(row[0])
+            if current.lower() != "applied":
+                return {
+                    "success": True,
+                    "restored": False,
+                    "reason": "status_changed",
+                    "status": current,
+                    "application_id": app_id,
+                }
+
+            if prev_date:
+                cur.execute(
+                    """
+                    UPDATE applications
+                    SET status = ?, applied_at = ?
+                    WHERE id = ? AND user_id = ? AND LOWER(COALESCE(status, '')) = 'applied'
+                    """,
+                    (prev, prev_date, app_id, user_id),
+                )
+            else:
+                cur.execute(
+                    """
+                    UPDATE applications
+                    SET status = ?
+                    WHERE id = ? AND user_id = ? AND LOWER(COALESCE(status, '')) = 'applied'
+                    """,
+                    (prev, app_id, user_id),
+                )
+            if cur.rowcount == 0:
+                cur.execute(
+                    "SELECT status FROM applications WHERE id = ? AND user_id = ? LIMIT 1",
+                    (app_id, user_id),
+                )
+                latest_row = cur.fetchone()
+                latest = clean_cell(latest_row[0]) if latest_row else ""
+                conn.rollback()
+                return {
+                    "success": True,
+                    "restored": False,
+                    "reason": "status_changed",
+                    "status": latest,
+                    "application_id": app_id,
+                }
+            conn.commit()
+
+        clear_data_caches()
+        git_sync_async("feat: extension undo auto-mark applied [auto]")
+        return {
+            "success": True,
+            "restored": True,
+            "reason": "restored",
+            "status": prev,
+            "application_id": app_id,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"[auto-mark] Failed to undo application status: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/applications")

@@ -177,6 +177,35 @@ def test_language_gate_allows_explicit_english_alternative(text):
     assert should_reject_language(text) is False
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Englisch ist Arbeitssprache.",
+        "Englisch ist Arbeitssprache. Deutsch C1 erforderlich.",
+        "Englisch ist unsere Arbeitssprache. Arbeitsumfeld: international.",
+    ],
+)
+def test_language_gate_allows_german_english_working_language(text):
+    from src.core.filters import should_reject_language
+
+    assert should_reject_language(text) is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Gute Deutschkenntnisse (B2) und Englisch C1 erforderlich.",
+        "Deutschkenntnisse auf B2-Niveau, Englisch C1.",
+        "Englisch C1 und Deutsch B2 erforderlich.",
+        "German B2 and English C1 required.",
+    ],
+)
+def test_language_gate_allows_b2_german_with_english_c1(text):
+    from src.core.filters import should_reject_language
+
+    assert should_reject_language(text) is False
+
+
 def test_hatz_it_security_engineer_c2_rejected_for_b2_profile():
     """Regression: Motorenfabrik Hatz IT Security Engineer (BA ref 12514-202612mhc1its01-S).
 
@@ -303,4 +332,29 @@ def test_get_user_profile_merges_filter_rules_column(tmp_path):
     finally:
         conn.close()
     assert profile["filter_rules"]["target_titles"] == ["Data Engineer"]
+
+
+def test_get_user_profile_logs_filter_rules_failure(tmp_path, caplog):
+    import logging
+    from src.db.database import get_user_profile, setup_db
+
+    conn = setup_db(str(tmp_path / "profile.db"))
+    try:
+        conn.execute(
+            "INSERT INTO users (id, email, full_name, auth_provider, role, tier, is_verified) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (43, "broken-rules@example.local", "Test", "email", "candidate", "pro", 1),
+        )
+        conn.execute(
+            "INSERT INTO candidate_profiles (user_id, profile_json, filter_rules) VALUES (?, ?, ?)",
+            (43, '{"personal_info": {"name": "Test"}}', 'not-json'),
+        )
+        conn.commit()
+        with caplog.at_level(logging.WARNING):
+            profile = get_user_profile(43, conn=conn)
+    finally:
+        conn.close()
+    assert profile["personal_info"]["name"] == "Test"
+    assert "filter_rules" not in profile
+    assert "failed to load filter_rules" in caplog.text
 

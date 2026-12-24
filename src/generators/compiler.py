@@ -384,7 +384,7 @@ def _tighten_tex_layout(tex_path: str, level: int = 1) -> bool:
             content,
         )
         content = re.sub(r'\\vspace\{(?:3|4|5|6)pt\}', r'\\vspace{2pt}', content)
-    else:
+    elif level == 2:
         content = re.sub(
             r'\\usepackage\[([^\]]*)\]\{geometry\}',
             r'\\usepackage[a4paper,top=0.95cm,bottom=0.95cm,left=1.3cm,right=1.3cm]{geometry}',
@@ -403,12 +403,39 @@ def _tighten_tex_layout(tex_path: str, level: int = 1) -> bool:
         content = re.sub(r'\\vspace\{(?:2|3|4|5|6)pt\}', r'\\vspace{1pt}', content)
         if r'\linespread{' not in content and r'\begin{document}' in content:
             content = content.replace(r'\begin{document}', r'\linespread{0.95}\selectfont' + '\n' + r'\begin{document}')
+    else:
+        content = re.sub(
+            r'\\usepackage\[([^\]]*)\]\{geometry\}',
+            r'\\usepackage[a4paper,top=0.8cm,bottom=0.8cm,left=1.2cm,right=1.2cm]{geometry}',
+            content,
+        )
+        content = re.sub(
+            r'\\setlist\[itemize\]\{[^\}]*\}',
+            r'\\setlist[itemize]{leftmargin=1.3em, itemsep=0pt, topsep=0pt, parsep=0pt}',
+            content,
+        )
+        content = re.sub(
+            r'\\titlespacing\{\\section\}\{0pt\}\{[^\}]+\}\{[^\}]+\}',
+            r'\\titlespacing{\\section}{0pt}{3pt}{1pt}',
+            content,
+        )
+        content = re.sub(r'\\vspace\{(?:1|2|3|4|5|6)pt\}', r'\\vspace{0pt}', content)
+        if r'\linespread{' in content:
+            content = re.sub(r'\\linespread\{[^}]+\}', r'\\linespread{0.90}', content)
+        elif r'\begin{document}' in content:
+            content = content.replace(r'\begin{document}', r'\linespread{0.90}\selectfont' + '\n' + r'\begin{document}')
 
     if content != orig:
         with open(tex_path, 'w', encoding='utf-8') as f:
             f.write(content)
         return True
     return False
+
+
+def _is_cv_tex(path: str) -> bool:
+    """True for CV LaTeX files regardless of prefix (cv_*.tex) or suffix (*_cv.tex)."""
+    base = os.path.basename(path or "").lower()
+    return base.startswith("cv_") or "_cv" in base
 
 
 def compile_single_tex(
@@ -457,7 +484,7 @@ def compile_single_tex(
     # Layout guardrail: CVs stay single-column with visible text only. Tables,
     # graphics, icons, white/hidden text, right-aligned dates and fancy page
     # headers must not reach a shippable PDF.
-    if "_cv" in os.path.basename(tex_path):
+    if _is_cv_tex(tex_path):
         layout_violations = find_layout_violations(tex_source)
         if layout_violations:
             logger.error(
@@ -498,7 +525,7 @@ def compile_single_tex(
                         page_count = len(p.pages)
                     if page_count > max_pages:
                         logger.warning(f"  {pdf_path} has {page_count} pages (max {max_pages}). Tightening layout...")
-                        for lvl in (1, 2):
+                        for lvl in (1, 2, 3):
                             if _tighten_tex_layout(tex_path, level=lvl):
                                 retry_res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
                                 if retry_res.returncode == 0 and os.path.exists(pdf_path):
@@ -667,7 +694,7 @@ def compile_all_applications(clean_tex: bool = True, push_git: bool = True, targ
             continue
 
         ats_expectations = None
-        if "_cv" in os.path.basename(tex):
+        if _is_cv_tex(tex):
             # CLI compile path must enforce the same ATS ship gate as the SaaS
             # generation path (headings, dates, placeholders, max 2 pages).
             try:

@@ -32,8 +32,14 @@ GMAIL_API_BASE = "https://gmail.googleapis.com/gmail/v1/users/me"
 
 
 def _oauth_config(request: Optional[Request] = None) -> tuple[str, str, str]:
-    client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
-    client_secret = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+    client_id = (
+        os.environ.get("GOOGLE_GMAIL_CLIENT_ID", "").strip()
+        or os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    )
+    client_secret = (
+        os.environ.get("GOOGLE_GMAIL_CLIENT_SECRET", "").strip()
+        or os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+    )
     redirect_uri = os.environ.get("GOOGLE_GMAIL_REDIRECT_URI", "").strip()
     if not redirect_uri:
         if request is not None:
@@ -43,6 +49,32 @@ def _oauth_config(request: Optional[Request] = None) -> tuple[str, str, str]:
         else:
             redirect_uri = "http://localhost:8000/api/integrations/gmail/callback"
     return client_id, client_secret, redirect_uri
+
+
+_KNOWN_OAUTH_ERRORS = {
+    "invalid_client",
+    "invalid_grant",
+    "redirect_uri_mismatch",
+    "access_denied",
+    "unauthorized_client",
+    "invalid_scope",
+}
+
+
+def _extract_oauth_error_code(err_body: str) -> str:
+    """Extract a safe, short Google OAuth error code without leaking raw response bodies."""
+    try:
+        parsed = json.loads(err_body or "{}")
+        code = str(parsed.get("error") or "").strip().lower()
+        if code in _KNOWN_OAUTH_ERRORS:
+            return code
+    except Exception:
+        pass
+    return "token_exchange_failed"
+
+
+def _gmail_error_redirect(code: str) -> RedirectResponse:
+    return RedirectResponse(url=f"/?view=applications&gmail_error={urllib.parse.quote(code)}")
 
 
 def _http_post_form(url: str, data: Dict[str, str]) -> Dict[str, Any]:
@@ -130,10 +162,10 @@ def fetch_gmail_rest_emails(access_token: str, days: int = 7, max_results: int =
 
 
 @router.get("/status")
-def gmail_status(current_user: dict = Depends(require_authenticated_user)):
+def gmail_status(request: Request, current_user: dict = Depends(require_authenticated_user)):
     """Return current user's Gmail OAuth connection status."""
     user_id = int(current_user["id"])
-    client_id, client_secret, _ = _oauth_config()
+    client_id, client_secret, redirect_uri = _oauth_config(request)
     oauth_configured = bool(client_id and client_secret)
 
     with get_db_connection() as conn:
@@ -149,12 +181,16 @@ def gmail_status(current_user: dict = Depends(require_authenticated_user)):
         )
         row = cur.fetchone()
 
-    return {
+    resp: Dict[str, Any] = {
         "connected": row is not None,
         "email": row[0] if row else None,
         "last_synced_at": row[1] if row else None,
         "oauth_configured": oauth_configured,
     }
+    if current_user.get("role") == "admin" or user_id == 1:
+        resp["redirect_uri"] = redirect_uri
+        resp["client_id_prefix"] = client_id[:12] if client_id else None
+    return resp
 
 
 @router.get("/connect")
@@ -194,18 +230,18 @@ def gmail_callback(
 ):
     """Handle Google OAuth2 callback, encrypt refresh_token, and store in user_oauth_tokens."""
     if error:
-        return RedirectResponse(url=f"/?view=applications&gmail_error={urllib.parse.quote(error)}")
+        return _gmail_error_redirect(error)
     if not code or not state:
-        raise HTTPException(status_code=400, detail="Missing OAuth code or state")
+        return _gmail_error_redirect("missing_code")
 
     payload = decode_access_token(state)
     if not payload or payload.get("purpose") != "gmail_oauth" or not payload.get("sub"):
-        raise HTTPException(status_code=400, detail="Invalid or expired OAuth state")
+        return _gmail_error_redirect("invalid_state")
     user_id = int(payload["sub"])
 
     client_id, client_secret, redirect_uri = _oauth_config(request)
     if not client_id or not client_secret:
-        raise HTTPException(status_code=503, detail="Google Gmail OAuth not configured")
+        return _gmail_error_redirect("not_configured")
 
     try:
         token_data = _http_post_form(
@@ -220,19 +256,17 @@ def gmail_callback(
         )
     except urllib.error.HTTPError as exc:
         err_body = exc.read().decode("utf-8", errors="replace")
-        logger.error(f"Gmail OAuth token exchange HTTP {exc.code}: {err_body}")
-        raise HTTPException(status_code=502, detail=f"Failed to exchange Google OAuth code: {err_body}")
+        err_code = _extract_oauth_error_code(err_body)
+        logger.error(f"Gmail OAuth token exchange HTTP {exc.code} (code={err_code}): {err_body}")
+        return _gmail_error_redirect(err_code)
     except urllib.error.URLError as exc:
         logger.error(f"Gmail OAuth token exchange failed: {exc}")
-        raise HTTPException(status_code=502, detail=f"Failed to exchange Google OAuth code: {exc.reason}")
+        return _gmail_error_redirect("token_exchange_failed")
 
     refresh_token = (token_data.get("refresh_token") or "").strip()
     access_token = (token_data.get("access_token") or "").strip()
     if not refresh_token or not access_token:
-        raise HTTPException(
-            status_code=400,
-            detail="Google did not return a refresh_token. Revoke app access in Google Account and retry.",
-        )
+        return _gmail_error_redirect("missing_refresh_token")
 
     profile = _http_get_json(f"{GMAIL_API_BASE}/profile", access_token)
     email_address = (profile.get("emailAddress") or "").strip().lower()
@@ -307,6 +341,26 @@ def gmail_sync_now(
                     "grant_type": "refresh_token",
                 },
             )
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode("utf-8", errors="replace")
+            err_code = _extract_oauth_error_code(err_body)
+            logger.error(f"Gmail refresh token HTTP {exc.code} (code={err_code}) for user {user_id}: {err_body}")
+            if err_code == "invalid_grant":
+                cur.execute(
+                    "DELETE FROM user_oauth_tokens WHERE user_id = ? AND provider = 'google_gmail'",
+                    (user_id,),
+                )
+                conn.commit()
+                raise HTTPException(
+                    status_code=401,
+                    detail="Gmail access was revoked or expired. Please reconnect Gmail.",
+                )
+            if err_code == "invalid_client":
+                raise HTTPException(
+                    status_code=502,
+                    detail="Gmail OAuth client credentials are invalid. Check GOOGLE_GMAIL_CLIENT_SECRET / GOOGLE_CLIENT_SECRET on the server.",
+                )
+            raise HTTPException(status_code=502, detail="Failed to refresh Gmail access token")
         except urllib.error.URLError as exc:
             logger.error(f"Gmail refresh token failed for user {user_id}: {exc}")
             raise HTTPException(status_code=502, detail="Failed to refresh Gmail access token")

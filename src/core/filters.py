@@ -133,6 +133,37 @@ HIGH_EXP_PATTERNS = [
     r"minimum\s+[5-9]\+?\s*years?\s+experience",
 ]
 
+# Patterns that explicitly allow English AS AN ALTERNATIVE to German.
+# Only these may override a hard German C1/C2/verhandlungssicher requirement.
+# Secondary phrases like "gute Englischkenntnisse" or "international team" do
+# NOT waive mandatory German.
+ENGLISH_OVERRIDE_PATTERNS = [
+    r"english\s+(is\s+)?(sufficient|enough|accepted)",
+    r"working\s+language.{0,20}english",
+    r"englisch.{0,20}(ausreichend|gen\u00fcgt|akzeptiert)",
+    r"arbeitssprache.{0,20}englisch",
+    r"englisch\s+(?:ist\s+)?(?:die\s+|unsere\s+)?arbeitssprache",
+    r"oder\s+englisch",
+    r"or\s+english",
+    r"deutsch[\s\-]*(?:oder|/)\s*englisch",
+    r"german[\s\-]*(?:or|/)\s*english",
+    r"englisch\s+(ist\s+)?(ausreichend|reicht|gen\u00fcgt)",
+    r"english\s+first",
+    r"primarily\s+english",
+    r"mainly\s+english",
+    r"our\s+(team\s+)?language\s+is\s+english",
+    r"we\s+(work|communicate|speak)\s+(in\s+)?english",
+    r"english\s+speaking\s+(team|environment|company|workplace)",
+    r"no\s+german\s+(required|needed|necessary)",
+    r"german\s+(is\s+)?(not\s+required|not\s+needed|not\s+necessary|a\s+plus|optional|nice\s+to\s+have)",
+    r"deutsch\s+(ist\s+)?nicht\s+(erforderlich|notwendig|zwingend|vorausgesetzt)",
+]
+_GERMAN_B2_ACCEPTED_RE = re.compile(
+    r"(?:deutsch|german).{0,25}\bb2\s*(?:/|oder|or|bis|-)\s*c1\b"
+    r"|mind(?:estens|\.)?\s*b2\s*(?:/|oder|or|bis|-)\s*c1\b",
+    re.IGNORECASE,
+)
+
 # ── Language filter patterns ──────────────────────────────────────────────────
 ENGLISH_OK_PATTERNS = [
     # Only explicit statements that English can replace the German requirement.
@@ -184,26 +215,26 @@ _hard_terms = "|".join(t for t in [_c1c2_terms, _native_terms, _verhandlung] if 
 if _hard_terms:
     _c1_like = "C1" in _reject_levels
     GERMAN_HARD_PATTERNS = [
-        rf"deutsch.{{0,50}}\b({_hard_terms})\b",
-        rf"({_hard_terms}).{{0,15}}deutsch",
+        rf"deutsch(?:(?!englisch|english).){{0,50}}\b({_hard_terms})\b",
+        rf"(?:{_hard_terms})\b[\s\-\u2013]*(?:niveau\s*)?(?:kenntnisse\s*)?(?:in\s+)?deutsch",
         r"muttersprach.{0,10}deutsch" if "NATIVE" in _reject_levels else r"(?!x)x",  # never-match placeholder
         r"verhandlungssicher.{0,20}deutsch" if _c1_like else r"(?!x)x",
         r"verhandlungssichere\s+deutschkenntnisse" if _c1_like else r"(?!x)x",
         r"interview.{0,20}deutsch" if _c1_like else r"(?!x)x",
         rf"deutsch\s+auf\s+({_hard_terms})\s+niveau",
         rf"deutschkenntnisse\s+auf\s+({_hard_terms})\s+niveau",
-        rf"sprachkenntnisse.{{0,15}}deutsch.{{0,20}}({_hard_terms})",
+        rf"sprachkenntnisse.{{0,15}}deutsch(?:(?!englisch|english).){{0,20}}({_hard_terms})",
         r"pr\u00e4sentationssichere?\s+deutsch" if _c1_like else r"(?!x)x",
-        rf"mindestens\s+({_c1c2_terms})" if _c1c2_terms else r"(?!x)x",
-        rf"mind\.?\s+({_c1c2_terms})" if _c1c2_terms else r"(?!x)x",
-        rf"(minimum|min\.?)\s+(level\s+)?({_c1c2_terms})" if _c1c2_terms else r"(?!x)x",
-        rf"german.{{0,20}}({_c1c2_terms})" if _c1c2_terms else r"(?!x)x",
-        rf"({_c1c2_terms}).{{0,20}}german" if _c1c2_terms else r"(?!x)x",
+        rf"mindestens\s+(?:{_c1c2_terms})\b(?!\s*(?:kenntnisse\s+)?(?:in\s+|im\s+)?(?:englisch|english))" if _c1c2_terms else r"(?!x)x",
+        rf"mind\.?\s+(?:{_c1c2_terms})\b(?!\s*(?:kenntnisse\s+)?(?:in\s+|im\s+)?(?:englisch|english))" if _c1c2_terms else r"(?!x)x",
+        rf"(?:minimum|min\.?)\s+(?:level\s+)?(?:{_c1c2_terms})\b(?!\s*(?:kenntnisse\s+)?(?:in\s+|im\s+)?(?:englisch|english))" if _c1c2_terms else r"(?!x)x",
+        rf"german(?:(?!englisch|english).){{0,20}}(?:{_c1c2_terms})" if _c1c2_terms else r"(?!x)x",
+        rf"\b(?:{_c1c2_terms})\b[\s\-\u2013]*(?:niveau\s*)?(?:kenntnisse\s*)?(?:in\s+)?(?:german|deutsch)" if _c1c2_terms else r"(?!x)x",
         # Common C1-level phrasings that do not spell out "C1".
-        r"sehr\s+gute[nrs]?\s+deutsch" if _c1_like else r"(?!x)x",
-        r"flie(?:ss|\u00df)end(?:e[nrs]?)?\s+deutsch" if _c1_like else r"(?!x)x",
-        r"deutsch\w*\s+flie(?:ss|\u00df)end" if _c1_like else r"(?!x)x",
-        r"deutsch\w*.{0,20}flie(?:ss|\u00df)end" if _c1_like else r"(?!x)x",
+        r"sehr\s+gute[nrs]?\s+deutsch(?:kenntnisse)?" if _c1_like else r"(?!x)x",
+        r"flie(?:ß|ss)end(?:e[rsn]?)?\s+(?:in\s+)?deutsch" if _c1_like else r"(?!x)x",
+        r"deutsche?\s+sprache.{0,15}flie(?:ß|ss)end" if _c1_like else r"(?!x)x",
+        r"deutsch.{0,15}flie(?:ß|ss)end" if _c1_like else r"(?!x)x",
     ]
 else:
     # User has native level - no German level is too high to reject
@@ -257,15 +288,22 @@ def _has_hard_german(t: str) -> bool:
 def should_reject_language(text: str, is_research: bool = False) -> bool:
     """Reject when the job requires German ABOVE the candidate's level.
 
-    A generic English mention ("gute Englischkenntnisse", "internationales
-    Team") is a bonus requirement, not an alternative to a hard German
-    requirement. Only explicit English-as-alternative wording waives the gate.
+    1. Only ENGLISH_OVERRIDE_PATTERNS (English explicitly sufficient or an
+       alternative to German) overrides a hard German C1/C2/verhandlungssicher
+       requirement. Secondary phrases like "gute Englischkenntnisse" do NOT.
+    2. Ranges that explicitly accept B2 (e.g. "Deutsch (mind. B2/C1)") are
+       allowed when the candidate's level is B2 or higher.
+    3. A C1/C2 requirement is only a rejection when it applies to GERMAN.
+       "Mindestens C1 Englisch" must not disqualify a C1-English candidate.
     """
     t = text.lower() if text else ""
     if not _has_desc(t):
         return False
-    # Only explicit English-as-alternative wording waives the German gate.
-    if any(re.search(p, t, re.I) for p in ENGLISH_OK_PATTERNS):
+    # English explicitly accepted as alternative/working language -> do not reject.
+    if any(re.search(p, t, re.I) for p in ENGLISH_OVERRIDE_PATTERNS):
+        return False
+    # Explicit B2/C1 range accepts B2 candidates.
+    if _user_level_idx >= _LEVEL_ORDER.index("B2") and _GERMAN_B2_ACCEPTED_RE.search(t):
         return False
     return _has_hard_german(t)
 
@@ -660,7 +698,13 @@ TITLE_EXPLICIT_VERIFIED_PAT = re.compile(
 )
 
 CITIZENSHIP_HARD_PAT = re.compile(
-    r"\b(european citizenship|eu citizenship|eu-bürgerschaft|eu-staatsbürgerschaft|französisch erforderlich|spanisch erforderlich|french mandatory|spanish mandatory)\b",
+    r"\b("
+    r"european citizenship|eu citizenship|eu-bürgerschaft|eu-staatsbürgerschaft|"
+    r"german citizenship|deutsche staatsangehörigkeit|deutsche staatsbürgerschaft|"
+    r"staatsangehörigkeit\s*:\s*deutsch|sicherheitsüberprüfung|"
+    r"security clearance|sü[23]|ü[23]|"
+    r"französisch erforderlich|spanisch erforderlich|french mandatory|spanish mandatory"
+    r")\b",
     re.IGNORECASE
 )
 

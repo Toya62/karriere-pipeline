@@ -271,16 +271,33 @@ def build_matching_system_prompt(candidate_profile: dict | None = None, user_id:
             skills_list.extend(skills)
         skills_str = ", ".join(skills_list[:25]) if skills_list else "Domain Engineering Skills"
 
+    screening = candidate_profile.get("screening_answers") if isinstance(candidate_profile.get("screening_answers"), dict) else {}
     german_level = (
-        candidate_profile.get("german_level")
+        screening.get("german_level")
+        or candidate_profile.get("german_level")
         or extract_language_level(candidate_profile.get("languages"), "German", "B2")
         or "B2"
     )
     english_level = (
-        candidate_profile.get("english_level")
+        screening.get("english_level")
+        or candidate_profile.get("english_level")
         or extract_language_level(candidate_profile.get("languages"), "English", "C1 (Fluent)")
         or "C1 (Fluent)"
     )
+    screening_lines: list[str] = []
+    if screening.get("citizenship_status"):
+        screening_lines.append(f"Citizenship / Work Auth: {screening['citizenship_status']}")
+    if isinstance(screening.get("visa_sponsorship_required"), bool):
+        screening_lines.append(f"Visa Sponsorship Required: {'yes' if screening['visa_sponsorship_required'] else 'no'}")
+    if isinstance(screening.get("security_clearance_eligible"), bool):
+        screening_lines.append(f"Security Clearance Eligible: {'yes' if screening['security_clearance_eligible'] else 'no'}")
+    if screening.get("expected_salary_eur"):
+        screening_lines.append(f"Expected Salary (EUR/yr): {screening['expected_salary_eur']}")
+    if screening.get("notice_period") or screening.get("available_from"):
+        screening_lines.append(f"Availability: {screening.get('available_from') or screening.get('notice_period')}")
+    if screening.get("relocation_willingness"):
+        screening_lines.append(f"Relocation: {screening['relocation_willingness']}")
+    screening_block = "\n".join(screening_lines)
     exclusions_str = ", ".join(filter_rules.get("exclusion_keywords", []))
 
     return f"""You are a careful technical recruiter evaluating a job posting against the supplied candidate profile.
@@ -292,6 +309,7 @@ Target Discipline: {discipline}
 Target Job Titles: {target_titles}
 Verified Core Skills: {skills_str}
 Languages: German ({german_level}), English ({english_level})
+{screening_block}
 {f"Strict Negative Exclusions: {exclusions_str}" if exclusions_str else ""}
 
 === EVALUATION RUBRIC & DECISION RULES ===
@@ -486,16 +504,27 @@ _SENIORITY_HINTS = (
 
 
 def _correct_mislabel(res: dict) -> dict:
-    """Reclassify a mislabeled rejection so gate categories stay honest."""
+    """Enforce structured verdict consistency and reclassify mislabeled rejections."""
     if not isinstance(res, dict):
         return res
     status = res.get("status", "")
+    lang_verdict = res.get("language_verdict") or {}
+    can_apply_lang = lang_verdict.get("can_apply_with_profiled_level")
+
+    # 0. Never approve when the model's own structured language verdict fails.
+    if status == "APPROVED" and can_apply_lang is False:
+        res["status"] = "REJECTED_LANGUAGE"
+        res["is_approved"] = False
+        res["decision_summary"] = (
+            res.get("decision_summary", "") +
+            " [Auto-corrected: language_verdict.can_apply_with_profiled_level=false]"
+        )
+        return res
+
     if status != "REJECTED_TECH_MISMATCH":
         return res
 
     summary = (res.get("decision_summary") or "").lower()
-    lang_verdict = res.get("language_verdict") or {}
-    can_apply_lang = lang_verdict.get("can_apply_with_profiled_level")
 
     # 1. Only reclassify to REJECTED_LANGUAGE if the rejection summary itself cites
     # a strict language gate AND language_verdict did not explicitly mark language OK.

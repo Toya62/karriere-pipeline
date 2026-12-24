@@ -1020,6 +1020,7 @@
   }
 
   // Show in-page toast notification
+  let toastHideTimer = null;
   function showToast(message, type = "success") {
     let toast = document.getElementById("sarathi-toast");
     if (!toast) {
@@ -1027,13 +1028,45 @@
       toast.id = "sarathi-toast";
       document.body.appendChild(toast);
     }
+    if (toastHideTimer) clearTimeout(toastHideTimer);
     toast.className = type;
     toast.textContent = message;
     toast.style.display = "flex";
 
-    setTimeout(() => {
+    toastHideTimer = setTimeout(() => {
       if (toast) toast.style.display = "none";
     }, 4500);
+  }
+
+  function showActionToast(message, type, actionLabel, onAction, timeoutMs = 12000) {
+    let toast = document.getElementById("sarathi-toast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "sarathi-toast";
+      document.body.appendChild(toast);
+    }
+    if (toastHideTimer) clearTimeout(toastHideTimer);
+    toast.className = type;
+    toast.textContent = "";
+    const text = document.createElement("span");
+    text.textContent = message;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "sarathi-toast-undo";
+    btn.className = "sarathi-toast-action";
+    btn.textContent = actionLabel;
+    btn.addEventListener("click", () => {
+      btn.disabled = true;
+      btn.textContent = "...";
+      try {
+        Promise.resolve(onAction()).catch(() => { });
+      } catch { }
+    });
+    toast.append(text, btn);
+    toast.style.display = "flex";
+    toastHideTimer = setTimeout(() => {
+      if (toast) toast.style.display = "none";
+    }, timeoutMs);
   }
 
   // Extract canonical field key with 8-tier label resolution & Workday automation id
@@ -2038,8 +2071,8 @@ function mountFloatingWidget() {
   async function getPreparedFileObj(path, filename, preparedFiles = {}) {
     if (!path) return null;
     if (preparedFiles[path]) return preparedFiles[path];
-    const diskName = path.split("/").filter(Boolean).pop();
-    const targetFilename = diskName && diskName.endsWith(".pdf") ? diskName : (filename || "document.pdf");
+    const diskName = basenameFromPath(path);
+    const targetFilename = diskName && diskName.toLowerCase().endsWith(".pdf") ? diskName : (filename || "document.pdf");
     const resp = await chrome.runtime.sendMessage({ action: "fetch_pdf_base64", path });
     if (resp && resp.success && resp.base64) {
       const fileObj = base64ToFile(resp.base64, targetFilename);
@@ -2125,6 +2158,207 @@ function mountFloatingWidget() {
     return rawTitle.trim();
   }
 
+  // ── Auto-mark Prepared → Applied after a confirmed application submit ──
+  const AUTO_MARK_PENDING_KEY = "sarathi_pending_submission";
+  const AUTO_MARK_WINDOW_MS = 45000;
+  const AUTO_MARK_CLICK_RE = /\b(submit application|submit my application|submit|apply now|apply for this job|apply for this position|send application|send my application|bewerbung absenden|bewerbung senden|bewerbung einreichen|jetzt bewerben|absenden|abschicken)\b|^\s*apply\s*$/i;
+  const AUTO_MARK_CONFIRM_URL_RE = /(thank[-_]?you|thanks|success|successful|confirm(?:ation)?|submitted|application[-_]?received|application[-_]?complete|bewerbung[-_]?(?:eingegangen|erfolgreich|erhalten|abgeschlossen))/i;
+  const AUTO_MARK_CONFIRM_TEXT_RE = /(thank\s+you\s+for\s+(?:applying|your\s+application)|application\s+(?:has\s+been\s+)?(?:submitted|received|sent)|submitted\s+successfully|successfully\s+(?:submitted|applied)|we(?:'|’)?ve\s+received\s+your\s+application|we\s+have\s+received\s+your\s+application|your\s+application\s+(?:has\s+been\s+|was\s+)?(?:received|submitted|sent)|bewerbung\s+(?:wurde\s+)?(?:erfolgreich\s+)?(?:eingegangen|erhalten|abgeschickt|gesendet|abgeschlossen)|vielen\s+dank\s+f(?:ü|ue)r\s+(?:ihre|deine)\s+bewerbung|danke\s+f(?:ü|ue)r\s+(?:ihre|deine)\s+bewerbung|wir\s+haben\s+(?:ihre|deine)\s+bewerbung\s+erhalten)/i;
+
+  let pendingSubmission = null;
+  let submissionCheckTimer = null;
+  let autoMarkInFlight = false;
+
+  function isConfirmationUrl() {
+    try {
+      return AUTO_MARK_CONFIRM_URL_RE.test(`${window.location.pathname}${window.location.search}`);
+    } catch { return false; }
+  }
+
+  function getConfirmationTextSignals() {
+    const signals = [];
+    const addSignal = (raw) => {
+      const text = String(raw || "").replace(/\s+/g, " ").trim();
+      if (!text || text.length > 280) return;
+      if (!AUTO_MARK_CONFIRM_TEXT_RE.test(text)) return;
+      const key = text.toLowerCase();
+      if (!signals.includes(key)) signals.push(key);
+    };
+    if (document.title) addSignal(document.title);
+    if (!document.body) return signals;
+    const nodes = document.body.querySelectorAll("h1, h2, h3, h4, h5, p, li, span, strong, div, section, main, article");
+    for (const el of nodes) {
+      if (el.closest("#sarathi-floating-pill, #sarathi-toast, .sarathi-copilot-container")) continue;
+      if (el.style && el.style.display === "none") continue;
+      if (el.offsetWidth === 0 && el.offsetHeight === 0) continue;
+      if (el.children && el.children.length > 6) continue;
+      addSignal(el.textContent);
+    }
+    return signals;
+  }
+
+  function clearPendingSubmission() {
+    pendingSubmission = null;
+    if (submissionCheckTimer) {
+      clearTimeout(submissionCheckTimer);
+      submissionCheckTimer = null;
+    }
+    try { sessionStorage.removeItem(AUTO_MARK_PENDING_KEY); } catch { }
+  }
+
+  function scheduleSubmissionCheck() {
+    if (submissionCheckTimer) clearTimeout(submissionCheckTimer);
+    submissionCheckTimer = null;
+    if (!pendingSubmission) return;
+    submissionCheckTimer = setTimeout(checkPendingSubmission, 800);
+  }
+
+  function restorePendingSubmission() {
+    if (pendingSubmission) return;
+    try {
+      const raw = sessionStorage.getItem(AUTO_MARK_PENDING_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed.ts !== "number" || Date.now() - parsed.ts > AUTO_MARK_WINDOW_MS) {
+        sessionStorage.removeItem(AUTO_MARK_PENDING_KEY);
+        return;
+      }
+      pendingSubmission = {
+        ...parsed,
+        baselineTextSignals: Array.isArray(parsed.baselineTextSignals) ? parsed.baselineTextSignals : [],
+      };
+      scheduleSubmissionCheck();
+    } catch {
+      try { sessionStorage.removeItem(AUTO_MARK_PENDING_KEY); } catch { }
+    }
+  }
+
+  function armSubmissionWatch() {
+    try {
+      if (isAggregatorPortal(detectPortal())) return;
+      if (!isApplicationFormUrl() || !isJobFormPresent()) return;
+      const pending = {
+        ts: Date.now(),
+        submitUrl: window.location.href,
+        referrer: document.referrer || "",
+        company: extractCompanyFromPage() || "",
+        pageTitle: document.title || "",
+        baselineUrlMatch: isConfirmationUrl(),
+        baselineTextSignals: getConfirmationTextSignals(),
+      };
+      pendingSubmission = pending;
+      try { sessionStorage.setItem(AUTO_MARK_PENDING_KEY, JSON.stringify(pending)); } catch { }
+      scheduleSubmissionCheck();
+    } catch { }
+  }
+
+  function checkPendingSubmission() {
+    submissionCheckTimer = null;
+    if (!pendingSubmission) return;
+    if (Date.now() - pendingSubmission.ts > AUTO_MARK_WINDOW_MS) {
+      clearPendingSubmission();
+      return;
+    }
+    if (autoMarkInFlight) {
+      scheduleSubmissionCheck();
+      return;
+    }
+    const urlChangedToConfirmation = isConfirmationUrl() && (
+      window.location.href !== pendingSubmission.submitUrl || !pendingSubmission.baselineUrlMatch
+    );
+    const currentSignals = getConfirmationTextSignals();
+    const baseline = pendingSubmission.baselineTextSignals || [];
+    const hasNewTextSignal = currentSignals.some((signal) => !baseline.includes(signal));
+    if (!urlChangedToConfirmation && !hasNewTextSignal) {
+      scheduleSubmissionCheck();
+      return;
+    }
+    const pending = pendingSubmission;
+    clearPendingSubmission();
+    void markAppliedAfterSubmit(pending);
+  }
+
+  async function markAppliedAfterSubmit(pending) {
+    if (autoMarkInFlight) return;
+    autoMarkInFlight = true;
+    try {
+      const resp = await chrome.runtime.sendMessage({
+        action: "auto_mark_applied",
+        job_url: pending.submitUrl || window.location.href,
+        referrer: pending.referrer || document.referrer || "",
+        company: pending.company || extractCompanyFromPage() || "",
+        page_title: pending.pageTitle || document.title || "",
+      });
+      if (!resp || !resp.success) {
+        showToast(`Application submitted, but status was not updated: ${resp?.error || "Unknown error"}`, "error");
+        return;
+      }
+      const data = resp.data || {};
+      if (data.marked) {
+        const label = data.company ? ` for ${data.company}` : "";
+        showActionToast(`✓ Marked as Applied${label}`, "success", "Undo", () => undoAutoApplied(data), 15000);
+      } else if (data.reason === "already_applied") {
+        // Already Applied or Sent: keep it quiet.
+      } else if (data.reason === "status_kept") {
+        showToast(`Application submitted. Kept current CRM status: ${data.status || "unchanged"}.`, "info");
+      } else if (data.reason === "not_found") {
+        showToast("Application submitted, but no matching CRM application was found.", "warning");
+      } else {
+        showToast("Application submitted, but the CRM status was not changed.", "warning");
+      }
+    } catch (err) {
+      showToast(`Application submitted, but status was not updated: ${err?.message || String(err)}`, "error");
+    } finally {
+      autoMarkInFlight = false;
+    }
+  }
+
+  async function undoAutoApplied(data) {
+    try {
+      const resp = await chrome.runtime.sendMessage({
+        action: "undo_auto_applied",
+        application_id: data.application_id,
+        previous_status: data.previous_status || "Prepared",
+        previous_applied_at: data.previous_applied_at || "",
+      });
+      if (!resp || !resp.success) {
+        showToast(`Could not undo Applied status: ${resp?.error || "Unknown error"}`, "error");
+        return;
+      }
+      const result = resp.data || {};
+      if (result.restored) {
+        showToast(`Status restored to ${result.status || "Prepared"}.`, "info");
+      } else if (result.reason === "status_changed") {
+        showToast(`Status is now ${result.status || "another stage"}. Not undone.`, "warning");
+      } else {
+        showToast("Applied status was not undone.", "warning");
+      }
+    } catch (err) {
+      showToast(`Could not undo Applied status: ${err?.message || String(err)}`, "error");
+    }
+  }
+
+  function installSubmissionTracker() {
+    if (window.__sarathi_submission_tracker_installed) return;
+    window.__sarathi_submission_tracker_installed = true;
+    document.addEventListener("submit", (event) => {
+      const form = event.target;
+      if (!form || form.tagName !== "FORM") return;
+      armSubmissionWatch();
+    }, true);
+    document.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!target || typeof target.closest !== "function") return;
+      const button = target.closest("button, input[type='submit'], input[type='button'], a[role='button'], [role='button']");
+      if (!button) return;
+      if (button.closest("#sarathi-floating-pill, #sarathi-toast, .sarathi-copilot-container, .sarathi-copilot-panel")) return;
+      const type = (button.getAttribute("type") || "").toLowerCase();
+      const text = `${button.textContent || ""} ${button.value || ""} ${button.getAttribute("aria-label") || ""}`.toLowerCase().replace(/\s+/g, " ").trim();
+      if (type !== "submit" && !AUTO_MARK_CLICK_RE.test(text)) return;
+      armSubmissionWatch();
+    }, true);
+  }
+
   // Centralized CRM application lookup. Passes both the current URL and the
   // document.referrer so the backend can walk redirect chains
   // (CRM → LinkedIn → final ATS page) when the live URL no longer matches
@@ -2151,17 +2385,453 @@ function mountFloatingWidget() {
   // Check if a document is already rendered as an uploaded chip on the page
   function isFileAlreadyUploadedInDom(filename, fileInput) {
     if (!filename) return false;
-    const base = filename.replace(/\.pdf$/i, "").toLowerCase();
+    const lowerFilename = filename.toLowerCase();
+    const base = lowerFilename.replace(/\.pdf$/i, "");
+    const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const baseTokenRe = new RegExp(`(^|[\\s/\\\\:])${escapedBase}(?=$|[\\s.,;:()\\[\\]/\\\\])`);
     const container = fileInput?.closest("fieldset, [class*='form-group'], [class*='upload'], [class*='file'], section, form") || document;
     const elements = Array.from(container.querySelectorAll("[class*='file'], [class*='upload'], [class*='chip'], [class*='item'], [class*='tag'], [class*='name'], span, p, div, li"));
     return elements.some((el) => {
+      if (el === fileInput || el.contains(fileInput)) return false;
       if (el.children.length > 2) return false;
       const text = (el.textContent || "").toLowerCase().trim();
-      return text.includes(filename.toLowerCase()) || (base.length > 5 && text.includes(base));
+      if (!text || text.length > 220) return false;
+      if (text.includes(lowerFilename)) return true;
+      if (base.length <= 5) return false;
+      const cls = typeof el.className === "string" ? el.className.toLowerCase() : "";
+      if (el.tagName === "LABEL" || /(label|caption|hint|title)/.test(cls)) return false;
+      const isUploadItem = /(chip|uploaded|file-item|file-preview|selected-file|attachment-item|file-name)/.test(cls);
+      if (!isUploadItem) return false;
+      return baseTokenRe.test(text);
     });
   }
 
-  // Unified document attachment resolver shared by both heuristic and AI execution pipelines
+  // ── Document Upload Intent Matching ────────────────────────────────
+  const DOC_INTENT_META = {
+    cv: { key: "cv", fallbackFilename: "CV.pdf" },
+    cover: { key: "cover", fallbackFilename: "Cover_Letter.pdf" },
+    references: { key: "references", fallbackFilename: "Arbeitszeugnisse.pdf" },
+    degree: { key: "urkunde", fallbackFilename: "Master_Urkunde.pdf" },
+    transcripts: { key: "transcripts", fallbackFilename: "Transcript_of_Records.pdf" },
+    certificates: { key: "other_certs", fallbackFilename: "Other_Certificates.pdf" },
+  };
+
+  const DOC_INTENT_PATTERNS = [
+    ["cover", /\b(?:cover(?:ing)?\s*letter|coverletter|letter\s+of\s+(?:motivation|application)|motivation\s+letter|motivationsschreiben|bewerbungsschreiben|bewerbungsanschreiben|begleitschreiben|anschreiben|cover|motivation)\b/i],
+    ["transcripts", /\b(?:transcripts?|transcript\s+of\s+records?|noten(?:spiegel|übersicht|zeugnis|liste)?|coursework|grades|leistungsnachweis(?:e)?|leistungsschein(?:e)?)\b/i],
+    ["cv", /\b(?:resume|r[eé]sum[eé]|cv|curriculum\s+vitae|curriculum|lebenslauf|bewerbungslebenslauf)\b/i],
+    ["degree", /\b(?:urkunde(?:n)?|masterurkunde|bachelorurkunde|diplomurkunde|diploma(?:s)?|diplom(?:e)?|degree|abschluss(?:zeugnis)?|hochschulabschluss|hochschulzeugnis|studienabschluss|studienzeugnis|bachelor|master|graduation)\b/i],
+    ["references", /\b(?:arbeitszeugnis(?:se)?|dienstzeugnis(?:se)?|referenz(?:en)?|reference(?:s)?|empfehlung(?:sschreiben)?|recommendation(?:s)?|zeugnis(?:se)?)\b/i],
+    ["certificates", /\b(?:certificates?|certifications?|zertifikat(?:e)?|bescheinigung(?:en)?)\b/i],
+    ["other", /\b(?:other|others|andere[rsn]?|sonstig(?:e|es|er|en)?|weitere[rsn]?|additional|misc|miscellaneous|anlage(?:n)?|anh(?:a|ä)ng(?:e)?|attachments?|documents?|dokument(?:e|en)?|datei(?:en)?|unterlagen|bewerbungsunterlagen|optional)\b/i],
+  ];
+
+  // Upload fields for photos, signatures, videos, portfolios or police certificates
+  // must stay empty: none of the tailored candidate documents belongs there.
+  const NON_DOCUMENT_FIELD_RE = /\b(?:photo(?:graph)?|foto|bewerbungsfoto|avatar|profile\s*(?:picture|image)|passport|id\s*card|identity\s*(?:card|document)|ausweis|signature|unterschrift|video|portfolio|work\s*sample|writing\s*sample|arbeitsprobe|führungszeugnis|polizeiliches\s+führungszeugnis|bild)\b/i;
+
+  function inputAcceptsPdf(fileInput) {
+    const accept = (fileInput.getAttribute("accept") || "").toLowerCase().trim();
+    if (!accept) return true;
+    const parts = accept.split(",").map((p) => p.trim()).filter(Boolean);
+    if (parts.length === 0) return true;
+    return parts.some((p) => p.includes("pdf") || p === "*/*" || p === "application/*" || p.includes("octet-stream"));
+  }
+
+  function detectDocumentIntents(text) {
+    const value = String(text || "").toLowerCase();
+    if (!value.trim()) return [];
+    const found = [];
+    for (const [intent, pattern] of DOC_INTENT_PATTERNS) {
+      if (pattern.test(value)) found.push(intent);
+    }
+    return found;
+  }
+
+  function pickPrimaryDocumentIntent(intents) {
+    if (!intents || intents.length === 0) return "";
+    // A combined "CV and Cover Letter" field prefers the CV when only one file fits;
+    // a multi-file input can also take the cover letter (handled by the orchestrator).
+    if (intents.includes("cv") && intents.includes("cover")) return "cv";
+    return intents[0];
+  }
+
+  function basenameFromPath(path) {
+    const clean = String(path || "").split("?")[0].split("#")[0];
+    return clean.split("/").filter(Boolean).pop() || "";
+  }
+
+  // Collect file inputs from the document and open shadow roots.
+  function collectFileInputs() {
+    const found = [];
+    const seen = new Set();
+    const selector = "input[type='file'], input[id$='-fu'], [data-sap-ui*='FileUploader'] input, .sapUiFldUpload input";
+    const visit = (scope) => {
+      if (!scope || typeof scope.querySelectorAll !== "function") return;
+      scope.querySelectorAll(selector).forEach((el) => {
+        if (seen.has(el)) return;
+        if ((el.getAttribute("type") || "").toLowerCase() !== "file") return;
+        seen.add(el);
+        found.push(el);
+      });
+      scope.querySelectorAll("*").forEach((el) => {
+        if (el.shadowRoot) visit(el.shadowRoot);
+      });
+    };
+    visit(document);
+    return found;
+  }
+
+  // A file input can be visually hidden (opacity/zero size) by design, so only
+  // skip inputs that live inside an inactive step or hidden ancestor container.
+  function isFileInputInActiveStep(fileInput) {
+    if (!fileInput || fileInput.disabled) return false;
+    if (fileInput.getAttribute("aria-disabled") === "true") return false;
+    let cur = fileInput.parentElement;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (cur.hidden || cur.getAttribute("aria-hidden") === "true") return false;
+      const inline = cur.style;
+      if (inline && (inline.display === "none" || inline.visibility === "hidden")) return false;
+      try {
+        const cs = window.getComputedStyle ? window.getComputedStyle(cur) : null;
+        if (cs && (cs.display === "none" || cs.visibility === "hidden")) return false;
+      } catch { }
+      cur = cur.parentElement;
+    }
+    return true;
+  }
+
+  // Read the label, legend or question title of the single field wrapper around a file input.
+  function extractFileContextText(fileInput) {
+    const parts = [];
+    const selector = "legend, label, h1, h2, h3, h4, h5, h6, [data-automation-id*='label' i], [data-automation-id*='formLabel' i], [class*='label' i], [class*='title' i], [class*='question' i], [class*='heading' i]";
+    const addCandidate = (cand) => {
+      if (!cand || cand === fileInput || cand.contains(fileInput)) return false;
+      if (["INPUT", "BUTTON", "SELECT", "TEXTAREA"].includes(cand.tagName)) return false;
+      if (cand.querySelector && cand.querySelector("input:not([type='hidden']), textarea, select")) return false;
+      const forId = cand.getAttribute && cand.getAttribute("for");
+      if (forId && forId !== fileInput.id) {
+        const target = cand.ownerDocument.getElementById(forId);
+        if (target && target !== fileInput) return false;
+      }
+      const text = (cand.textContent || "").replace(/\s+/g, " ").trim();
+      if (!text || text.length > 160) return false;
+      if (detectDocumentIntents(text).length === 0 && !NON_DOCUMENT_FIELD_RE.test(text)) return false;
+      if (!parts.some((p) => p.toLowerCase() === text.toLowerCase())) parts.push(text);
+      return true;
+    };
+
+    const fieldset = fileInput.closest("fieldset");
+    if (fieldset && fieldset.querySelectorAll("input[type='file']").length <= 1) {
+      addCandidate(fieldset.querySelector("legend"));
+    }
+    if (parts.length > 0) return parts.join(" ");
+
+    let cur = fileInput.parentElement;
+    let depth = 0;
+    while (cur && cur !== document.body && cur !== document.documentElement && depth < 6) {
+      if (cur.querySelectorAll("input[type='file']").length <= 1) {
+        for (const cand of Array.from(cur.querySelectorAll(selector))) {
+          if (addCandidate(cand)) return parts.join(" ");
+        }
+      }
+      cur = cur.parentElement;
+      depth++;
+    }
+    return parts.join(" ");
+  }
+
+  // Classify what kind of document a file input asks for.
+  // Direct field attributes beat wrapper attributes, and wrapper attributes beat AI intent.
+  function classifyFileField(fileInput) {
+    const keyInfo = extractFieldKey(fileInput);
+    if (!inputAcceptsPdf(fileInput)) {
+      return { keyInfo, intents: [], intent: "ignore", source: "accept" };
+    }
+    const className = typeof fileInput.className === "string" ? fileInput.className : (fileInput.getAttribute("class") || "");
+    const directParts = [
+      keyInfo.label,
+      fileInput.getAttribute("aria-label") || "",
+      keyInfo.placeholder,
+      keyInfo.name,
+      keyInfo.id,
+      keyInfo.automationId,
+      keyInfo.fkitId,
+      keyInfo.dataUi,
+      keyInfo.dataQa,
+      keyInfo.dataTestid,
+      fileInput.getAttribute("title") || "",
+      className,
+    ].filter(Boolean);
+
+    let intents = [];
+    let source = "";
+    for (const part of directParts) {
+      if (NON_DOCUMENT_FIELD_RE.test(part)) {
+        return { keyInfo, intents: [], intent: "ignore", source: "field" };
+      }
+      const found = detectDocumentIntents(part);
+      if (found.length > 0) { intents = found; source = "field"; break; }
+    }
+    if (intents.length === 0) {
+      let cur = fileInput.parentElement;
+      let depth = 0;
+      while (cur && cur !== document.body && cur !== document.documentElement && depth < 6) {
+        const attrs = [
+          cur.getAttribute("data-automation-id") || "",
+          cur.getAttribute("data-testid") || "",
+          cur.getAttribute("data-qa") || "",
+          cur.getAttribute("id") || "",
+          cur.getAttribute("name") || "",
+          typeof cur.className === "string" ? cur.className : (cur.getAttribute("class") || ""),
+        ].join(" ");
+        if (NON_DOCUMENT_FIELD_RE.test(attrs)) {
+          return { keyInfo, intents: [], intent: "ignore", source: "ancestor" };
+        }
+        const found = detectDocumentIntents(attrs);
+        if (found.length > 0) { intents = found; source = "ancestor"; break; }
+        cur = cur.parentElement;
+        depth++;
+      }
+    }
+    if (intents.length === 0) {
+      const contextText = extractFileContextText(fileInput);
+      if (contextText && NON_DOCUMENT_FIELD_RE.test(contextText)) {
+        return { keyInfo, intents: [], intent: "ignore", source: "context" };
+      }
+      const found = detectDocumentIntents(contextText);
+      if (found.length > 0) { intents = found; source = "context"; }
+    }
+    return { keyInfo, intents, intent: pickPrimaryDocumentIntent(intents), source };
+  }
+
+  function getDocumentSources(appData) {
+    const extraDocs = appData?.extra_documents || {};
+    const first = (...values) => values.find((v) => typeof v === "string" && v.trim()) || "";
+    return {
+      cv: first(appData?.cv_path),
+      cvFilename: first(appData?.cv_filename),
+      cover: first(appData?.cover_path, appData?.cover_letter_path, appData?.cl_path),
+      coverFilename: first(appData?.cover_filename),
+      references: first(extraDocs.job_references, extraDocs.references_path),
+      degree: first(extraDocs.master_urkunde, extraDocs.degree_certificate, extraDocs.urkunde_path),
+      transcripts: first(extraDocs.transcripts, extraDocs.transcripts_path, extraDocs.transcript_path),
+      certificates: first(extraDocs.other_certificates, extraDocs.certifications, extraDocs.certificates_path),
+    };
+  }
+
+  function getDocumentSpec(intent, sources) {
+    const meta = DOC_INTENT_META[intent];
+    if (!meta) return null;
+    let path = "";
+    let filenameHint = "";
+    if (intent === "cv") { path = sources.cv; filenameHint = sources.cvFilename; }
+    else if (intent === "cover") { path = sources.cover; filenameHint = sources.coverFilename; }
+    else if (intent === "references") { path = sources.references; }
+    else if (intent === "degree") { path = sources.degree; }
+    else if (intent === "transcripts") { path = sources.transcripts; }
+    else if (intent === "certificates") { path = sources.certificates || sources.degree; }
+    if (!path) return null;
+    return {
+      path,
+      filename: filenameHint || basenameFromPath(path) || meta.fallbackFilename,
+      key: meta.key,
+      intent,
+    };
+  }
+
+  function documentAlreadyAttached(fileInput, spec, attachedDocKeys) {
+    if (!spec || !spec.path) return { attached: false, reason: "no_document" };
+    if (spec.key && attachedDocKeys.has(spec.key)) return { attached: true, reason: "already_attached_elsewhere" };
+    if (isFileAlreadyUploadedInDom(spec.filename, fileInput)) {
+      if (spec.key) attachedDocKeys.add(spec.key);
+      return { attached: true, reason: "already_uploaded_in_dom" };
+    }
+    return { attached: false, reason: "" };
+  }
+
+  async function attachSpecificDocument(fileInput, spec, attachedDocKeys, preparedFiles) {
+    if (!fileInput || !spec || !spec.path) return { success: false, reason: "no_document" };
+    const prior = documentAlreadyAttached(fileInput, spec, attachedDocKeys);
+    if (prior.attached) return { success: false, reason: prior.reason };
+    const file = await getPreparedFileObj(spec.path, spec.filename, preparedFiles);
+    if (!file) return { success: false, reason: "download_failed" };
+    if (attachFileToInput(fileInput, file)) {
+      if (spec.key) attachedDocKeys.add(spec.key);
+      fileInput.dataset.sarathiAttached = spec.key || spec.intent;
+      return { success: true, key: spec.key || spec.intent, file, count: 1 };
+    }
+    return { success: false, reason: "attach_failed" };
+  }
+
+  async function attachDocumentBundle(fileInput, specs, attachedDocKeys, preparedFiles) {
+    const usable = [];
+    for (const spec of specs || []) {
+      if (!spec || !spec.path) continue;
+      const prior = documentAlreadyAttached(fileInput, spec, attachedDocKeys);
+      if (prior.attached) continue;
+      const file = await getPreparedFileObj(spec.path, spec.filename, preparedFiles);
+      if (file) usable.push({ file, key: spec.key || spec.intent });
+    }
+    if (usable.length === 0) return { success: false, reason: "no_document" };
+    if (!attachFileToInput(fileInput, usable.map((u) => u.file))) return { success: false, reason: "attach_failed" };
+    usable.forEach((u) => { if (u.key) attachedDocKeys.add(u.key); });
+    fileInput.dataset.sarathiAttached = usable.map((u) => u.key).join(",");
+    return { success: true, key: usable.map((u) => u.key).join(","), files: usable.map((u) => u.file), count: usable.length };
+  }
+
+  // Two-pass attachment: fill specific fields first, then give leftover documents to generic upload fields.
+  async function attachDocumentsToForm({ appData, attachedDocKeys = new Set(), preparedFiles = {} }) {
+    if (!appData) return { attachedCount: 0, files: [] };
+    const sources = getDocumentSources(appData);
+    const fileInputs = collectFileInputs().filter(isFileInputInActiveStep);
+    const classified = fileInputs.map((el) => ({ el, ...classifyFileField(el) }));
+    const specificOrder = ["cv", "cover", "references", "degree", "transcripts", "certificates"];
+    const hasDedicatedCoverField = classified.some((c) => c.intent === "cover");
+    const results = [];
+    let attachedCount = 0;
+    const record = (res) => {
+      if (res && res.success) {
+        attachedCount += (res.count || 1);
+        results.push(res);
+      }
+    };
+
+    // If the user already put a file in a specific field, do not duplicate that document elsewhere.
+    for (const item of classified) {
+      if (item.el.dataset?.sarathiAttached || (item.el.files && item.el.files.length > 0)) {
+        const meta = item.intent && DOC_INTENT_META[item.intent];
+        if (meta && !attachedDocKeys.has(meta.key)) attachedDocKeys.add(meta.key);
+      }
+    }
+
+    const genericItems = [];
+    // Pass 1: fields with a clear document label get their exact document.
+    for (const item of classified) {
+      if (item.intent === "ignore") continue;
+      if (!specificOrder.includes(item.intent)) { genericItems.push(item); continue; }
+      if (item.el.dataset?.sarathiAttached || (item.el.files && item.el.files.length > 0)) continue;
+      const spec = getDocumentSpec(item.intent, sources);
+      if (!spec) continue;
+      const prior = documentAlreadyAttached(item.el, spec, attachedDocKeys);
+      if (prior.attached) continue;
+
+      // A true multi-file CV field with no dedicated cover letter field can take both files.
+      if (item.intent === "cv" && item.el.multiple === true && !hasDedicatedCoverField && !attachedDocKeys.has("cover")) {
+        const coverSpec = getDocumentSpec("cover", sources);
+        if (coverSpec) {
+          const bundleRes = await attachDocumentBundle(item.el, [spec, coverSpec], attachedDocKeys, preparedFiles);
+          if (bundleRes.success) { record(bundleRes); continue; }
+        }
+      }
+      const res = await attachSpecificDocument(item.el, spec, attachedDocKeys, preparedFiles);
+      record(res);
+    }
+
+    // Pass 2: generic ("Other/Additional documents" or unlabeled) fields take the remaining documents.
+    const leftoverOrder = ["cv", "cover", "degree", "references", "transcripts", "certificates"];
+    const getLeftovers = () => leftoverOrder
+      .map((intent) => getDocumentSpec(intent, sources))
+      .filter((spec) => spec && !attachedDocKeys.has(spec.key));
+
+    for (const item of genericItems) {
+      if (item.el.dataset?.sarathiAttached || (item.el.files && item.el.files.length > 0)) continue;
+      const leftovers = getLeftovers();
+      if (leftovers.length === 0) break;
+      if (item.el.multiple === true) {
+        const bundleRes = await attachDocumentBundle(item.el, leftovers, attachedDocKeys, preparedFiles);
+        record(bundleRes);
+      } else {
+        const res = await attachSpecificDocument(item.el, leftovers[0], attachedDocKeys, preparedFiles);
+        record(res);
+      }
+    }
+
+    return { attachedCount, files: results.flatMap((r) => r.files || (r.file ? [r.file] : [])) };
+  }
+
+  function findAddUploadButton(activeInputs) {
+    if (!activeInputs || activeInputs.length === 0) return null;
+    const uploadContainerSelector = "[data-automation-id*='attachment' i], [data-automation-id*='file-upload' i], [data-automation-id*='fileUpload' i], [class*='attachment' i], [class*='upload' i], [class*='file-upload' i], [id*='attachment' i], [id*='upload' i]";
+    const addTextRe = /^(?:add|add another|add file|add another file|add document|add attachment|hinzufügen|weitere datei|datei hinzufügen|weitere hinzufügen|anlage hinzufügen|weitere anlage hinzufügen)$/i;
+    const candidates = new Set();
+    for (const input of activeInputs) {
+      let cur = input.parentElement;
+      let depth = 0;
+      while (cur && cur !== document.body && depth < 6) {
+        cur.querySelectorAll("button, [role='button']").forEach((btn) => candidates.add(btn));
+        cur = cur.parentElement;
+        depth++;
+      }
+      const area = input.closest(uploadContainerSelector);
+      if (area) area.querySelectorAll("button, [role='button']").forEach((btn) => candidates.add(btn));
+    }
+    document.querySelectorAll("[data-automation-id*='attachment' i] button, [data-automation-id*='file-upload' i] button, [class*='attachment' i] button, [class*='upload' i] button").forEach((btn) => candidates.add(btn));
+
+    for (const btn of candidates) {
+      if (!isFileInputInActiveStep(btn)) continue;
+      if (btn.disabled) continue;
+      const text = (btn.textContent || "").replace(/\s+/g, " ").trim();
+      const aria = (btn.getAttribute("aria-label") || "").trim();
+      const title = (btn.getAttribute("title") || "").trim();
+      const aid = (btn.getAttribute("data-automation-id") || "").trim();
+      const matches = addTextRe.test(text) || addTextRe.test(aria) || addTextRe.test(title) || /add-button/i.test(aid);
+      if (!matches) continue;
+      const candidateArea = btn.parentElement ? btn.parentElement.closest(uploadContainerSelector) : null;
+      const area = candidateArea && candidateArea !== btn ? candidateArea : null;
+      if (area && activeInputs.some((input) => area.contains(input))) return btn;
+      const fieldWrapper = btn.closest("fieldset, [data-field], [data-automation-id*='formField'], [class*='form-group'], [class*='field']");
+      if (fieldWrapper && activeInputs.some((input) => fieldWrapper.contains(input))) return btn;
+      const form = btn.closest("form");
+      const btnClass = typeof btn.className === "string" ? btn.className : "";
+      const strongAddMatch = /(?:file|document|attachment|upload|datei|anlage|unterlage)/i.test(`${text} ${aria} ${title} ${aid} ${btn.id || ""} ${btnClass}`);
+      if (!area && !fieldWrapper && strongAddMatch && form && activeInputs.some((input) => form.contains(input)) && activeInputs.length <= 1) return btn;
+    }
+    return null;
+  }
+
+  async function attachCoverLetterViaAddButton({ appData, attachedDocKeys = new Set(), preparedFiles = {} }) {
+    if (!appData || attachedDocKeys.has("cover")) return 0;
+    const sources = getDocumentSources(appData);
+    if (!sources.cover) return 0;
+    const activeInputs = collectFileInputs().filter(isFileInputInActiveStep);
+    const addBtn = findAddUploadButton(activeInputs);
+    if (!addBtn) return 0;
+    const inputsBeforeClick = new Set(collectFileInputs());
+    addBtn.click();
+    await new Promise((r) => setTimeout(r, 200));
+    const freshInputs = collectFileInputs()
+      .filter((el) => !inputsBeforeClick.has(el) && isFileInputInActiveStep(el))
+      .filter((el) => !el.dataset?.sarathiAttached && (!el.files || el.files.length === 0));
+    if (freshInputs.length === 0) return 0;
+    const res = await resolveAndAttachDocument({
+      fileInput: freshInputs[0],
+      intentOrText: "cover letter anschreiben",
+      appData,
+      attachedDocKeys,
+      preparedFiles,
+      allowSingleFileFallback: true,
+    });
+    return res.success ? (res.count || 1) : 0;
+  }
+
+  async function attachAllDocumentsWithAddFallback({ appData, attachedDocKeys = new Set(), preparedFiles = {} }) {
+    if (!appData) return { attachedCount: 0, files: [] };
+    const formAttach = await attachDocumentsToForm({ appData, attachedDocKeys, preparedFiles });
+    let attachedCount = formAttach.attachedCount;
+    const files = [...formAttach.files];
+    const sources = getDocumentSources(appData);
+    if (!attachedDocKeys.has("cover") && sources.cover) {
+      // Only click an "Add" button when the page has no dedicated cover letter field.
+      const hasCoverField = collectFileInputs().some((el) => classifyFileField(el).intent === "cover");
+      if (!hasCoverField) {
+        attachedCount += await attachCoverLetterViaAddButton({ appData, attachedDocKeys, preparedFiles });
+      }
+    }
+    return { attachedCount, files };
+  }
+
+  // Resolve one explicit upload field (AI attach_document resolution or add-button fallback).
   async function resolveAndAttachDocument({
     fileInput,
     intentOrText = "",
@@ -2174,244 +2844,25 @@ function mountFloatingWidget() {
     if (fileInput.dataset?.sarathiAttached) return { success: false, reason: "already_attached_by_sarathi" };
     if (fileInput.files && fileInput.files.length > 0) return { success: false, reason: "already_attached" };
 
-    const extraDocs = appData.extra_documents || {};
-    // STRICT: only the tailored, per-job CV/cover letter from the CRM row.
-    // Never fall back to the generic master_cv - that is not the real CV
-    // for this application and must not be uploaded in its place.
-    const cvPath = appData.cv_path || "";
-    const cvFilename = appData.cv_filename || (cvPath ? cvPath.split("/").pop() : "");
-    const coverPath = appData.cover_path || "";
-    const coverFilename = appData.cover_filename || (coverPath ? coverPath.split("/").pop() : "");
-
-    const keyInfo = extractFieldKey(fileInput);
-    const combined = `${keyInfo.combined} ${intentOrText}`.toLowerCase();
-    const id = (fileInput.id || "").toLowerCase();
-    const name = (fileInput.name || "").toLowerCase();
-    const isMultiCapable = fileInput.multiple === true ||
-      !!fileInput.closest("[data-automation-id*='drop-zone'], [data-automation-id*='attachments'], [id*='attachments'], [class*='dropzone'], [class*='drop-zone']");
-
-    // Multi-document bundle: if input accepts multiple files and both tailored CV + Cover exist
-    if (isMultiCapable && cvPath && coverPath && !attachedDocKeys.has("cv") && !attachedDocKeys.has("cover")) {
-      const isDocZone = /\b(resume|cv|lebenslauf|cover|anschreiben|attachment|attachments|document|dokument|dateien|upload|unterlagen)\b/i.test(combined) || allowSingleFileFallback;
-      if (isDocZone) {
-        const cvFile = await getPreparedFileObj(cvPath, cvFilename || cvPath.split("/").pop() || "CV.pdf", preparedFiles);
-        const coverFile = await getPreparedFileObj(coverPath, coverFilename || coverPath.split("/").pop() || "Cover_Letter.pdf", preparedFiles);
-        if (cvFile && coverFile) {
-          if (attachFileToInput(fileInput, [cvFile, coverFile])) {
-            attachedDocKeys.add("cv");
-            attachedDocKeys.add("cover");
-            fileInput.dataset.sarathiAttached = "cv,cover";
-            return { success: true, key: "cv,cover", count: 2, files: [cvFile, coverFile] };
-          }
-        }
-      }
+    const sources = getDocumentSources(appData);
+    const fieldInfo = classifyFileField(fileInput);
+    if (fieldInfo.intent === "ignore") return { success: false, reason: "ignored_field" };
+    const aiIntents = detectDocumentIntents(intentOrText);
+    const aiSpecific = aiIntents.find((i) => i !== "other");
+    let intent = fieldInfo.intent;
+    // A clear DOM label wins over AI text. AI intent helps only for generic or unlabeled fields.
+    if (!intent || intent === "other") {
+      if (aiSpecific) intent = aiSpecific;
+      else if (!intent && aiIntents.includes("other")) intent = "other";
     }
-
-    // Append Cover Letter to existing multi-input if CV already attached
-    if (fileInput.multiple === true && !attachedDocKeys.has("cover") && coverPath && attachedDocKeys.has("cv")) {
-      const coverFile = await getPreparedFileObj(coverPath, coverFilename || coverPath.split("/").pop() || "Cover_Letter.pdf", preparedFiles);
-      if (coverFile) {
-        const existing = Array.from(fileInput.files || []);
-        if (attachFileToInput(fileInput, [...existing, coverFile])) {
-          attachedDocKeys.add("cover");
-          fileInput.dataset.sarathiAttached = (fileInput.dataset.sarathiAttached || "") + ",cover";
-          return { success: true, key: "cover", count: 1, file: coverFile };
-        }
-      }
+    if ((!intent || intent === "other") && allowSingleFileFallback) {
+      if (!attachedDocKeys.has("cv") && sources.cv) intent = "cv";
+      else if (!attachedDocKeys.has("cover") && sources.cover) intent = "cover";
     }
-
-    // A. Cover Letter / Anschreiben (tailored cover only)
-    if (/\b(cover|anschreiben|motivation|begleitschreiben)\b/i.test(combined)) {
-      if (isFileAlreadyUploadedInDom(coverFilename, fileInput)) {
-        attachedDocKeys.add("cover");
-        return { success: false, reason: "already_uploaded_in_dom" };
-      }
-      if (!attachedDocKeys.has("cover") && coverPath) {
-        const file = await getPreparedFileObj(coverPath, coverFilename || coverPath.split("/").pop() || "Cover_Letter.pdf", preparedFiles);
-        if (file && attachFileToInput(fileInput, file)) {
-          attachedDocKeys.add("cover");
-          fileInput.dataset.sarathiAttached = "cover";
-          return { success: true, key: "cover", file };
-        }
-      }
-      return { success: false };
-    }
-
-    // B. CV / Resume / Lebenslauf (tailored CV only - no master fallback)
-    if (/\b(resume|cv|lebenslauf)\b/i.test(combined) && !/\b(cover|urkunde|zeugnis|reference|transcript)\b/i.test(combined)) {
-      if (isFileAlreadyUploadedInDom(cvFilename, fileInput)) {
-        attachedDocKeys.add("cv");
-        return { success: false, reason: "already_uploaded_in_dom" };
-      }
-      if (!attachedDocKeys.has("cv") && cvPath) {
-        const file = await getPreparedFileObj(cvPath, cvFilename || cvPath.split("/").pop() || "CV.pdf", preparedFiles);
-        if (file) {
-          if (isMultiCapable && !attachedDocKeys.has("cover") && coverPath) {
-            const coverFile = await getPreparedFileObj(coverPath, coverFilename || coverPath.split("/").pop() || "Cover_Letter.pdf", preparedFiles);
-            if (coverFile && attachFileToInput(fileInput, [file, coverFile])) {
-              attachedDocKeys.add("cv");
-              attachedDocKeys.add("cover");
-              fileInput.dataset.sarathiAttached = "cv,cover";
-              return { success: true, key: "cv,cover", count: 2, files: [file, coverFile] };
-            }
-          }
-          if (attachFileToInput(fileInput, file)) {
-            attachedDocKeys.add("cv");
-            fileInput.dataset.sarathiAttached = "cv";
-            return { success: true, key: "cv", file, count: 1 };
-          }
-        }
-      }
-      return { success: false };
-    }
-
-    // C. Job References / Arbeitszeugnisse
-    if (/\b(arbeitszeugnis|arbeitszeugnisse|reference|empfehlung|dienstzeugnis)\b/i.test(combined)) {
-      if (isFileAlreadyUploadedInDom("job_references", fileInput) || isFileAlreadyUploadedInDom("arbeitszeugnis", fileInput)) {
-        attachedDocKeys.add("references");
-        return { success: false, reason: "already_uploaded_in_dom" };
-      }
-      if (!attachedDocKeys.has("references") && extraDocs.job_references) {
-        const filename = extraDocs.job_references.split("/").pop() || "Arbeitszeugnisse.pdf";
-        const file = await getPreparedFileObj(extraDocs.job_references, filename, preparedFiles);
-        if (file && attachFileToInput(fileInput, file)) {
-          attachedDocKeys.add("references");
-          fileInput.dataset.sarathiAttached = "references";
-          return { success: true, key: "references", file };
-        }
-      }
-      return { success: false };
-    }
-
-    // D. Master Urkunde / Degree Certificate
-    if (/\b(urkunde|diploma|degree|master|abschluss|abschlusszeugnis)\b/i.test(combined)) {
-      if (isFileAlreadyUploadedInDom("master_urkunde", fileInput) || isFileAlreadyUploadedInDom("urkunde", fileInput)) {
-        attachedDocKeys.add("urkunde");
-        return { success: false, reason: "already_uploaded_in_dom" };
-      }
-      if (!attachedDocKeys.has("urkunde") && extraDocs.master_urkunde) {
-        const filename = extraDocs.master_urkunde.split("/").pop() || "Master_Urkunde.pdf";
-        const file = await getPreparedFileObj(extraDocs.master_urkunde, filename, preparedFiles);
-        if (file && attachFileToInput(fileInput, file)) {
-          attachedDocKeys.add("urkunde");
-          fileInput.dataset.sarathiAttached = "urkunde";
-          return { success: true, key: "urkunde", file };
-        }
-      }
-      return { success: false };
-    }
-
-    // E. Transcripts of Records
-    if (/\b(transcript|noten|notenspiegel|coursework|grades)\b/i.test(combined)) {
-      if (!attachedDocKeys.has("transcripts") && extraDocs.transcripts) {
-        const filename = extraDocs.transcripts.split("/").pop() || "Transcript_of_Records.pdf";
-        const file = await getPreparedFileObj(extraDocs.transcripts, filename, preparedFiles);
-        if (file && attachFileToInput(fileInput, file)) {
-          attachedDocKeys.add("transcripts");
-          fileInput.dataset.sarathiAttached = "transcripts";
-          return { success: true, key: "transcripts", file };
-        }
-      }
-      return { success: false };
-    }
-
-    // F. General Certificates input (doc-input-certificates, certificates[], zeugnisse)
-    if (
-      id === "doc-input-certificates" ||
-      name.includes("certificates") ||
-      /\b(certificate|zertifikat|zeugnis|zeugnisse)\b/i.test(combined)
-    ) {
-      if (!attachedDocKeys.has("urkunde") && extraDocs.master_urkunde) {
-        const filename = extraDocs.master_urkunde.split("/").pop() || "Master_Urkunde.pdf";
-        const file = await getPreparedFileObj(extraDocs.master_urkunde, filename, preparedFiles);
-        if (file && attachFileToInput(fileInput, file)) {
-          attachedDocKeys.add("urkunde");
-          fileInput.dataset.sarathiAttached = "urkunde";
-          return { success: true, key: "urkunde", file };
-        }
-      } else if (!attachedDocKeys.has("references") && extraDocs.job_references) {
-        const filename = extraDocs.job_references.split("/").pop() || "Arbeitszeugnisse.pdf";
-        const file = await getPreparedFileObj(extraDocs.job_references, filename, preparedFiles);
-        if (file && attachFileToInput(fileInput, file)) {
-          attachedDocKeys.add("references");
-          fileInput.dataset.sarathiAttached = "references";
-          return { success: true, key: "references", file };
-        }
-      }
-      return { success: false };
-    }
-
-    // G. Other Documents / Andere / Sonstige Anlagen
-    if (
-      id === "doc-input-other" ||
-      id === "other_documents" ||
-      name.includes("other") ||
-      /\b(other|andere|anderes|sonstig|sonstige|weitere|additional|anlage|anlagen)\b/i.test(combined)
-    ) {
-      let targetDoc = "";
-      let targetKey = "";
-      let targetFilename = "";
-
-      // #1 Priority: If no dedicated Anschreiben field was present, attach Cover Letter in Andere/Anlagen!
-      if (!attachedDocKeys.has("cover") && coverPath) {
-        targetKey = "cover";
-        targetDoc = coverPath;
-        targetFilename = coverFilename || coverPath.split("/").pop() || "Cover_Letter.pdf";
-      } else if (!attachedDocKeys.has("urkunde") && extraDocs.master_urkunde) {
-        targetKey = "urkunde";
-        targetDoc = extraDocs.master_urkunde;
-        targetFilename = extraDocs.master_urkunde.split("/").pop() || "Master_Urkunde.pdf";
-      } else if (!attachedDocKeys.has("references") && extraDocs.job_references) {
-        targetKey = "references";
-        targetDoc = extraDocs.job_references;
-        targetFilename = extraDocs.job_references.split("/").pop() || "Arbeitszeugnisse.pdf";
-      } else if (!attachedDocKeys.has("transcripts") && extraDocs.transcripts) {
-        targetKey = "transcripts";
-        targetDoc = extraDocs.transcripts;
-        targetFilename = extraDocs.transcripts.split("/").pop() || "Transcript_of_Records.pdf";
-      } else if (!attachedDocKeys.has("other_certs") && extraDocs.other_certificates) {
-        targetKey = "other_certs";
-        targetDoc = extraDocs.other_certificates;
-        targetFilename = extraDocs.other_certificates.split("/").pop() || "Other_Certificates.pdf";
-      }
-
-      if (targetDoc) {
-        if (isFileAlreadyUploadedInDom(targetFilename, fileInput)) {
-          attachedDocKeys.add(targetKey);
-          return { success: false, reason: "already_uploaded_in_dom" };
-        }
-        const file = await getPreparedFileObj(targetDoc, targetFilename, preparedFiles);
-        if (file && attachFileToInput(fileInput, file)) {
-          attachedDocKeys.add(targetKey);
-          fileInput.dataset.sarathiAttached = targetKey;
-          return { success: true, key: targetKey, file };
-        }
-      }
-      return { success: false };
-    }
-
-    // H. Single generic file input fallback to CV (or CV + Cover if multi-capable)
-    if (allowSingleFileFallback && !attachedDocKeys.has("cv") && cvPath) {
-      const file = await getPreparedFileObj(cvPath, cvFilename || cvPath.split("/").pop() || "CV.pdf", preparedFiles);
-      if (file) {
-        if (isMultiCapable && !attachedDocKeys.has("cover") && coverPath) {
-          const coverFile = await getPreparedFileObj(coverPath, coverFilename || coverPath.split("/").pop() || "Cover_Letter.pdf", preparedFiles);
-          if (coverFile && attachFileToInput(fileInput, [file, coverFile])) {
-            attachedDocKeys.add("cv");
-            attachedDocKeys.add("cover");
-            fileInput.dataset.sarathiAttached = "cv,cover";
-            return { success: true, key: "cv,cover", count: 2, files: [file, coverFile] };
-          }
-        }
-        if (attachFileToInput(fileInput, file)) {
-          attachedDocKeys.add("cv");
-          fileInput.dataset.sarathiAttached = "cv";
-          return { success: true, key: "cv", file, count: 1 };
-        }
-      }
-    }
-
-    return { success: false };
+    if (!intent || intent === "other") return { success: false, reason: "generic_or_unknown_field" };
+    const spec = getDocumentSpec(intent, sources);
+    if (!spec) return { success: false, reason: "no_document" };
+    return attachSpecificDocument(fileInput, spec, attachedDocKeys, preparedFiles);
   }
 
   // ── Target Document On-Page Helpers for Manual Upload ─────────────
@@ -2453,6 +2904,7 @@ function mountFloatingWidget() {
   async function executeAutoFill(mode = "full") {
     let filledCount = 0;
     let attachedCount = 0;
+    const attachedFileResults = [];
     if (!isApplicationFormUrl()) {
       return { success: false, filledCount: 0, attachedCount: 0, error: "This page is not an application form. Open a job application form first." };
     }
@@ -2828,51 +3280,9 @@ function mountFloatingWidget() {
       }
 
       if (appData) {
-        // Find all file inputs on the page (including SAP UI5 file uploaders)
-        const fileInputs = Array.from(document.querySelectorAll(
-          "input[type='file'], input[id$='-fu'], [data-sap-ui*='FileUploader'] input, .sapUiFldUpload input"
-        ));
-
-        for (const fInput of fileInputs) {
-          const res = await resolveAndAttachDocument({
-            fileInput: fInput,
-            intentOrText: "",
-            appData,
-            attachedDocKeys,
-            preparedFiles,
-            allowSingleFileFallback: fileInputs.length === 1,
-          });
-          if (res.success) {
-            attachedCount += (res.count || 1);
-          }
-        }
-
-        // If Cover Letter wasn't attached and an Add button exists, click it to spawn a 2nd input
-        if (!attachedDocKeys.has("cover") && appData.cover_path) {
-          const addBtn = document.querySelector(
-            "button[data-automation-id='add-button'], [data-automation-id*='file-upload'] button, button[aria-label*='Hinzufügen'], button[aria-label*='Add']"
-          ) || Array.from(document.querySelectorAll("button")).find(b => /^(?:hinzufügen|add|add another|datei hinzufügen)$/i.test(b.textContent.trim()));
-          if (addBtn) {
-            addBtn.click();
-            await new Promise((r) => setTimeout(r, 200));
-            const freshInputs = Array.from(document.querySelectorAll(
-              "input[type='file'], input[id$='-fu'], [data-sap-ui*='FileUploader'] input, .sapUiFldUpload input"
-            )).filter(i => !i.dataset?.sarathiAttached && (!i.files || i.files.length === 0));
-            if (freshInputs.length > 0) {
-              const coverRes = await resolveAndAttachDocument({
-                fileInput: freshInputs[0],
-                intentOrText: "cover letter anschreiben",
-                appData,
-                attachedDocKeys,
-                preparedFiles,
-                allowSingleFileFallback: true,
-              });
-              if (coverRes.success) {
-                attachedCount += (coverRes.count || 1);
-              }
-            }
-          }
-        }
+        const attachSummary = await attachAllDocumentsWithAddFallback({ appData, attachedDocKeys, preparedFiles });
+        attachedCount += attachSummary.attachedCount;
+        attachedFileResults.push(...(attachSummary.files || []));
       }
     } catch (fErr) {
       console.warn("[Sarathi] Document attachment error:", fErr);
@@ -2907,7 +3317,7 @@ function mountFloatingWidget() {
     }
 
     // STRICT SAFETY CONTRACT: Never submit automatically!
-    const attachedFileNames = Array.from(attachedDocKeys).map((k) => preparedFiles[k]?.name).filter(Boolean);
+    const attachedFileNames = attachedFileResults.map((f) => f && f.name).filter(Boolean);
     const totalFilled = filledCount + attachedCount;
     return {
       success: totalFilled > 0,
@@ -3402,10 +3812,11 @@ function mountFloatingWidget() {
 
     let filledCount = 0;
     let attachedCount = 0;
+    const attachedFileResults = [];
 
     for (const res of resp.resolutions) {
       if (!res.field_id || res.action === "skip") continue;
-      if (res.action !== "click" && (!res.value || String(res.value).trim() === "")) continue;
+      if (res.action !== "click" && res.action !== "attach_document" && (!res.value || String(res.value).trim() === "")) continue;
 
       const el = document.querySelector(`[data-sarathi-field-id="${res.field_id}"]`);
       if (!el) continue;
@@ -3479,7 +3890,9 @@ function mountFloatingWidget() {
             preparedFiles,
           });
           if (attachRes.success) {
-            attachedCount++;
+            attachedCount += (attachRes.count || 1);
+            if (attachRes.files) attachedFileResults.push(...attachRes.files);
+            else if (attachRes.file) attachedFileResults.push(attachRes.file);
             el.classList.add("sarathi-ai-filled");
             el.title = `AI Attached: ${attachRes.key}`;
           }
@@ -3497,49 +3910,9 @@ function mountFloatingWidget() {
         }
 
         if (appData) {
-          const fileInputs = Array.from(document.querySelectorAll(
-            "input[type='file'], input[id$='-fu'], [data-sap-ui*='FileUploader'] input, .sapUiFldUpload input"
-          ));
-          for (const fInput of fileInputs) {
-            const attachRes = await resolveAndAttachDocument({
-              fileInput: fInput,
-              intentOrText: "",
-              appData,
-              attachedDocKeys,
-              preparedFiles,
-              allowSingleFileFallback: fileInputs.length === 1,
-            });
-            if (attachRes.success) {
-              attachedCount += (attachRes.count || 1);
-            }
-          }
-
-          // If Cover Letter wasn't attached and an Add button exists, click it to spawn a 2nd input
-          if (!attachedDocKeys.has("cover") && appData.cover_path) {
-            const addBtn = document.querySelector(
-              "button[data-automation-id='add-button'], [data-automation-id*='file-upload'] button, button[aria-label*='Hinzufügen'], button[aria-label*='Add']"
-            ) || Array.from(document.querySelectorAll("button")).find(b => /^(?:hinzufügen|add|add another|datei hinzufügen)$/i.test(b.textContent.trim()));
-            if (addBtn) {
-              addBtn.click();
-              await new Promise((r) => setTimeout(r, 200));
-              const freshInputs = Array.from(document.querySelectorAll(
-                "input[type='file'], input[id$='-fu'], [data-sap-ui*='FileUploader'] input, .sapUiFldUpload input"
-              )).filter(i => !i.dataset?.sarathiAttached && (!i.files || i.files.length === 0));
-              if (freshInputs.length > 0) {
-                const coverRes = await resolveAndAttachDocument({
-                  fileInput: freshInputs[0],
-                  intentOrText: "cover letter anschreiben",
-                  appData,
-                  attachedDocKeys,
-                  preparedFiles,
-                  allowSingleFileFallback: true,
-                });
-                if (coverRes.success) {
-                  attachedCount += (coverRes.count || 1);
-                }
-              }
-            }
-          }
+          const attachSummary = await attachAllDocumentsWithAddFallback({ appData, attachedDocKeys, preparedFiles });
+          attachedCount += attachSummary.attachedCount;
+          attachedFileResults.push(...(attachSummary.files || []));
         }
       } catch (fErr) {
         console.warn("[Sarathi AI] Document attachment error:", fErr);
@@ -3555,6 +3928,7 @@ function mountFloatingWidget() {
         error: applyError,
         filledCount,
         attachedCount,
+        attachedFiles: attachedFileResults.map((f) => f && f.name).filter(Boolean),
         totalInspected: fields.length,
         resolvedCount: resp.resolutions.length,
       };
@@ -3566,6 +3940,7 @@ function mountFloatingWidget() {
       success: true,
       filledCount,
       attachedCount,
+      attachedFiles: attachedFileResults.map((f) => f && f.name).filter(Boolean),
       totalInspected: fields.length,
       resolvedCount: resp.resolutions.length,
     };
@@ -3642,6 +4017,8 @@ function mountFloatingWidget() {
     injectCopilotButtons();
     autoDiscoverAtsOnPage();
     checkAggregatorApplyButtons();
+    installSubmissionTracker();
+    restorePendingSubmission();
   }
 
   if (document.readyState === "complete" || document.readyState === "interactive") {
@@ -3659,6 +4036,7 @@ function mountFloatingWidget() {
     observerDebounceTimer = setTimeout(() => {
       mountFloatingWidget();
       injectCopilotButtons();
+      if (pendingSubmission) checkPendingSubmission();
       const currentUrl = window.location.href;
       if (currentUrl !== lastDiscoveryUrl) {
         lastDiscoveryUrl = currentUrl;

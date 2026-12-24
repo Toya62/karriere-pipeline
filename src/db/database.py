@@ -2269,13 +2269,18 @@ def get_user_profile(user_id: int, conn=None) -> dict | None:
                     raw_rules = rules_row[0] if isinstance(rules_row, (tuple, list)) else rules_row.get("filter_rules")
                 if raw_rules:
                     profile["filter_rules"] = json.loads(raw_rules) if isinstance(raw_rules, str) else raw_rules
-            except Exception:
+            except Exception as exc:
+                logger.warning(
+                    "get_user_profile(%s): failed to load filter_rules column: %s",
+                    user_id, exc,
+                )
                 try:
                     conn.rollback()
                 except Exception:
                     pass
         return profile
-    except Exception:
+    except Exception as exc:
+        logger.warning("get_user_profile(%s): failed to load profile: %s", user_id, exc)
         return None
     finally:
         if close_after:

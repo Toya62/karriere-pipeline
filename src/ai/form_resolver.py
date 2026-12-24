@@ -492,27 +492,71 @@ def resolve_form_fields(
             return False
         return None
 
-    work_auth = _tri_bool(p_info.get("work_auth_eu", p_prefs.get("work_auth_eu")))
-    relocation = _tri_bool(p_info.get("relocation", p_prefs.get("willing_to_relocate")))
-    salary_val = p_info.get("salary_expectations") or p_prefs.get("expected_salary") or ""
-    avail_val = p_info.get("available_from") or p_info.get("notice_period") or p_prefs.get("notice_period") or ""
-    travel_val = p_info.get("travel_readiness") or p_prefs.get("travel_readiness") or ""
+    screening = p_dict.get("screening_answers") if isinstance(p_dict.get("screening_answers"), dict) else {}
+    citizenship_status = str(screening.get("citizenship_status") or "").strip().lower()
+    visa_req = _tri_bool(screening.get("visa_sponsorship_required"))
+    clearance_eligible = _tri_bool(screening.get("security_clearance_eligible"))
+
+    if citizenship_status in ("de", "eu"):
+        work_auth: Optional[bool] = True
+    else:
+        work_auth = _tri_bool(p_info.get("work_auth_eu", p_prefs.get("work_auth_eu")))
+
+    if visa_req is True:
+        visa_sponsorship_str = "required"
+    elif visa_req is False or work_auth is True:
+        visa_sponsorship_str = "not required"
+    else:
+        visa_sponsorship_str = "not provided"
+
+    reloc_raw = str(screening.get("relocation_willingness") or "").strip().lower()
+    if reloc_raw == "yes":
+        relocation_str = "yes"
+    elif reloc_raw == "country_only":
+        relocation_str = "yes (within residence country only)"
+    elif reloc_raw == "no":
+        relocation_str = "no"
+    else:
+        relocation = _tri_bool(p_info.get("relocation", p_prefs.get("willing_to_relocate")))
+        relocation_str = "yes" if relocation is True else ("no" if relocation is False else "not provided")
+
+    salary_val = (
+        str(screening.get("expected_salary_eur"))
+        if screening.get("expected_salary_eur") not in (None, "")
+        else (p_info.get("salary_expectations") or p_prefs.get("expected_salary") or "")
+    )
+    avail_val = (
+        screening.get("available_from")
+        or screening.get("notice_period")
+        or p_info.get("available_from")
+        or p_info.get("notice_period")
+        or p_prefs.get("notice_period")
+        or ""
+    )
+    travel_pct = screening.get("travel_readiness_pct")
+    if travel_pct not in (None, ""):
+        travel_val = f"{travel_pct}%"
+    else:
+        travel_val = p_info.get("travel_readiness") or p_prefs.get("travel_readiness") or ""
 
     p_langs = p_dict.get("languages", {})
     if isinstance(p_langs, dict) and p_langs:
         lang_str = ", ".join(f"{k} ({v})" for k, v in p_langs.items())
     else:
         lang_parts = []
-        if p_info.get("english_level"):
-            lang_parts.append(f"English ({p_info['english_level']})")
-        if p_info.get("german_level"):
-            lang_parts.append(f"German ({p_info['german_level']})")
+        eng_lvl = screening.get("english_level") or p_info.get("english_level")
+        ger_lvl = screening.get("german_level") or p_info.get("german_level")
+        if eng_lvl:
+            lang_parts.append(f"English ({eng_lvl})")
+        if ger_lvl:
+            lang_parts.append(f"German ({ger_lvl})")
         lang_str = ", ".join(lang_parts)
 
     cand_gender = p_info.get("gender") or "not provided"
     cand_salutation = p_info.get("salutation") or p_info.get("anrede") or ""
     cand_pronouns = p_info.get("pronouns") or ""
-    driver_lic = p_info.get("driver_license") or p_info.get("führerschein") or "not provided"
+    driver_lic = screening.get("driving_license") or p_info.get("driver_license") or p_info.get("führerschein") or "not provided"
+    default_source = screening.get("default_source") or p_info.get("source") or "not provided"
     admin_rules = _load_agents_md() + "\n" if is_primary_admin else ""
 
     candidate_rules = f"""{admin_rules}- Ground every statement strictly in {name}'s verified profile facts.
@@ -521,11 +565,13 @@ def resolve_form_fields(
 - Expected salary: {salary_val or "not provided"}
 - Language proficiency: {lang_str or "not provided"}
 - Work authorization for the job location: {"yes" if work_auth is True else ("no" if work_auth is False else "not provided")}
-- Visa sponsorship: {"not required" if work_auth is True else "not provided"}
-- Relocation readiness: {"yes" if relocation is True else ("no" if relocation is False else "not provided")}
+- Visa sponsorship: {visa_sponsorship_str}
+- Security clearance eligible: {"yes" if clearance_eligible is True else ("no" if clearance_eligible is False else "not provided")}
+- Relocation readiness: {relocation_str}
 - Travel readiness: {travel_val or "not provided"}
 - Availability / Notice Period: {avail_val or "not provided"}
 - Driver's License: {driver_lic} (never claim a license unless explicitly provided)
+- Default application source ("How did you hear about us?"): {default_source}
 - Gender / Salutation / Pronouns: Gender: {cand_gender}, Salutation: {cand_salutation or "not provided"}, Pronouns: {cand_pronouns or "not provided"}"""
 
     prompt = f"""You are an autonomous form-filling AI for job application forms.

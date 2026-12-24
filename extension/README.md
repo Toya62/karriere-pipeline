@@ -1,4 +1,4 @@
-# Sarathi - ATS Auto-Fill & AI Copilot Browser Extension (v1.4.2)
+# Sarathi - ATS Auto-Fill & AI Copilot Browser Extension (v1.4.3)
 
 Manifest V3 browser extension for high-precision, automated ATS job applications on Greenhouse, Personio, Ashby, Workday, Lever, SmartRecruiters, Softgarden, JOIN, and modern career portals.
 
@@ -23,7 +23,8 @@ Database job boards are supported too: LinkedIn, Indeed, Xing, StepStone, Arbeit
 - **Live Form Field Inspector**: Preview detected inputs, uploaders, and textareas directly in the popup before filling.
 - **Draggable & Minimizable Widget**: In-page floating pill can be freely dragged anywhere on the screen or collapsed to a compact floating orb (``).
 - **React / Angular Native Prototype Dispatch**: Sets values directly on native prototypes and fires `input`, `change`, and `blur` events so Single Page App states update without clearing.
-- **Safety First**: Never auto-submits applications. All forms remain in review state for final user confirmation.
+- **Auto-Mark Applied After Submit**: Watches the application form for a real user submit, then waits for a confirmation page or success message. It changes Prepared, Draft, Not applied, or empty status to Applied in the CRM. It never overwrites Interview, Offer, Rejected, or other later stages. A toast shows **Marked as Applied** with an **Undo** button. If the server call fails, the error appears in the toast. Filling a form never marks it Applied by itself.
+- **Safety First**: Never auto-submits applications. All forms remain in review state for final user confirmation. Status changes only happen after the employer confirms the submit.
 
 ---
 

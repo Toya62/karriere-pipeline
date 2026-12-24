@@ -231,6 +231,30 @@ def test_explicit_english_alternative_not_rejected(description):
     assert prefilter_job("Python Developer", description) is None
 
 
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Gute Deutschkenntnisse (B2) und Englisch C1 erforderlich.",
+        "Deutschkenntnisse auf B2-Niveau, Englisch C1.",
+        "Englisch C1 und Deutsch B2 erforderlich.",
+    ],
+)
+def test_b2_german_with_english_c1_not_rejected(description):
+    assert prefilter_job("Python Developer", description) is None
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Englisch ist Arbeitssprache.",
+        "Arbeitssprache ist Englisch. Deutsch C1 erforderlich.",
+        "Englisch ist unsere Arbeitssprache. Gute Deutschkenntnisse (B2) sind ein Plus.",
+    ],
+)
+def test_english_working_language_not_rejected(description):
+    assert prefilter_job("Python Developer", description) is None
+
+
 def test_gemini_404_disables_only_that_model(monkeypatch):
     from src.ai.router import AIRouter
 

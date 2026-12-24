@@ -170,6 +170,8 @@ def test_form_resolver_prompt_is_truthful_and_uses_fast_gemini():
     ]:
         assert forbidden not in prompt, f"Hardcoded default leaked into prompt: {forbidden}"
     assert "Clara Schumann" in prompt
+    assert "not provided" in prompt
+
 
 
 def test_form_resolver_fallback_uses_fast_flags_and_surfaces_clear_error():
@@ -292,3 +294,57 @@ def test_get_gemini_client_supports_timeout(monkeypatch):
 
     assert result == "client"
     mock_client.assert_called_once_with(api_key="AIzaTestKey", http_options={"timeout": 12000})
+
+
+def test_form_resolver_wires_screening_answers_and_skips_missing():
+    from src.ai.form_resolver import resolve_form_fields
+
+    captured = {}
+    mock_response = MagicMock()
+    mock_response.text = '{"resolutions": []}'
+    mock_client = MagicMock()
+
+    def fake_generate_content(**kwargs):
+        captured.update(kwargs)
+        return mock_response
+
+    mock_client.models.generate_content.side_effect = fake_generate_content
+    fields = [{"field_id": "f1", "id": "salary", "label": "Expected Salary", "name": "salary", "tag": "input"}]
+    profile = {
+        "personal_info": {"name": "Max Mustermann"},
+        "screening_answers": {
+            "citizenship_status": "non_eu",
+            "visa_sponsorship_required": True,
+            "security_clearance_eligible": False,
+            "expected_salary_eur": 60000,
+            "notice_period": "2 weeks",
+            "relocation_willingness": "country_only",
+            "travel_readiness_pct": 15,
+            "driving_license": "B",
+            "default_source": "Company Website",
+            "german_level": "B2",
+            "english_level": "C1",
+        },
+    }
+
+    with patch("src.ai.matcher.get_gemini_client", return_value=mock_client):
+        result = resolve_form_fields(
+            fields=fields,
+            job_context={"company": "Acme", "position": "Dev"},
+            candidate_profile=profile,
+            candidate_name="Max Mustermann",
+        )
+
+    assert result["success"] is True
+    prompt = captured["contents"]
+    assert "Expected salary: 60000" in prompt
+    assert "Visa sponsorship: required" in prompt
+    assert "Security clearance eligible: no" in prompt
+    assert "Relocation readiness: yes (within residence country only)" in prompt
+    assert "Travel readiness: 15%" in prompt
+    assert "Availability / Notice Period: 2 weeks" in prompt
+    assert "Driver's License: B" in prompt
+    assert 'Default application source ("How did you hear about us?"): Company Website' in prompt
+    assert "German (B2)" in prompt
+    assert "English (C1)" in prompt
+

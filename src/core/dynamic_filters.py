@@ -13,6 +13,7 @@ from src.core.archetypes import DomainArchetype, get_archetype
 from src.scrapers.routing import is_dach_region, DACH_REGIONS
 from src.core.filters import (
     AGGREGATOR_COMPANY_PAT,
+    CITIZENSHIP_HARD_PAT,
     HIGH_EXP_PATTERNS,
     JUNIOR_PAT,
     NON_FULLTIME_TITLE_PAT,
@@ -26,6 +27,10 @@ from src.core.filters import (
 )
 
 _HIGH_EXP_PAT = re.compile("|".join(HIGH_EXP_PATTERNS), re.IGNORECASE)
+_CLEARANCE_TERM_PAT = re.compile(
+    r"sicherheitsüberprüfung|security\s*clearance|\bü[23]\b|\bsü[23]\b|nato\s+secret",
+    re.IGNORECASE,
+)
 
 
 def extract_language_level(languages: Any, lang_name: str, default: str = "") -> str:
@@ -169,6 +174,9 @@ class UserFilterContext:
         reject_non_fulltime: bool = True,
         reject_staffing_agencies: bool = True,
         is_cs_profile: bool = False,
+        citizenship_status: str = "",
+        security_clearance_eligible: Optional[bool] = None,
+        visa_sponsorship_required: Optional[bool] = None,
     ):
         self.user_id = user_id
         self.archetype = archetype
@@ -184,6 +192,9 @@ class UserFilterContext:
         self.reject_non_fulltime = reject_non_fulltime
         self.reject_staffing_agencies = reject_staffing_agencies
         self.is_cs_profile = is_cs_profile
+        self.citizenship_status = str(citizenship_status or "").strip().lower()
+        self.security_clearance_eligible = security_clearance_eligible
+        self.visa_sponsorship_required = visa_sponsorship_required
 
         # Compiled Patterns
         self.target_title_pat = build_keyword_regex(self.target_titles)
@@ -298,11 +309,18 @@ class UserFilterContext:
             for tok in ("recruiter", "personalvermittl", "zeitarbeit", "staffing")
         )
 
+        screening = profile.get("screening_answers") if isinstance(profile.get("screening_answers"), dict) else {}
         german_level = (
-            profile.get("german_level")
+            screening.get("german_level")
+            or profile.get("german_level")
             or extract_language_level(profile.get("languages"), "German", "B2")
             or "B2"
         )
+        citizenship_status = str(screening.get("citizenship_status") or "").strip().lower()
+        sec_eligible = screening.get("security_clearance_eligible")
+        security_clearance_eligible = sec_eligible if isinstance(sec_eligible, bool) else None
+        visa_req = screening.get("visa_sponsorship_required")
+        visa_sponsorship_required = visa_req if isinstance(visa_req, bool) else None
 
         return cls(
             user_id=user_id,
@@ -317,6 +335,9 @@ class UserFilterContext:
             reject_non_fulltime=reject_non_fulltime,
             reject_staffing_agencies=reject_staffing_agencies,
             is_cs_profile=is_cs_profile,
+            citizenship_status=citizenship_status,
+            security_clearance_eligible=security_clearance_eligible,
+            visa_sponsorship_required=visa_sponsorship_required,
         )
 
 
@@ -372,6 +393,17 @@ def filter_job_for_user(job: dict[str, Any], ctx: UserFilterContext) -> tuple[bo
         filtered_lang_df = filter_tenant_language(lang_df, ctx.preferences, german_level=ctx.german_level)
         if filtered_lang_df.empty:
             return False, f"language: requires higher German proficiency than candidate profile ({ctx.german_level})"
+
+    # 4b. Citizenship & Security Clearance Gate
+    cit_match = CITIZENSHIP_HARD_PAT.search(full_text)
+    if cit_match:
+        matched_text = cit_match.group(0)
+        if _CLEARANCE_TERM_PAT.search(matched_text):
+            if ctx.security_clearance_eligible is not True:
+                return False, f"clearance: requires '{matched_text}'"
+        else:
+            if ctx.citizenship_status not in ("de", "eu"):
+                return False, f"citizenship: requires '{matched_text}'"
 
     # 5. Target Title Match (Primary gate)
     title_match = ctx.target_title_pat.search(title)
