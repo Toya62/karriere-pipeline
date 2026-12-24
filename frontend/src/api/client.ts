@@ -354,6 +354,8 @@ export const api = {
     latest_run?: any;
   }>("/api/health"),
   candidateProfile: () => request<CandidateProfileResponse>("/api/profile"),
+  saveCandidateProfile: (profile: Partial<CandidateProfileResponse>) =>
+    request<{ success: boolean; user_id: number; profile: CandidateProfileResponse }>("/api/profile", undefined, "PUT", profile),
   parseResume: async (file: File): Promise<ResumeParseResponse> => {
     const formData = new FormData();
     formData.append("file", file);

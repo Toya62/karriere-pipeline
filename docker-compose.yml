@@ -25,6 +25,10 @@ services:
       ENV: production
       KARRIERE_GIT_SYNC: "false"
       DB_POOL_MAXCONN: "10"
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
       interval: 30s
@@ -38,6 +42,21 @@ services:
     networks:
       - web-proxy
       - nakshatra_default
+
+  redis:
+    image: redis:7-alpine
+    container_name: karriere-redis
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    mem_limit: 96m
+    cpus: 0.20
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - web-proxy
 
 networks:
   web-proxy:

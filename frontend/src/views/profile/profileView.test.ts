@@ -233,4 +233,48 @@ describe("profileView", () => {
     expect(container.querySelector("#kjc-open-scraper-from-profile")?.textContent).toContain("Open Job Scraper");
     expect(container.textContent).toContain("07:00 UTC");
   });
+
+  it("renders screening answers form and saves updated values", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true, user_id: 1, profile: {} }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const container = document.createElement("div");
+    renderProfile(container, {
+      has_profile: true,
+      personal_info: { name: "Maria Garcia", email: "maria@example.com" },
+      education: [],
+      experience: [],
+      skills: {},
+      projects: [],
+      screening_answers: {
+        citizenship_status: "non_eu",
+        visa_sponsorship_required: true,
+        german_level: "B2",
+        expected_salary_eur: 60000,
+      },
+    } as any);
+
+    const cit = container.querySelector<HTMLSelectElement>("#sa-citizenship")!;
+    const visa = container.querySelector<HTMLSelectElement>("#sa-visa")!;
+    const salary = container.querySelector<HTMLInputElement>("#sa-salary")!;
+    expect(cit.value).toBe("non_eu");
+    expect(visa.value).toBe("true");
+    expect(salary.value).toBe("60000");
+
+    salary.value = "65000";
+    container.querySelector<HTMLButtonElement>("#kjc-save-screening-btn")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    const putCall = fetchMock.mock.calls.find(
+      (call) => String(call[0]).includes("/api/profile") && (call[1] as RequestInit | undefined)?.method === "PUT"
+    );
+    expect(putCall).toBeTruthy();
+    const body = JSON.parse(String((putCall![1] as RequestInit).body));
+    expect(body.screening_answers.expected_salary_eur).toBe(65000);
+    expect(body.screening_answers.citizenship_status).toBe("non_eu");
+    expect(container.querySelector("#kjc-screening-status")?.textContent).toBe("Saved.");
+  });
 });

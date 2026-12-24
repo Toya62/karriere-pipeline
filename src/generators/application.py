@@ -25,8 +25,10 @@ from src.generators.cv_template import (
     ARCHETYPE_HEADLINES,
     _escape_latex as _escape_latex_text,
     clean_job_title_for_headline,
+    deslop_latex_text,
     ensure_ats_tex_guard,
     ensure_cv_headline,
+    find_cover_slop_issues,
     inject_contact_links,
     inject_pdf_metadata,
     normalize_cv_dates,
@@ -381,16 +383,19 @@ the candidate cannot back up. Never use white text, hidden text, keyword lists, 
   - **Ban list (strictly forbidden openings)**:
     * `"Mit großem Interesse"`, `"mit großem Interesse"`, `"I am writing to express"`, `"Sehr geehrte Damen und Herren, ich bewerbe mich hiermit"`, `"I would like to apply for"`, `"Hiermit bewerbe ich mich"`. If model emits any, regenerate.
   - **Paragraph 1 (The Technical Hook, mandatory)**:
-    * For German: Open immediately with: `Für Ihre {{JD-specific pipeline/product/system}} bei {company} bringe ich zwei Schwerpunkte mit: {{verified strength A}} und {{verified strength B}}.` No preamble, no conversational padding, no "liebes Team".
-    * For English: Open immediately with: `For your {{JD-specific pipeline/product/system}} at {company}, I bring two core strengths: {{verified strength A}} and {{verified strength B}}.` No preamble, no conversational fluff.
+    * Open directly with one concrete product, pipeline, or engineering problem at {company} tied to a verified achievement from the profile. Vary phrasing naturally per job instead of repeating a fixed sentence template. No preamble, no conversational padding, no "liebes Team".
   - **Paragraph 2-3 (Technical Anchor Evidence)**:
     * Connect verified achievements directly to the JD's technical challenges. Focus on 1-2 major accomplishments based on profile. Use only profile-supported details.
   - **Paragraph 4 (Proactive Gap-Bridging - Zero Apologies)**:
     * When secondary/adjacent tools are mentioned in JD (e.g. Azure vs AWS, Celonis vs Nextflow), frame as foundational mastery enabling rapid onboarding (per AGENTS.md Rule 3).
-  - **Close**: Confident closing stating immediate availability, 100% Germany-wide relocation readiness, and eagerness for technical interview.
+  - **Close**: Concise, confident closing inviting a technical conversation. State availability or relocation readiness only if present in the verified profile.
+  - **Anti-Slop Style (MANDATORY in CV & Cover Letter)**:
+    * Write plain, specific engineering prose backed by concrete tools and deliverables.
+    * Do NOT use LLM clichés: `leverage`, `seamless` (except inside an exact certificate/thesis title), `streamline`, `delve`, `elevate`, `empower`, `harness`, `cutting-edge`, `robust`, `meticulous`, `dynamic`, `comprehensive`, `passionate`, `thrilled`, `proven track record`, `results-driven`, `detail-oriented`, `team player`, `synergy`, `ever-evolving`, `hit the ground running`.
+    * German banned slop: `leidenschaftlich`, `nahtlos`, `ganzheitlich`, `dynamisch`, `zukunftsorientiert`, `Synergien`, `stets bestrebt`, `mit Begeisterung`, `überzeugender Leistungsnachweis`.
+    * No prose em-dashes (`—`), no ellipsis glyphs (`…`), no invisible Unicode watermarks, no emojis.
   - **Grammar & Verb Agreement**: Subject-verb agreement must be strictly correct. First-person singular verbs in German end in `-e` or stem, NEVER `-en` (`ich verfolge`, `ich arbeite`, `ich entwickle`, `ich bringe` - NEVER `verfolgen ich`, `bringen ich`, `haben ich`).
   - If a required tool is not in the profile, do not imply experience with it; describe adjacent experience only when verified.
-  - State availability or relocation flexibility only if present in the profile.
   - **MUST fit on exactly 1 page**.
 
 === CV TEMPLATE (USE THIS EXACT PREAMBLE, HEADER, AND STRUCTURE) ===
@@ -665,6 +670,11 @@ def generate_application(
         cv_title = f"{cand_name} - {position}" if cand_name else position
         cv_tex = ensure_cv_headline(cv_tex, headline)
         cv_tex = normalize_cv_dates(cv_tex, language)
+        cv_tex = deslop_latex_text(cv_tex)
+        cover_tex = deslop_latex_text(cover_tex)
+        cover_slop_issues = find_cover_slop_issues(cover_tex)
+        if cover_slop_issues:
+            logger.warning(f"  ! Cover letter slop/style warning for {company}: {cover_slop_issues}")
         cv_tex = ensure_ats_tex_guard(inject_pdf_metadata(cv_tex, cand_name, cv_title))
         cover_tex = ensure_ats_tex_guard(
             inject_pdf_metadata(cover_tex, cand_name, f"{cand_name} - {company}" if cand_name else company)
@@ -727,7 +737,7 @@ def generate_application(
             "ats_keywords": ats_keywords,
             "tailoring_summary": tailoring_summary,
             "keyword_coverage": None,
-            "warnings": [],
+            "warnings": [f"Cover letter style check: {i}" for i in cover_slop_issues],
             "notes": f"ATS-tailored via Gemini. Archetype: {used_archetype}. Keywords: {', '.join(ats_keywords[:8])}"
         }
 
@@ -758,22 +768,29 @@ def generate_application(
             with open(meta_path, 'w', encoding='utf-8') as f:
                 json.dump(meta, f, indent=2, ensure_ascii=False)
 
-            # Clean up .tex sources and LaTeX build artifacts after compilation
-            if clean_tex and cv_pdf_path and cover_pdf_path:
+            # Clean up each .tex source and its LaTeX build artifacts independently
+            # once its own PDF exists; keep the .tex of any file whose PDF failed.
+            if clean_tex:
                 try:
                     _ARTIFACT_SUFFIXES = (
                         '.tex', '.aux', '.log', '.out', '.toc',
                         '.synctex.gz', '.fls', '.fdb_latexmk', '.bbl', '.blg',
                     )
-                    for base in (cv_tex_path[:-4], cover_tex_path[:-4]):
+                    cleaned_any = False
+                    for tex_file, pdf_file in ((cv_tex_path, cv_pdf_path), (cover_tex_path, cover_pdf_path)):
+                        if not (pdf_file and os.path.exists(pdf_file)):
+                            continue
+                        base = tex_file[:-4]
                         for suffix in _ARTIFACT_SUFFIXES:
                             artifact = base + suffix
                             if os.path.exists(artifact):
                                 try:
                                     os.remove(artifact)
+                                    cleaned_any = True
                                 except Exception:
                                     pass
-                    logger.info("  ✓ Cleaned up .tex source & build artifacts")
+                    if cleaned_any:
+                        logger.info("  ✓ Cleaned up compiled .tex source & build artifacts")
                 except Exception as ce:
                     logger.warning(f"  Could not clean build artifacts: {ce}")
 
@@ -826,7 +843,8 @@ def generate_application(
                 "warnings": [f"Keyword coverage check failed: {cov_err}"],
             }
         result["keyword_coverage"] = coverage
-        result["warnings"] = list(coverage.get("warnings") or [])
+        cover_warnings = [f"Cover letter style check: {i}" for i in cover_slop_issues]
+        result["warnings"] = list(coverage.get("warnings") or []) + cover_warnings
         meta["keyword_coverage"] = coverage
         meta["warnings"] = result["warnings"]
         with open(meta_path, 'w', encoding='utf-8') as f:

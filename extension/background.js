@@ -400,6 +400,53 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
       }
 
+      case "auto_mark_applied": {
+        try {
+          const headers = await getAuthHeaders({ "Content-Type": "application/json" });
+          const resp = await safeFetch(`${baseUrl}/api/applications/auto-mark-applied`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              job_url: message.job_url || "",
+              referrer: message.referrer || "",
+              company: message.company || "",
+              page_title: message.page_title || "",
+            }),
+          });
+          let data = {};
+          try { data = await resp.json(); } catch { }
+          if (!resp.ok) {
+            return { success: false, error: data.error || data.detail || `HTTP ${resp.status}` };
+          }
+          return { success: true, data };
+        } catch (err) {
+          return { success: false, error: err.message };
+        }
+      }
+
+      case "undo_auto_applied": {
+        try {
+          const headers = await getAuthHeaders({ "Content-Type": "application/json" });
+          const resp = await safeFetch(`${baseUrl}/api/applications/undo-auto-applied`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              application_id: message.application_id,
+              previous_status: message.previous_status || "Prepared",
+              previous_applied_at: message.previous_applied_at || "",
+            }),
+          });
+          let data = {};
+          try { data = await resp.json(); } catch { }
+          if (!resp.ok) {
+            return { success: false, error: data.error || data.detail || `HTTP ${resp.status}` };
+          }
+          return { success: true, data };
+        } catch (err) {
+          return { success: false, error: err.message };
+        }
+      }
+
       case "fetch_pdf_base64": {
         try {
           let path = message.path || "";

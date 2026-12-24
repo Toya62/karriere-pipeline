@@ -52,23 +52,6 @@ REQUIRED_HEADINGS = {
     ),
 }
 
-_ORDER_ALTERNATIVES = {
-    "de": (
-        ("Profil",),
-        ("Technische Kenntnisse",),
-        ("Berufserfahrung",),
-        ("Ausbildung",),
-        ("Sprachen",),
-    ),
-    "en": (
-        ("Professional Summary", "Profile", "Summary"),
-        ("Technical Skills",),
-        ("Work Experience", "Professional Experience", "Experience"),
-        ("Education",),
-        ("Languages",),
-    ),
-}
-
 _PLACEHOLDER_RE = re.compile(r"\{\{[A-Z][A-Z0-9_]*\}\}")
 
 
@@ -106,8 +89,14 @@ def _location_matches(location: str, normalized_text: str) -> bool:
     if loc_norm in normalized_text:
         return True
     raw = str(location or "")
-    parts = [p for p in re.split(r"[,;/|]+", raw) if p.strip()]
-    candidates = parts if len(parts) > 1 else re.split(r"\s+", raw)
+    parts = [p.strip() for p in re.split(r"[,;/|]+", raw) if p.strip()]
+    # Prefer matching city/region token before falling back to broad country names.
+    _GENERIC_COUNTRIES = {"germany", "deutschland", "austria", "österreich", "switzerland", "schweiz", "europe", "europa"}
+    if len(parts) > 1:
+        specific_parts = [p for p in parts if _normalize(p) not in _GENERIC_COUNTRIES]
+        candidates = specific_parts or parts
+    else:
+        candidates = re.split(r"\s+", raw)
     for part in candidates:
         token = _normalize(part)
         if len(token) < 3:
@@ -122,7 +111,7 @@ def _heading_line_positions(text: str, language: str = "de") -> list[int]:
     lines = [ln.strip() for ln in (text or "").splitlines()]
     normalized_lines = [_normalize(ln) for ln in lines]
     positions: list[int] = []
-    for alternatives in _ORDER_ALTERNATIVES.get(language, _ORDER_ALTERNATIVES["de"]):
+    for alternatives in REQUIRED_HEADINGS.get(language, REQUIRED_HEADINGS["de"]):
         targets = {_normalize(h) for h in alternatives}
         for idx, line in enumerate(normalized_lines):
             if line in targets:
@@ -180,7 +169,7 @@ def validate_cv_text(
             )
 
     # Reading order: required headings must appear in the standard order.
-    order = _ORDER_ALTERNATIVES.get(language, _ORDER_ALTERNATIVES["de"])
+    order = REQUIRED_HEADINGS.get(language, REQUIRED_HEADINGS["de"])
     found_positions = _heading_line_positions(text, language)
     if len(found_positions) == len(order) and found_positions != sorted(found_positions):
         labels = " -> ".join(alternatives[0] for alternatives in order)

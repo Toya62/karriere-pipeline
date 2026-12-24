@@ -224,3 +224,44 @@ def test_multi_tenant_ai_form_resolver_no_essen_fallback():
         assert "München" in prompt_sent
 
 
+def test_screening_answers_round_trip_and_legacy_default(client):
+    """PUT /api/profile persists screening_answers; legacy profiles default to {}."""
+    headers_legacy, user_legacy = make_user("legacy_sa")
+    save_user_profile(user_legacy["id"], {"personal_info": {"name": "Legacy User"}})
+    res_legacy = client.get("/api/profile", headers=headers_legacy)
+    assert res_legacy.status_code == 200
+    assert res_legacy.json()["screening_answers"] == {}
+
+    headers, user = make_user("screening_sa")
+    payload = {
+        "personal_info": {"name": "Test Candidate", "email": user["email"]},
+        "screening_answers": {
+            "citizenship_status": "non_eu",
+            "visa_sponsorship_required": True,
+            "security_clearance_eligible": False,
+            "german_level": "B2",
+            "english_level": "C1",
+            "expected_salary_eur": 62000,
+            "notice_period": "1 month",
+            "available_from": "2027-02-01",
+            "relocation_willingness": "country_only",
+            "travel_readiness_pct": 20,
+            "driving_license": "none",
+            "employment_types": ["full_time"],
+            "work_models": ["hybrid", "remote"],
+            "default_source": "LinkedIn",
+        },
+    }
+    put_res = client.put("/api/profile", json=payload, headers=headers)
+    assert put_res.status_code == 200
+    get_res = client.get("/api/profile", headers=headers)
+    assert get_res.status_code == 200
+    sa = get_res.json()["screening_answers"]
+    assert sa["citizenship_status"] == "non_eu"
+    assert sa["visa_sponsorship_required"] is True
+    assert sa["security_clearance_eligible"] is False
+    assert sa["expected_salary_eur"] == 62000
+    assert sa["relocation_willingness"] == "country_only"
+    assert sa["default_source"] == "LinkedIn"
+
+
