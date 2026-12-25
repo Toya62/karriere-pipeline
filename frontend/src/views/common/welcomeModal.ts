@@ -67,7 +67,7 @@ export function openWelcomeModal(user: UserSession): void {
           <div style="display: flex; align-items: center; gap: 8px;">
             <span style="font-size: 1.4rem;"></span>
             <h2 style="margin: 0; font-size: 1.3rem; font-weight: 700; color: #f8fafc;">
-              Welcome to Karriere Pipeline
+              Welcome to Saarathi
             </h2>
           </div>
           <p style="margin: 6px 0 0 0; font-size: 0.88rem; color: #94a3b8;">
