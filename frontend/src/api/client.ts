@@ -451,5 +451,21 @@ export const api = {
       setAuthToken(null);
     },
   },
+  billing: {
+    status: () =>
+      request<{
+        configured: boolean;
+        provider: string;
+        tier: string;
+        is_pro: boolean;
+        billing_status: string;
+        current_period_end: string | null;
+        has_customer: boolean;
+      }>("/api/billing/status"),
+    checkout: () =>
+      request<{ success: boolean; url: string; session_id: string }>("/api/billing/checkout", undefined, "POST"),
+    portal: () =>
+      request<{ success: boolean; url: string }>("/api/billing/portal", undefined, "POST"),
+  },
 };
 
