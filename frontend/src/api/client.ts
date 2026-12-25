@@ -242,6 +242,17 @@ export const api = {
   datasets: () => request<string[]>("/api/datasets"),
 
   jobs: (file: string) => request<JobRecord[]>("/api/jobs", { file }),
+  jobsPage: (params: {
+    file?: string;
+    portal?: string;
+    stage?: string;
+    verdict?: string;
+    min_score?: number;
+    run_id?: number;
+    limit: number;
+    offset: number;
+  }) =>
+    request<{ total: number; limit: number; offset: number; items: JobRecord[] }>("/api/jobs", params),
 
   approvedIndex: () => request<ApprovedIndexEntry[]>("/api/approved-index"),
 
