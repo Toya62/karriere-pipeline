@@ -1,4 +1,4 @@
-# Karriere Pipeline
+# Saarathi
 
 [![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](https://www.python.org)
 [![Database](https://img.shields.io/badge/Database-PostgreSQL%20%7C%20SQLite%20fallback-336791.svg)](https://www.postgresql.org)
@@ -85,7 +85,7 @@ flowchart TD
 ## Key Technical Highlights
 
 ### 1. Resilient Multi-Portal Scraping with 5-Tier Deduplication
-Job search platforms enforce strict anti-bot measures and IP reputation filters. Karriere Pipeline leverages:
+Job search platforms enforce strict anti-bot measures and IP reputation filters. Saarathi leverages:
 - **`curl_cffi` Browser Impersonation**: Replicates Chrome/Safari JA3/JA4 TLS fingerprints and HTTP/2 settings to bypass cloudflare blocks on Indeed and LinkedIn.
 - **Direct Official REST API Integration**: Integrates directly with the German Federal Employment Agency (*Bundesagentur für Arbeit*) and *Bund.de* APIs with automatic pagination and query batching.
 - **5-Tier Unified Deduplication Core (`src/core/dedup.py`)**:
@@ -114,7 +114,7 @@ Job search platforms enforce strict anti-bot measures and IP reputation filters.
 
 ## Privacy and Network Data Flow
 
-Karriere Pipeline is a **multi-user SaaS**: the same pipeline runs in two modes, and where your data lives depends on which one you use.
+Saarathi is a **multi-user SaaS**: the same pipeline runs in two modes, and where your data lives depends on which one you use.
 
 - **Local mode (single user, your machine):** your personal contact details, address, phone number, work history, and custom LaTeX templates live in gitignored files (`user_profile.yml`, `templates/`, `data/`, `applications/`, `.env`) and never leave your machine except for the LLM API calls below. The SQLite fallback (`data/karriere.db`) is used when `DATABASE_URL` is unset.
 - **Cloud mode (production, Oracle Cloud):** the deployment bind-mounts those same files into the container (`docker-compose.yml` mounts `./data`, `./applications`, `./templates`, `user_profile.yml`, `filter_config.yml`), and candidate data lives in cloud Postgres (`karriere-postgres` via `DATABASE_URL`) under per-user tenant isolation (enforced by application-level SQL filters; PostgreSQL RLS is not enabled). Your profile and applications are therefore stored on a server you operate; do not deploy cloud mode with data you would not put on that server.
@@ -126,7 +126,7 @@ Karriere Pipeline is a **multi-user SaaS**: the same pipeline runs in two modes,
 ## Repository Structure
 
 ```text
-karriere-pipeline/
+saarathi/
 ├── src/
 │   ├── ai/
 │   │   ├── form_resolver.py   # AI form-field resolver (grounded profile answers)
@@ -227,8 +227,8 @@ karriere-pipeline/
 
 ### 2. Installation
 ```bash
-git clone https://github.com/Toya62/karriere-pipeline.git
-cd karriere-pipeline
+git clone https://github.com/Toya62/saarathi.git
+cd saarathi
 
 # 1. Set up Python virtual environment
 python3 -m venv .venv
@@ -275,7 +275,7 @@ For a multi-user deployment also set `MULTI_USER_MODE=true` (the default in `.en
 
 ## CLI Command Reference
 
-Karriere Pipeline provides a unified CLI tool:
+Saarathi provides a unified CLI tool:
 
 ### 1. Scrape Portals for New Listings
 ```bash
@@ -372,7 +372,7 @@ docker compose up -d
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 ```
 
-The image (`ghcr.io/toya62/karriere-pipeline:latest`) is built by `.github/workflows/docker.yml`. The container runs as the non-root `app` user and mounts only `./data`, `./applications`, `./templates`, `user_profile.yml`, and `filter_config.yml` — never the whole working tree.
+The image (`ghcr.io/toya62/saarathi:latest`) is built by `.github/workflows/docker.yml`. The container runs as the non-root `app` user and mounts only `./data`, `./applications`, `./templates`, `user_profile.yml`, and `filter_config.yml` — never the whole working tree.
 
 ---
 

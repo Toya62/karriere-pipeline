@@ -15,7 +15,7 @@ export function openUpgradeModal(): void {
   closeUpgradeModal();
   const supportEmail = (import.meta.env.VITE_SUPPORT_EMAIL || "").trim();
   const upgradeHref = supportEmail
-    ? `mailto:${supportEmail}?subject=Karriere-Pipeline%20PRO%20Upgrade%20Request`
+    ? `mailto:${supportEmail}?subject=Saarathi%20PRO%20Upgrade%20Request`
     : "#";
 
   const overlay = document.createElement("div");

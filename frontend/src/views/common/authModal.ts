@@ -320,7 +320,7 @@ export function openAuthModal(onSuccess?: () => void): void {
   modalOverlay.innerHTML = `
     <div class="kjc-auth-modal-card">
       <div class="kjc-auth-modal-header">
-        <div style="font-weight:700;font-size:1.05rem;color:var(--text-primary);letter-spacing:-0.01em;" id="auth-modal-title">Sign In to Karriere</div>
+        <div style="font-weight:700;font-size:1.05rem;color:var(--text-primary);letter-spacing:-0.01em;" id="auth-modal-title">Sign In to Saarathi</div>
         <button type="button" id="auth-modal-close" style="background:none;border:none;font-size:1.2rem;color:var(--text-muted);cursor:pointer;padding:4px 8px;border-radius:4px;line-height:1;">✕</button>
       </div>
 
@@ -392,7 +392,7 @@ export function openAuthModal(onSuccess?: () => void): void {
 
   const setMode = (register: boolean) => {
     isRegister = register;
-    modalTitle.textContent = isRegister ? "Create SaaS Account" : "Sign In to Karriere";
+    modalTitle.textContent = isRegister ? "Create Saarathi Account" : "Sign In to Saarathi";
     fieldName.style.display = isRegister ? "flex" : "none";
     submitBtn.textContent = isRegister ? "Create Account" : "Sign In";
     errorBanner.style.display = "none";

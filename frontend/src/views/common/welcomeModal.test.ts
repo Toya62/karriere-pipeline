@@ -21,7 +21,7 @@ describe("welcomeModal", () => {
 
     const overlay = document.querySelector("#kjc-welcome-modal-overlay");
     expect(overlay).not.toBeNull();
-    expect(overlay?.textContent).toContain("Welcome to Karriere Pipeline");
+    expect(overlay?.textContent).toContain("Welcome to Saarathi");
     expect(overlay?.textContent).toContain("Sarah Connor");
     expect(overlay?.textContent).toContain("FREE Tier Active");
     expect(overlay?.textContent).toContain("PRO Tier");
