@@ -13,13 +13,13 @@ REMOTE_HOST="oracle-server"
 case "$TARGET" in
   dev)
     echo "=== Opening SSH tunnel for DEV dashboard ==="
-    echo "Dev URL: http://localhost:8001 (or public: https://karriere-dev.duckdns.org)"
+    echo "Dev URL: http://localhost:8001 (or public: https://dev.saarathi.dev)"
     echo "Press Ctrl+C to close the tunnel."
     exec ssh -N -L 8001:127.0.0.1:8001 "$REMOTE_HOST"
     ;;
   prod)
     echo "=== Opening SSH tunnel for PROD dashboard ==="
-    echo "Prod URL: http://localhost:8000 (or public: https://karriere-pipeline.duckdns.org)"
+    echo "Prod URL: http://localhost:8000 (or public: https://saarathi.dev)"
     echo "Press Ctrl+C to close the tunnel."
     exec ssh -N -L 8000:127.0.0.1:8000 "$REMOTE_HOST"
     ;;

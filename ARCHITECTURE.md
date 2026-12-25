@@ -7,7 +7,7 @@ The pipeline collects German job listings, scores them against the verified cand
 ## Runtime Flow
 
 ```text
-Cloud dashboard (FastAPI + Vite SPA, https://karriere-pipeline.duckdns.org)
+Cloud dashboard (FastAPI + Vite SPA, https://saarathi.dev)
   JWT/JWKS auth (Google OAuth), tiers + quotas, app-level SQL tenant isolation
                  |
                  v
@@ -136,7 +136,7 @@ The system runs in dual mode:
 - **Local Development**: CLI workflows and local Vite/FastAPI development server via `main.py` (with SQLite fallback or local Postgres).
 - **Cloud Production (Oracle Cloud ARM Ampere)**:
   - Containerized deployment (`karriere-dashboard`) via Docker Compose. `docker-compose.yml` defines only the `karriere` service; the Postgres database is the external `karriere-postgres` container on the shared `web-proxy` network, connected via `DATABASE_URL` (see F8 in the audit: production refuses to start without it).
-  - Reverse-proxied through Caddy with automatic SSL (`https://karriere-pipeline.duckdns.org/`).
+  - Reverse-proxied through Caddy with automatic SSL (`https://saarathi.dev/`).
   - Telegram alerts for scrape summaries and zero-yield runs; Cloudflare R2 backups via `src/core/backup.py`.
 
 1. Select a job in the dashboard or provide job details to the application generator.

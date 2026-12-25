@@ -5,7 +5,7 @@
  * AI question generation, and document retrieval.
  */
 
-const DEFAULT_DASHBOARD_URL = "https://karriere-pipeline.duckdns.org";
+const DEFAULT_DASHBOARD_URL = "https://saarathi.dev";
 
 async function safeFetch(url, options = {}, timeoutMs = 10000) {
   const controller = new AbortController();
@@ -93,6 +93,8 @@ async function syncSessionFromActiveTabsInner(baseUrl) {
   try {
     if (chrome.tabs && chrome.scripting) {
       const targetUrls = [
+        "https://saarathi.dev/*",
+        "https://dev.saarathi.dev/*",
         "https://karriere-pipeline.duckdns.org/*",
         "https://*.duckdns.org/*",
       ];

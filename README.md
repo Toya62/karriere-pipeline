@@ -8,7 +8,7 @@
 [![Security & Privacy](https://img.shields.io/badge/Privacy-Multi--User%20SaaS%20%7C%20Tenant%20Isolation-success.svg)](#privacy-and-network-data-flow)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-An autonomous, multi-user SaaS career intelligence engine and end-to-end job application pipeline built for the German software and engineering job market. It continuously scrapes jobs across 9 major portals (plus ATS boards discovered via the browser extension), normalizes and deduplicates listings in PostgreSQL (SQLite fallback for local dev), evaluates role fit against your private candidate profile using multi-provider LLMs, and automatically synthesizes tailored, ATS-compliant LaTeX CVs and DIN 5008 cover letters, tracked in a cloud dashboard at https://karriere-pipeline.duckdns.org.
+An autonomous, multi-user SaaS career intelligence engine and end-to-end job application pipeline built for the German software and engineering job market. It continuously scrapes jobs across 9 major portals (plus ATS boards discovered via the browser extension), normalizes and deduplicates listings in PostgreSQL (SQLite fallback for local dev), evaluates role fit against your private candidate profile using multi-provider LLMs, and automatically synthesizes tailored, ATS-compliant LaTeX CVs and DIN 5008 cover letters, tracked in a cloud dashboard at https://saarathi.dev.
 
 ---
 
@@ -16,7 +16,7 @@ An autonomous, multi-user SaaS career intelligence engine and end-to-end job app
 
 > This is now a **multi-user SaaS**, not the single-user local tool the rest of this README originally described. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full picture.
 
-- **Hosting:** Oracle Cloud (ARM Ampere) behind Caddy with automatic SSL (`https://karriere-pipeline.duckdns.org`)
+- **Hosting:** Oracle Cloud (ARM Ampere) behind Caddy with automatic SSL (`https://saarathi.dev`)
 - **Auth:** JWT (JWKS) + Google OAuth; tiers and quotas with per-user tenant isolation (enforced by application-level SQL filters; PostgreSQL RLS is not enabled on the primary database)
 - **Database:** PostgreSQL primary via `DATABASE_URL` (`karriere-postgres` container on the `web-proxy` network); SQLite (`data/karriere.db`) is only the local-dev fallback
 - **Deduplication:** 5-tier unified cross-portal dedup engine (`src/core/dedup.py`) resolving tracking parameters, ATS requisition IDs, normalized entities, location keys, and fuzzy title matching
@@ -63,7 +63,7 @@ flowchart TD
     end
 
     subgraph S5["5. Cloud CRM & Workflow Dashboard (multi-user SaaS)"]
-        DASH["Cloud Dashboard\nhttps://karriere-pipeline.duckdns.org\n- Kanban CRM (New, Applied, Interview)\n- Cover Letter Preview & Editor\n- One-Click Email Generator (Aktenzeichen & DSGVO)\n- Tiers, quotas & per-user tenant isolation"]
+        DASH["Cloud Dashboard\nhttps://saarathi.dev\n- Kanban CRM (New, Applied, Interview)\n- Cover Letter Preview & Editor\n- One-Click Email Generator (Aktenzeichen & DSGVO)\n- Tiers, quotas & per-user tenant isolation"]
     end
 
     P1 & P2 & P3 & P4 & P5 & P6 & P7 & P8 & P9 --> INGEST
@@ -364,7 +364,7 @@ Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)** (or `/app/`) to:
 The production deployment runs on Oracle Cloud via Docker Compose (see [ARCHITECTURE.md](ARCHITECTURE.md)). The `karriere` service connects to the external `karriere-postgres` container on the `web-proxy` network through `DATABASE_URL`:
 
 ```bash
-# Production (hosted at https://karriere-pipeline.duckdns.org)
+# Production (hosted at https://saarathi.dev)
 export DATABASE_URL=postgresql://karriere:CHANGE_ME@karriere-postgres:5432/karriere
 docker compose up -d
 
