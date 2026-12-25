@@ -1,6 +1,8 @@
 /**
  * Upgrade to PRO modal: feature comparison and subscription checkout CTA.
  */
+import { api, getAuthToken } from "../../api/client";
+import { openAuthModal } from "./authModal";
 
 export function closeUpgradeModal(): void {
   const overlay = document.querySelector("#kjc-upgrade-modal-overlay");
@@ -131,7 +133,7 @@ export function openUpgradeModal(): void {
 
       <!-- Footer CTA (Solid opaque background) -->
       <div style="padding: 16px 24px; background: #0f172a; border-top: 1px solid rgba(148, 163, 184, 0.2); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; box-sizing: border-box;">
-        <div style="font-size: 0.8rem; color: #94a3b8;">
+        <div id="kjc-upgrade-note" style="font-size: 0.8rem; color: #94a3b8;">
           ${supportEmail ? "Send an upgrade request to the administrator" : "Contact the administrator to request PRO access"}
         </div>
         <div style="display: flex; gap: 10px; align-items: center;">
@@ -166,11 +168,81 @@ export function openUpgradeModal(): void {
 
   const btnClose = overlay.querySelector("#kjc-upgrade-close");
   const btnCancel = overlay.querySelector("#kjc-upgrade-cancel");
+  const ctaEl = overlay.querySelector<HTMLAnchorElement>("#kjc-upgrade-confirm");
+  const noteEl = overlay.querySelector<HTMLElement>("#kjc-upgrade-note");
 
   btnClose?.addEventListener("click", closeUpgradeModal);
   btnCancel?.addEventListener("click", closeUpgradeModal);
-  if (!supportEmail) {
-    overlay.querySelector("#kjc-upgrade-confirm")?.addEventListener("click", (e) => e.preventDefault());
+
+  let mode: "fallback" | "checkout" | "portal" = "fallback";
+  const setNote = (text: string, isError = false) => {
+    if (!noteEl) return;
+    noteEl.textContent = text;
+    noteEl.style.color = isError ? "#f87171" : "#94a3b8";
+  };
+
+  ctaEl?.addEventListener("click", async (e) => {
+    if (mode === "fallback") {
+      if (!supportEmail) {
+        e.preventDefault();
+        if (!getAuthToken()) {
+          closeUpgradeModal();
+          openAuthModal();
+        }
+      }
+      return;
+    }
+    e.preventDefault();
+    if (!getAuthToken()) {
+      closeUpgradeModal();
+      openAuthModal();
+      return;
+    }
+    const prevText = ctaEl.textContent || "Upgrade to PRO";
+    ctaEl.textContent = mode === "portal" ? "Opening portal…" : "Redirecting…";
+    ctaEl.style.pointerEvents = "none";
+    try {
+      const res = mode === "portal" ? await api.billing.portal() : await api.billing.checkout();
+      if (res?.url) {
+        window.location.href = res.url;
+        return;
+      }
+      setNote("Payment link unavailable. Please try again.", true);
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : "Could not start billing session.", true);
+    } finally {
+      ctaEl.textContent = prevText;
+      ctaEl.style.pointerEvents = "";
+    }
+  });
+
+  if (getAuthToken()) {
+    void api.billing
+      .status()
+      .then((status) => {
+        if (!overlay.isConnected || !ctaEl) return;
+        if (!status.configured) return;
+        if (status.is_pro && status.has_customer) {
+          mode = "portal";
+          ctaEl.textContent = "Manage Subscription";
+          ctaEl.href = "#";
+          setNote("You are on the PRO plan. Update payment method or cancel anytime.");
+        } else if (status.is_pro) {
+          ctaEl.textContent = "PRO Active";
+          ctaEl.href = "#";
+          mode = "fallback";
+          ctaEl.style.pointerEvents = "none";
+          setNote("PRO access is active on your account.");
+        } else {
+          mode = "checkout";
+          ctaEl.href = "#";
+          ctaEl.textContent = "Upgrade to PRO";
+          setNote("Secure checkout powered by Stripe. Cancel anytime.");
+        }
+      })
+      .catch(() => {
+        // Keep fallback CTA quietly if status lookup fails.
+      });
   }
 
   overlay.addEventListener("click", (e) => {

@@ -685,6 +685,46 @@ def _apply_migrations(cursor, is_pg: bool):
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_jobs_date_posted ON jobs(date_posted);")
         cursor.execute("INSERT INTO schema_migrations (version) VALUES (?)", ("014_job_dates",))
 
+    # Migration 015: Stripe billing subscription tracking & webhook idempotency
+    if "015_billing_subscriptions" not in applied:
+        billing_cols = (
+            ("billing_customer_id", "TEXT"),
+            ("billing_subscription_id", "TEXT"),
+            ("billing_status", "TEXT DEFAULT 'none'"),
+            ("billing_current_period_end", "TEXT"),
+            ("billing_provider", "TEXT DEFAULT 'stripe'"),
+        )
+        if is_pg:
+            for col, col_type in billing_cols:
+                cursor.execute(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {col} {col_type};")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_users_billing_customer_id ON users(billing_customer_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_users_billing_subscription_id ON users(billing_subscription_id);")
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS billing_webhook_events (
+                    event_id TEXT PRIMARY KEY,
+                    provider TEXT NOT NULL DEFAULT 'stripe',
+                    event_type TEXT NOT NULL,
+                    processed_at TEXT DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+        else:
+            cursor.execute("PRAGMA table_info(users);")
+            user_cols = {r[1] for r in cursor.fetchall()}
+            for col, col_type in billing_cols:
+                if col not in user_cols:
+                    cursor.execute(f"ALTER TABLE users ADD COLUMN {col} {col_type};")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_users_billing_customer_id ON users(billing_customer_id);")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_users_billing_subscription_id ON users(billing_subscription_id);")
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS billing_webhook_events (
+                    event_id TEXT PRIMARY KEY,
+                    provider TEXT NOT NULL DEFAULT 'stripe',
+                    event_type TEXT NOT NULL,
+                    processed_at TEXT DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+        cursor.execute("INSERT INTO schema_migrations (version) VALUES (?)", ("015_billing_subscriptions",))
+
 
 def setup_db(db_path: str | os.PathLike[str] = DB_PATH):
     """Create schema (jobs / evaluations / applications) and covering indexes.
@@ -2190,7 +2230,21 @@ def update_user(user_id: int, updates: dict[str, Any], conn=None) -> bool:
 
     try:
         cur = conn.cursor()
-        allowed = {"full_name", "hashed_password", "role", "tier", "google_id", "auth_provider", "ai_routing_preference", "is_verified"}
+        allowed = {
+            "full_name",
+            "hashed_password",
+            "role",
+            "tier",
+            "google_id",
+            "auth_provider",
+            "ai_routing_preference",
+            "is_verified",
+            "billing_customer_id",
+            "billing_subscription_id",
+            "billing_status",
+            "billing_current_period_end",
+            "billing_provider",
+        }
         fields = [f"{k} = ?" for k in updates if k in allowed]
         if not fields:
             return True
@@ -2215,6 +2269,70 @@ def update_user(user_id: int, updates: dict[str, Any], conn=None) -> bool:
 def update_user_tier(user_id: int, tier: str, conn=None) -> bool:
     """Convenience helper to update a user's subscription tier."""
     return update_user(user_id, {"tier": tier}, conn=conn)
+
+
+def get_user_by_billing_field(field: str, value: str, conn=None) -> dict | None:
+    """Lookup a user by billing_customer_id or billing_subscription_id."""
+    if field not in ("billing_customer_id", "billing_subscription_id") or not value:
+        return None
+    close_after = False
+    if conn is None:
+        conn = get_db_connection()
+        close_after = True
+    try:
+        cur = conn.cursor()
+        cur.execute(f"SELECT id, email, tier, billing_customer_id, billing_subscription_id, billing_status, billing_current_period_end FROM users WHERE {field} = ? LIMIT 1", (value,))
+        row = cur.fetchone()
+        if not row:
+            return None
+        if isinstance(row, dict):
+            return dict(row)
+        return {
+            "id": row[0],
+            "email": row[1],
+            "tier": row[2],
+            "billing_customer_id": row[3],
+            "billing_subscription_id": row[4],
+            "billing_status": row[5],
+            "billing_current_period_end": row[6],
+        }
+    finally:
+        if close_after:
+            conn.close()
+
+
+def record_billing_event_if_new(event_id: str, provider: str, event_type: str, conn=None) -> bool:
+    """Record a processed billing webhook event idempotently.
+
+    Returns True if newly recorded, False if event_id was already processed.
+    """
+    if not event_id:
+        return False
+    close_after = False
+    if conn is None:
+        conn = get_db_connection()
+        close_after = True
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT 1 FROM billing_webhook_events WHERE event_id = ? LIMIT 1", (event_id,))
+        if cur.fetchone():
+            return False
+        cur.execute(
+            "INSERT INTO billing_webhook_events (event_id, provider, event_type) VALUES (?, ?, ?)",
+            (event_id, provider, event_type),
+        )
+        conn.commit()
+        return True
+    except Exception:
+        if conn:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+        return False
+    finally:
+        if close_after:
+            conn.close()
 
 
 def get_user_ai_routing_preference(user_id: int, conn=None) -> str:

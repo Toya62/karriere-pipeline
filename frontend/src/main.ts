@@ -43,6 +43,18 @@ if (hasVerifiedParam || tokenFromParam) {
   window.history.replaceState({}, "", `${window.location.pathname}${cleanSearch}`);
 }
 
+const billingParam = initParams.get("billing");
+if (billingParam === "success" || billingParam === "cancelled") {
+  initParams.delete("billing");
+  const cleanSearch = initParams.toString() ? `?${initParams.toString()}` : "";
+  window.history.replaceState({}, "", `${window.location.pathname}${cleanSearch}`);
+  if (billingParam === "success") {
+    showToast({ message: "Payment received! Your PRO tier activates shortly.", variant: "success" });
+  } else {
+    showToast({ message: "Checkout cancelled. No charge was made.", variant: "default" });
+  }
+}
+
 type ViewMode = AppViewMode;
 
 function getViewFromUrl(): ViewMode {

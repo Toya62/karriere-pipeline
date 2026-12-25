@@ -8,6 +8,7 @@ from src.dashboard.routers import (
     ai_keys,
     application_download,
     auth,
+    billing,
     dismissals,
     documents,
     extension_dist,
@@ -22,6 +23,7 @@ from src.dashboard.routers import (
 
 ALL_ROUTERS = [
     auth.router,
+    billing.router,
     ai_keys.router,
     jobs.router,
     tracker.router,
