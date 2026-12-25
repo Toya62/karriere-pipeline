@@ -401,6 +401,9 @@ export async function mountJobsView(root: HTMLElement, initial: JobsUrlState): P
   /** Pull the backend's {error, reason} out of a failed generate call. */
   function genFailureFromApiError(err: unknown): { message: string; reason?: string } {
     if (err instanceof ApiError) {
+      if (err.status === 401) {
+        return { message: err.message };
+      }
       try {
         const parsed = JSON.parse(err.body) as Record<string, unknown>;
         if (parsed && typeof parsed === "object") {

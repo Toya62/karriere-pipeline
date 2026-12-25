@@ -41,7 +41,11 @@ function _extractDetail(body: string): string {
 export function describeApiError(status: number, body: string): string {
   const detail = _extractDetail(body);
   const lower = detail.toLowerCase();
-  if (status === 401) return "Your session expired. Please sign in again.";
+  if (status === 401) {
+    return getAuthToken()
+      ? "Your session expired. Please sign in again."
+      : "Please sign in to continue.";
+  }
   if (status === 429) return detail || "Too many requests. Wait a moment and try again.";
   if (status === 503) return detail || "The AI service is temporarily unavailable. Try again shortly.";
   if (lower.includes("tier_limit") || lower.includes("limit reached") || lower.includes("quota")) {
@@ -181,6 +185,14 @@ export function buildUrl(path: string, params?: Record<string, QueryValue>): str
   return `${getApiBase()}${path}${query ? `?${query}` : ""}`;
 }
 
+function handleUnauthorized(): void {
+  const hadToken = Boolean(getAuthToken());
+  setAuthToken(null);
+  if (hadToken && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("karriere_session_expired"));
+  }
+}
+
 async function request<T>(path: string, params?: Record<string, QueryValue>, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" = "GET", body?: any): Promise<T> {
   const headers: Record<string, string> = {};
   if (body) {
@@ -212,11 +224,7 @@ async function request<T>(path: string, params?: Record<string, QueryValue>, met
   }
   if (!response.ok) {
     if (response.status === 401) {
-      const hadToken = Boolean(getAuthToken());
-      setAuthToken(null);
-      if (hadToken && typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("karriere_session_expired"));
-      }
+      handleUnauthorized();
     }
     const detail = await response.text().catch(() => "");
     throw new ApiError(response.status, detail);
@@ -370,6 +378,9 @@ export const api = {
       body: formData,
     });
     if (!response.ok) {
+      if (response.status === 401) {
+        handleUnauthorized();
+      }
       const detail = await response.text().catch(() => "");
       throw new ApiError(response.status, detail);
     }
