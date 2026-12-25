@@ -35,7 +35,7 @@ def get_extension_info():
         except Exception:
             pass
     return {
-        "version": manifest.get("version", "1.4.3"),
+        "version": manifest.get("version", "1.4.4"),
         "manifest_name": manifest.get("name", "Sarathi - AI Career & ATS Auto-Fill"),
         "download_url": "/api/extension/download",
     }

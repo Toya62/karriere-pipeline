@@ -400,6 +400,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         url: activeUrl,
         referrer: pageDetails.referrer || "",
         company: finalCompany || "",
+        position: pageDetails.title || "",
       });
 
       if (resp && resp.success && resp.data?.found) {
