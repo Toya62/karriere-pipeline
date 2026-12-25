@@ -300,7 +300,7 @@ def send_verification_email(
     base_url: str = None,
 ) -> bool:
     """Send magic verification link to newly registered user."""
-    app_url = (base_url or os.environ.get("APP_BASE_URL", "https://karriere-pipeline.duckdns.org")).rstrip("/")
+    app_url = (base_url or os.environ.get("APP_BASE_URL", "https://saarathi.dev")).rstrip("/")
     verify_url = f"{app_url}/api/auth/verify?token={token}"
     display_name = (name or "").strip() or "there"
 

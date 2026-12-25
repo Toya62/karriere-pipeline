@@ -30,11 +30,11 @@ ENV_UPPER=$(echo "$ENV" | tr '[:lower:]' '[:upper:]')
 if [[ "$ENV" == "dev" ]]; then
   REMOTE_PATH="/opt/karriere-pipeline-dev"
   CONTAINER_NAME="karriere-dashboard-dev"
-  DASHBOARD_URL="https://karriere-dev.duckdns.org"
+  DASHBOARD_URL="https://dev.saarathi.dev"
 else
   REMOTE_PATH="/opt/karriere-pipeline"
   CONTAINER_NAME="karriere-dashboard"
-  DASHBOARD_URL="https://karriere-pipeline.duckdns.org"
+  DASHBOARD_URL="https://saarathi.dev"
 fi
 
 echo "=========================================================="

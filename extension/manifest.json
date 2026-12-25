@@ -25,6 +25,8 @@
     "tabs"
   ],
   "host_permissions": [
+    "https://saarathi.dev/*",
+    "https://dev.saarathi.dev/*",
     "https://karriere-pipeline.duckdns.org/*",
     "https://karriere-dev.duckdns.org/*",
     "http://localhost:8000/*",
@@ -37,6 +39,8 @@
   "content_scripts": [
     {
       "matches": [
+        "https://saarathi.dev/*",
+        "https://dev.saarathi.dev/*",
         "https://karriere-pipeline.duckdns.org/*",
         "https://karriere-dev.duckdns.org/*",
         "http://localhost:8000/*",

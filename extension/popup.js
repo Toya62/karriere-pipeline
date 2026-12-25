@@ -84,7 +84,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // 3. Load saved dashboard URL and settings (default to Cloud Dashboard)
   const stored = await chrome.storage.local.get(["dashboardUrl", "eeo_policy"]);
-  let currentDashboardUrl = stored.dashboardUrl || "https://karriere-pipeline.duckdns.org";
+  let currentDashboardUrl = stored.dashboardUrl || "https://saarathi.dev";
   inputDashboardUrl.value = currentDashboardUrl;
   if (selectEeoPolicy) {
     selectEeoPolicy.value = stored.eeo_policy || "skip";
@@ -783,7 +783,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   btnSaveSettings.addEventListener("click", async () => {
     let val = inputDashboardUrl.value.trim().replace(/\/+$/, "");
     if (!val) {
-      val = "https://karriere-pipeline.duckdns.org";
+      val = "https://saarathi.dev";
     }
     const eeoVal = selectEeoPolicy?.value || "skip";
     await chrome.storage.local.set({ dashboardUrl: val, eeo_policy: eeoVal });
