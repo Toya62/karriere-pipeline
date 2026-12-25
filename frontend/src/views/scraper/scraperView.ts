@@ -446,6 +446,10 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
 
   function handleActionError(error: unknown): void {
     if (error instanceof ApiError) {
+      if (error.status === 401) {
+        setMessage(error.message, true);
+        return;
+      }
       let code = "";
       let message = "";
       try {

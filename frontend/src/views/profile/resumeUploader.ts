@@ -1,5 +1,6 @@
-import { api, ApiError } from "../../api/client";
+import { api, ApiError, getAuthToken } from "../../api/client";
 import type { CandidateProfileResponse } from "../../api/types";
+import { openAuthModal } from "../common/authModal";
 
 export interface ResumeUploaderOptions {
   onSuccess: (profile: CandidateProfileResponse, recommendations: any) => void;
@@ -140,6 +141,13 @@ export function mountResumeUploader(
       return;
     }
 
+    if (!getAuthToken()) {
+      if (fileInput) fileInput.value = "";
+      showError("Please sign in to upload your CV.");
+      openAuthModal(() => void handleFile(file));
+      return;
+    }
+
     dropzone!.hidden = true;
     progressBox!.hidden = false;
     updateProgress(35, 1);
@@ -167,11 +175,9 @@ export function mountResumeUploader(
       dropzone!.hidden = false;
       let msg = "Failed to parse resume.";
       if (err instanceof ApiError) {
-        try {
-          const parsedErr = JSON.parse(err.body);
-          msg = parsedErr.detail || parsedErr.error || err.body;
-        } catch {
-          msg = err.body || err.message;
+        msg = err.message;
+        if (err.status === 401) {
+          openAuthModal(() => void handleFile(file));
         }
       } else if (err?.message) {
         msg = err.message;
