@@ -172,7 +172,139 @@ def _get_extra_documents(user_id: int = 1) -> dict[str, str]:
 import urllib.parse
 
 
-from src.core.dedup import canonical_job_url as _canonical_job_url
+from src.core.dedup import (
+    canonical_job_url as _canonical_job_url,
+    extract_title_tokens,
+    normalize_title_entity,
+)
+
+_JOB_ID_RE = re.compile(
+    r"(?:gh_jid=|/jobs?/|/job/|(?:_|/))([A-Za-z]{1,4}\d{4,}|\d{5,})"
+)
+_TITLE_MATCH_THRESHOLD = 0.65
+
+
+def _extract_job_ids(*texts: str) -> set[str]:
+    """Extract concrete posting IDs from job URLs (Greenhouse, Workday, Personio, etc.)."""
+    ids: set[str] = set()
+    for text in texts:
+        if not text:
+            continue
+        for match in _JOB_ID_RE.finditer(str(text)):
+            ids.add(match.group(1).lower())
+    return ids
+
+
+def _position_similarity(target_position: str, candidate_position: str) -> float:
+    """Return 0..1 similarity for two job titles after role normalization."""
+    target = str(target_position or "").strip()
+    candidate = str(candidate_position or "").strip()
+    if not target or not candidate:
+        return 0.0
+    target_norm = normalize_title_entity(target)
+    candidate_norm = normalize_title_entity(candidate)
+    if not target_norm or not candidate_norm:
+        return 0.0
+    if target_norm == candidate_norm:
+        return 1.0
+    target_tokens = extract_title_tokens(target)
+    candidate_tokens = extract_title_tokens(candidate)
+    if not target_tokens or not candidate_tokens:
+        return 0.0
+    overlap = len(target_tokens & candidate_tokens)
+    if overlap == 0:
+        return 0.0
+    jaccard = overlap / len(target_tokens | candidate_tokens)
+    smaller = min(len(target_tokens), len(candidate_tokens))
+    containment = overlap / smaller if overlap >= 2 and smaller >= 2 else 0.0
+    return max(jaccard, containment)
+
+
+def _company_signal_score(
+    target_co_lower: str,
+    target_co_slug: str,
+    ats_slugs: set[str],
+    row_company: str,
+) -> int:
+    """Score company-name / ATS-slug agreement without matching tiny substrings."""
+    row_co = str(row_company or "").strip().lower()
+    if not row_co:
+        return 0
+    row_slug = re.sub(r"[^a-z0-9]+", "-", row_co).strip("-")
+    score = 0
+    if target_co_lower and (
+        target_co_lower == row_co
+        or (len(row_co) >= 3 and target_co_lower in row_co)
+        or (len(target_co_lower) >= 3 and row_co in target_co_lower)
+    ):
+        score = max(score, 60)
+    if target_co_slug and row_slug and (
+        target_co_slug == row_slug
+        or (len(row_slug) >= 3 and target_co_slug in row_slug)
+        or (len(target_co_slug) >= 3 and row_slug in target_co_slug)
+    ):
+        score = max(score, 55)
+    if ats_slugs and row_slug:
+        for slug in ats_slugs:
+            if slug == row_slug or (len(row_slug) >= 3 and (slug in row_slug or row_slug in slug)):
+                score = max(score, 70)
+                break
+    return score
+
+
+def _score_lookup_candidate(
+    *,
+    canon_candidates: list[str],
+    target_ids: set[str],
+    ats_slugs: set[str],
+    target_url_present: bool,
+    target_co_lower: str,
+    target_co_slug: str,
+    target_position: str,
+    row_url: str,
+    row_company: str,
+    row_position: str,
+    has_file: bool,
+) -> tuple[bool, int]:
+    """Return (is_acceptable, score) for one CRM row or application meta file.
+
+    A company name alone is not enough when the browser is on a job URL: the
+    current posting must match by URL/job ID, or by company plus a matching
+    role title with no conflicting job ID. This keeps an older CV for another
+    position at the same company from being selected.
+    """
+    row_url = str(row_url or "").strip()
+    row_canon = _canonical_job_url(row_url) if row_url else ""
+    row_ids = _extract_job_ids(row_url)
+    url_exact = bool(row_canon and canon_candidates and row_canon in canon_candidates)
+    id_match = bool(target_ids and row_ids and (target_ids & row_ids))
+    id_conflict = bool(target_ids and row_ids and not (target_ids & row_ids))
+    company_score = _company_signal_score(
+        target_co_lower, target_co_slug, ats_slugs, row_company
+    )
+    title_sim = _position_similarity(target_position, row_position)
+    title_match = title_sim >= _TITLE_MATCH_THRESHOLD
+
+    if url_exact:
+        tier = 3
+    elif id_match:
+        tier = 2
+    else:
+        if id_conflict:
+            return False, 0
+        if target_url_present:
+            if not (company_score > 0 and title_match):
+                return False, 0
+        else:
+            # Company-only or position lookup without a URL from the client.
+            if company_score <= 0:
+                return False, 0
+            if target_position and not title_match:
+                return False, 0
+        tier = 1
+
+    score = tier * 1000 + int(round(title_sim * 100)) + company_score + (15 if has_file else 0)
+    return True, score
 
 
 @router.get("/applications/lookup")
@@ -180,12 +312,14 @@ def lookup_application(
     url: str = Query(""),
     referrer: str = Query(""),
     company: str = Query(""),
+    position: str = Query(""),
     current_user: dict[str, Any] = Depends(get_current_user),
 ):
-    """Find tailored application documents by job URL or company name for the browser extension."""
+    """Find tailored application documents by job URL, title and company for the extension."""
     target_url = url.strip()
     target_referrer = referrer.strip()
     target_co = company.strip()
+    target_position = position.strip()
     user_id = current_user.get("id", 0)
     if not user_id or user_id <= 0:
         raise HTTPException(status_code=401, detail="Authentication required.")
@@ -225,11 +359,7 @@ def lookup_application(
         except Exception:
             pass
 
-    target_ids = []
-    for cand in candidate_urls:
-        m = re.search(r'(?:gh_jid=|/jobs?/|/job/|(?:_|/))([A-Za-z]{1,4}\d{4,}|\d{5,})', cand)
-        if m:
-            target_ids.append(m.group(1))
+    target_ids = _extract_job_ids(*candidate_urls)
 
     target_co_lower = target_co.lower().strip()
     target_co_slug = re.sub(r'[^a-z0-9]+', '-', target_co_lower).strip('-')
@@ -240,36 +370,28 @@ def lookup_application(
         if not df.empty:
             # Score candidates across CRM applications to find the most accurate row
             scored_candidates = []
-            if candidate_urls or target_co_lower:
+            if candidate_urls or target_co_lower or target_position:
                 for _, r in df.iterrows():
-                    r_url = str(r.get('job_url', '') or '')
-                    r_canon = _canonical_job_url(r_url)
-                    r_co = str(r.get('company', '') or '').strip().lower()
-                    r_co_slug = re.sub(r'[^a-z0-9]+', '-', r_co).strip('-')
-
-                    score = 0
-                    # Exact canonical URL match
-                    if r_canon and r_canon in canon_candidates:
-                        score += 100
-                    # Job ID in URL match
-                    elif target_ids and any(tid in r_url for tid in target_ids):
-                        score += 40
-
-                    # Company name match
-                    if target_co_lower and (target_co_lower == r_co or target_co_lower in r_co or r_co in target_co_lower):
-                        score += 60
-                    elif target_co_slug and (target_co_slug == r_co_slug or target_co_slug in r_co_slug or r_co_slug in target_co_slug):
-                        score += 55
-
-                    # ATS domain slug match (e.g. ckm-group in domain matches "CKM Group" in CRM)
-                    if ats_slugs and any(s == r_co_slug or s in r_co_slug or r_co_slug in s for s in ats_slugs):
-                        score += 70
-
-                    # Only apply bonus for prepared file if URL or company matched
-                    if score > 0:
-                        cv_rel = str(r.get('cv_pdf_path') or '').lstrip('/')
-                        if cv_rel and os.path.isfile(os.path.join(os.getcwd(), cv_rel)):
-                            score += 15
+                    cv_rel = str(r.get('cv_pdf_path') or '').lstrip('/')
+                    cover_rel = str(r.get('cover_pdf_path') or '').lstrip('/')
+                    has_file = bool(
+                        (cv_rel and os.path.isfile(os.path.join(os.getcwd(), cv_rel)))
+                        or (cover_rel and os.path.isfile(os.path.join(os.getcwd(), cover_rel)))
+                    )
+                    acceptable, score = _score_lookup_candidate(
+                        canon_candidates=canon_candidates,
+                        target_ids=target_ids,
+                        ats_slugs=ats_slugs,
+                        target_url_present=bool(candidate_urls),
+                        target_co_lower=target_co_lower,
+                        target_co_slug=target_co_slug,
+                        target_position=target_position,
+                        row_url=str(r.get('job_url', '') or ''),
+                        row_company=str(r.get('company', '') or ''),
+                        row_position=str(r.get('position', '') or ''),
+                        has_file=has_file,
+                    )
+                    if acceptable:
                         scored_candidates.append((score, r))
 
             if scored_candidates:
@@ -309,81 +431,102 @@ def lookup_application(
                     "extra_documents": extra_docs,
                 }
 
-        # Filesystem Fallback: Scan applications/ for *.meta.json or *_cv.pdf matching target_co, target_ids, or ats_slugs (Admin only)
+        # Filesystem Fallback: Scan applications/*.meta.json and score them with the
+        # same URL/job-ID/position rules as CRM rows. Never pick the newest file for
+        # a company when it belongs to a different position (Admin only).
         apps_dir = "applications"
         if is_admin and os.path.isdir(apps_dir):
-            search_terms = set(ats_slugs)
-            if target_co_slug:
-                search_terms.add(target_co_slug)
-            if target_co_lower:
-                search_terms.add(re.sub(r'[^a-z0-9]+', '', target_co_lower))
-
-            for folder in sorted(os.listdir(apps_dir), reverse=True):
+            disk_matches = []
+            for folder in os.listdir(apps_dir):
                 folder_path = os.path.join(apps_dir, folder)
                 if not (os.path.isdir(folder_path) and re.match(r'^\d{4}-\d{2}-\d{2}', folder)):
                     continue
 
                 for f in os.listdir(folder_path):
-                    if f.endswith('.meta.json'):
-                        mpath = os.path.join(folder_path, f)
-                        try:
-                            with open(mpath, 'r', encoding='utf-8') as mf:
-                                meta = json.load(mf)
-                            meta_co = str(meta.get('company') or '').lower()
-                            meta_co_slug = re.sub(r'[^a-z0-9]+', '-', meta_co).strip('-')
-                            meta_url = str(meta.get('job_url') or meta.get('apply_url') or '')
-                            meta_canon = _canonical_job_url(meta_url)
+                    if not f.endswith('.meta.json'):
+                        continue
+                    mpath = os.path.join(folder_path, f)
+                    try:
+                        with open(mpath, 'r', encoding='utf-8') as mf:
+                            meta = json.load(mf)
+                        meta_url = str(meta.get('job_url') or meta.get('apply_url') or '')
+                        raw_cv = str(meta.get('cv_path') or '').strip()
+                        raw_cov = str(meta.get('cover_path') or '').strip()
+                        if not raw_cv:
+                            raw_cv = os.path.join(folder_path, f.replace('.meta.json', '_cv.pdf'))
+                        if not raw_cov:
+                            raw_cov = os.path.join(folder_path, f.replace('.meta.json', '_cover.pdf'))
 
-                            is_match = (
-                                (meta_canon and meta_canon in canon_candidates) or
-                                (search_terms and any(st and (st in meta_co_slug or meta_co_slug in st or st in f.lower()) for st in search_terms)) or
-                                (target_ids and any(tid in meta_url for tid in target_ids))
-                            )
+                        cv_abs = raw_cv if os.path.isabs(raw_cv) else os.path.join(os.getcwd(), raw_cv.lstrip('/'))
+                        cov_abs = raw_cov if os.path.isabs(raw_cov) else os.path.join(os.getcwd(), raw_cov.lstrip('/'))
+                        cv_ex = bool(os.path.isfile(cv_abs))
+                        cov_ex = bool(os.path.isfile(cov_abs))
+                        if not (cv_ex or cov_ex):
+                            continue
 
-                            if is_match:
-                                raw_cv = str(meta.get('cv_path') or '').strip()
-                                raw_cov = str(meta.get('cover_path') or '').strip()
-                                if not raw_cv:
-                                    raw_cv = os.path.join(folder_path, f.replace('.meta.json', '_cv.pdf'))
-                                if not raw_cov:
-                                    raw_cov = os.path.join(folder_path, f.replace('.meta.json', '_cover.pdf'))
+                        acceptable, score = _score_lookup_candidate(
+                            canon_candidates=canon_candidates,
+                            target_ids=target_ids,
+                            ats_slugs=ats_slugs,
+                            target_url_present=bool(candidate_urls),
+                            target_co_lower=target_co_lower,
+                            target_co_slug=target_co_slug,
+                            target_position=target_position,
+                            row_url=meta_url,
+                            row_company=str(meta.get('company') or ''),
+                            row_position=str(meta.get('position') or meta.get('title') or ''),
+                            has_file=True,
+                        )
+                        if not acceptable:
+                            continue
+                        disk_matches.append({
+                            "score": score,
+                            "folder": folder,
+                            "meta": meta,
+                            "meta_url": meta_url,
+                            "cv_abs": cv_abs,
+                            "cov_abs": cov_abs,
+                            "cv_ex": cv_ex,
+                            "cov_ex": cov_ex,
+                        })
+                    except Exception:
+                        continue
 
-                                cv_abs = raw_cv if os.path.isabs(raw_cv) else os.path.join(os.getcwd(), raw_cv.lstrip('/'))
-                                cov_abs = raw_cov if os.path.isabs(raw_cov) else os.path.join(os.getcwd(), raw_cov.lstrip('/'))
-
-                                cv_ex = bool(os.path.isfile(cv_abs))
-                                cov_ex = bool(os.path.isfile(cov_abs))
-
-                                cv_p = os.path.relpath(cv_abs, os.getcwd()) if cv_ex else ""
-                                cov_p = os.path.relpath(cov_abs, os.getcwd()) if cov_ex else ""
-
-                                if cv_ex or cov_ex:
-                                    c_text = ""
-                                    if cov_ex:
-                                        try:
-                                            import pdfplumber
-                                            with pdfplumber.open(cov_abs) as pdf:
-                                                c_text = "\n\n".join(page.extract_text() or "" for page in pdf.pages).strip()
-                                        except Exception:
-                                            pass
-                                    return {
-                                        "found": True,
-                                        "is_tailored": True,
-                                        "company": str(meta.get('company') or target_co),
-                                        "position": str(meta.get('position') or meta.get('title') or ""),
-                                        "job_url": meta_url or target_url,
-                                        "status": str(meta.get('status', 'Prepared')),
-                                        "cv_path": f"/{cv_p}" if cv_ex else "",
-                                        "cv_rel_path": cv_p if cv_ex else "",
-                                        "cover_path": f"/{cov_p}" if cov_ex else "",
-                                        "cover_rel_path": cov_p if cov_ex else "",
-                                        "cv_filename": os.path.basename(cv_p) if cv_ex else "",
-                                        "cover_filename": os.path.basename(cov_p) if cov_ex else "",
-                                        "cover_text": c_text,
-                                        "extra_documents": extra_docs,
-                                    }
-                        except Exception:
-                            pass
+            if disk_matches:
+                # Score first; newest folder breaks ties.
+                disk_matches.sort(key=lambda item: (item["score"], item["folder"]), reverse=True)
+                chosen = disk_matches[0]
+                meta = chosen["meta"]
+                cv_abs = chosen["cv_abs"]
+                cov_abs = chosen["cov_abs"]
+                cv_ex = chosen["cv_ex"]
+                cov_ex = chosen["cov_ex"]
+                cv_p = os.path.relpath(cv_abs, os.getcwd()) if cv_ex else ""
+                cov_p = os.path.relpath(cov_abs, os.getcwd()) if cov_ex else ""
+                c_text = ""
+                if cov_ex:
+                    try:
+                        import pdfplumber
+                        with pdfplumber.open(cov_abs) as pdf:
+                            c_text = "\n\n".join(page.extract_text() or "" for page in pdf.pages).strip()
+                    except Exception:
+                        pass
+                return {
+                    "found": True,
+                    "is_tailored": True,
+                    "company": str(meta.get('company') or target_co),
+                    "position": str(meta.get('position') or meta.get('title') or ""),
+                    "job_url": chosen["meta_url"] or target_url,
+                    "status": str(meta.get('status', 'Prepared')),
+                    "cv_path": f"/{cv_p}" if cv_ex else "",
+                    "cv_rel_path": cv_p if cv_ex else "",
+                    "cover_path": f"/{cov_p}" if cov_ex else "",
+                    "cover_rel_path": cov_p if cov_ex else "",
+                    "cv_filename": os.path.basename(cv_p) if cv_ex else "",
+                    "cover_filename": os.path.basename(cov_p) if cov_ex else "",
+                    "cover_text": c_text,
+                    "extra_documents": extra_docs,
+                }
 
         # Untracked URL / Not in CRM: provide clean single Master CV fallback (no unrelated company documents)
         master_cv_rel = MASTER_CV_REL

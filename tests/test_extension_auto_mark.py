@@ -351,5 +351,5 @@ def test_extension_wires_auto_mark_actions_and_versions():
     assert 'action: "auto_mark_applied"' in content_js
     assert 'action: "undo_auto_applied"' in content_js
     assert "sarathi_pending_submission" in content_js
-    assert manifest["version"] == "1.4.3"
+    assert manifest["version"] == "1.4.4"
     assert f"v{manifest['version']}" in popup_html

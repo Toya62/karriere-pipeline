@@ -659,4 +659,142 @@ describe("extension uploads — document fields get the right file", () => {
       loaded.dom.window.close();
     }
   });
+
+  it("does not upload the same Urkunde to both degree and certificates fields", async () => {
+    const loaded = loadExtension(
+      ATS_URL,
+      `
+      <form>
+        <div class="field"><label for="degree-dup">Hochschulabschluss</label><input id="degree-dup" name="degree" type="file" /></div>
+        <div class="field"><label for="certs-dup">Zertifikate</label><input id="certs-dup" name="certificates" type="file" /></div>
+      </form>
+      `,
+      {
+        appData: {
+          ...APP_DATA,
+          extra_documents: {
+            master_urkunde: "/api/documents/download/master_urkunde.pdf",
+            degree_certificate: "/api/documents/download/master_urkunde.pdf",
+          },
+        },
+      }
+    );
+    try {
+      const res = await trigger(loaded.listeners, { action: "trigger_auto_fill", mode: "files_only" });
+      expect(res.success).toBe(true);
+      expect(fileNamesById(loaded.window, "degree-dup")).toEqual(["master_urkunde.pdf"]);
+      expect(fileNamesById(loaded.window, "certs-dup")).toEqual([]);
+      expect(res.attachedCount).toBe(1);
+    } finally {
+      loaded.dom.window.close();
+    }
+  });
+
+  it("deduplicates extra_documents aliases that point to the same PDF", async () => {
+    const loaded = loadExtension(
+      ATS_URL,
+      `
+      <form>
+        <div class="field"><label for="all-aliases">Attachments</label><input id="all-aliases" name="attachments" type="file" multiple /></div>
+      </form>
+      `,
+      {
+        appData: {
+          ...APP_DATA,
+          cv_path: "",
+          cover_path: "",
+          extra_documents: {
+            master_urkunde: "/api/documents/download/master_urkunde.pdf",
+            degree_certificate: "/api/documents/download/master_urkunde.pdf",
+            other_certificates: "/api/documents/download/master_urkunde.pdf",
+            certifications: "/api/documents/download/master_urkunde.pdf",
+          },
+        },
+      }
+    );
+    try {
+      const res = await trigger(loaded.listeners, { action: "trigger_auto_fill", mode: "files_only" });
+      expect(res.success).toBe(true);
+      expect(fileNamesById(loaded.window, "all-aliases")).toEqual(["master_urkunde.pdf"]);
+      expect(res.attachedCount).toBe(1);
+    } finally {
+      loaded.dom.window.close();
+    }
+  });
+
+  it("does not upload the same CV again after the form re-renders its file input", async () => {
+    const loaded = loadExtension(
+      ATS_URL,
+      `
+      <form>
+        <div class="field"><label for="rerender-cv">Resume/CV</label><input id="rerender-cv" name="resume" type="file" /></div>
+      </form>
+      `
+    );
+    try {
+      const first = await trigger(loaded.listeners, { action: "trigger_auto_fill", mode: "files_only" });
+      expect(first.success).toBe(true);
+      expect(fileNamesById(loaded.window, "rerender-cv")).toEqual(["acme_cv.pdf"]);
+
+      // Simulate React/Vue replacing the hidden input after the upload completes.
+      const doc = loaded.window.document;
+      const oldInput = doc.getElementById("rerender-cv");
+      const field = oldInput.closest(".field");
+      field.innerHTML = `<label for="rerender-cv">Resume/CV</label><input id="rerender-cv" name="resume" type="file" />`;
+
+      const second = await trigger(loaded.listeners, { action: "trigger_auto_fill", mode: "files_only" });
+      expect(second.attachedCount).toBe(0);
+      expect(fileNamesById(loaded.window, "rerender-cv")).toEqual([]);
+    } finally {
+      loaded.dom.window.close();
+    }
+  });
+
+  it("does not fire a synthetic drop event that can make a dropzone upload twice", async () => {
+    const loaded = loadExtension(
+      ATS_URL,
+      `
+      <form>
+        <div class="upload-dropzone">
+          <div class="field"><label for="drop-cv">Resume/CV</label><input id="drop-cv" name="resume" type="file" /></div>
+        </div>
+      </form>
+      `
+    );
+    try {
+      const doc = loaded.window.document;
+      let changeEvents = 0;
+      let dropEvents = 0;
+      doc.getElementById("drop-cv").addEventListener("change", () => { changeEvents += 1; });
+      doc.querySelector(".upload-dropzone").addEventListener("drop", () => { dropEvents += 1; });
+
+      const res = await trigger(loaded.listeners, { action: "trigger_auto_fill", mode: "files_only" });
+      expect(res.success).toBe(true);
+      expect(fileNamesById(loaded.window, "drop-cv")).toEqual(["acme_cv.pdf"]);
+      expect(changeEvents).toBe(1);
+      expect(dropEvents).toBe(0);
+    } finally {
+      loaded.dom.window.close();
+    }
+  });
+
+  it("sends the current job title with the application lookup request", async () => {
+    const loaded = loadExtension(
+      ATS_URL,
+      `
+      <h1>Senior Data Engineer</h1>
+      <form>
+        <div class="field"><label for="lookup-cv">Resume/CV</label><input id="lookup-cv" name="resume" type="file" /></div>
+      </form>
+      `
+    );
+    try {
+      await trigger(loaded.listeners, { action: "trigger_auto_fill", mode: "files_only" });
+      const lookupMessages = loaded.messages.filter((msg: any) => msg.action === "lookup_application");
+      expect(lookupMessages.length).toBeGreaterThan(0);
+      expect(lookupMessages[0].position).toBe("Senior Data Engineer");
+    } finally {
+      loaded.dom.window.close();
+    }
+  });
 });
