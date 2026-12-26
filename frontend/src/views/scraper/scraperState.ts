@@ -23,13 +23,20 @@ export function parseStatus(payload: unknown): ScraperStatus {
   return { running: null };
 }
 
-/** /api/scraper-logs returns {success, logs}; logs is the tail of the user's scraper log. */
+/** /api/scraper-logs returns {success, logs, updated_at}; logs is the tail of the log. */
 export function parseLogs(payload: unknown): string {
   if (!payload || typeof payload !== "object") return "";
   const logs = (payload as Record<string, unknown>).logs;
   if (typeof logs === "string") return logs;
   if (Array.isArray(logs)) return logs.map(String).join("\n");
   return "";
+}
+
+/** File mtime (ISO string) from a log response, or null when no file exists. */
+export function parseLogUpdatedAt(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const raw = (payload as Record<string, unknown>).updated_at;
+  return typeof raw === "string" && raw.trim() ? raw : null;
 }
 
 export function tailLines(text: string, maxLines = 2000): string {
@@ -229,4 +236,19 @@ export function runStatusLabel(status: unknown): string {
   const word = String(status ?? "").trim().toLowerCase();
   if (!word) return "Unknown";
   return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+/** Keep failed-run errors short and readable in Run History cards. */
+export function shortRunError(message: unknown): string {
+  const raw = String(message ?? "").replace(/\s+/g, " ").trim();
+  if (!raw) return "";
+  const lower = raw.toLowerCase();
+  if (lower.includes("timed out") || lower.includes("interrupted")) {
+    return "The run timed out or was interrupted.";
+  }
+  if (lower.includes("terminated by user")) return "Stopped by you.";
+  const exitCode = lower.match(/process exited with code (-?\d+)/);
+  if (exitCode) return `The run stopped with an error (exit code ${exitCode[1]}).`;
+  const firstLine = raw.split(/\s+(?:Traceback|File ")/)[0].trim();
+  return firstLine.length > 160 ? `${firstLine.slice(0, 157).trimEnd()}…` : firstLine;
 }

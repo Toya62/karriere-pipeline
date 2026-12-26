@@ -7,6 +7,7 @@ caches, scraper subprocess control, and SQLite-backed dataset views.
 """
 
 import json
+from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -246,22 +247,106 @@ def test_dashboard_trigger_scraper_rejects_concurrent_run(dashboard):
         state.SCRAPER_PROCESS = None
 
 
-def test_dashboard_scraper_logs_endpoint(dashboard, tmp_path):
-    """Verify /api/scraper-logs returns log content and handles missing file gracefully."""
-    log_file = tmp_path / "data" / "scraper_run.log"
-    if log_file.exists():
-        log_file.unlink()
+def test_scraper_logs_no_stale_global_fallback_for_admin(dashboard, tmp_path):
+    """Admin with no per-user log gets an empty payload, not the legacy global log."""
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(exist_ok=True)
+    legacy_log = data_dir / "scraper_run.log"
+    legacy_log.write_text("STALE GLOBAL LOG\n", encoding="utf-8")
+    user_log = data_dir / "logs" / "1" / "scraper.log"
+    if user_log.exists():
+        user_log.unlink()
 
-    response = dashboard.get("/api/scraper-logs")
-    assert response.status_code == 200
-    assert response.json()["success"] is True
-
-    log_file.write_text("Line 1\nLine 2\nScraping complete\n", encoding="utf-8")
     response = dashboard.get("/api/scraper-logs")
     assert response.status_code == 200
     data = response.json()
     assert data["success"] is True
-    assert "Scraping complete" in data["logs"]
+    assert data["logs"] == ""
+    assert data["total_lines"] == 0
+    assert data["updated_at"] is None
+    assert data.get("guest") is False
+    assert "STALE GLOBAL LOG" not in response.text
+
+    response_false = dashboard.get("/api/scraper-logs", params={"system": "false"})
+    assert response_false.status_code == 200
+    assert response_false.json()["logs"] == ""
+
+
+def test_scraper_logs_system_true_admin_only(dashboard, tmp_path):
+    """system=true reads the legacy global log; normal mode reads only the per-user log."""
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(exist_ok=True)
+    legacy_log = data_dir / "scraper_run.log"
+    legacy_log.write_text("Legacy global scraper log\n", encoding="utf-8")
+    user_log = data_dir / "logs" / "1" / "scraper.log"
+    user_log.parent.mkdir(parents=True, exist_ok=True)
+    user_log.write_text("User scraper log\n", encoding="utf-8")
+
+    user_resp = dashboard.get("/api/scraper-logs")
+    assert user_resp.status_code == 200
+    user_data = user_resp.json()
+    assert "User scraper log" in user_data["logs"]
+    assert "Legacy global scraper log" not in user_data["logs"]
+    assert datetime.fromisoformat(user_data["updated_at"]).tzinfo is not None
+
+    system_resp = dashboard.get("/api/scraper-logs", params={"system": "true"})
+    assert system_resp.status_code == 200
+    system_data = system_resp.json()
+    assert "Legacy global scraper log" in system_data["logs"]
+    assert system_data["updated_at"] is not None
+    assert datetime.fromisoformat(system_data["updated_at"]).tzinfo is not None
+
+
+def test_scraper_logs_non_admin_forbidden(dashboard, tmp_path):
+    """Raw scraper/matcher logs are admin-only, even with system=true."""
+    from src.dashboard.routers.auth import create_access_token
+    from src.db.database import create_user
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(exist_ok=True)
+    (data_dir / "scraper_run.log").write_text("secret global log\n", encoding="utf-8")
+    (data_dir / "matcher_run.log").write_text("secret matcher log\n", encoding="utf-8")
+
+    candidate = create_user(
+        email="logs_candidate@example.com",
+        hashed_password="x" * 10,
+        full_name="Logs Candidate",
+        role="candidate",
+        tier="free",
+        is_verified=True,
+    )
+    token = create_access_token(
+        {
+            "sub": f"user_{candidate['id']}",
+            "user_id": candidate["id"],
+            "email": candidate["email"],
+            "role": "candidate",
+        }
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    for endpoint in ("/api/scraper-logs", "/api/matcher-logs"):
+        for params in ({}, {"system": "true"}):
+            resp = dashboard.get(endpoint, params=params, headers=headers)
+            assert resp.status_code == 403
+            assert resp.json()["error"] == "Admin access required."
+
+
+def test_scraper_logs_guest_gets_empty_payload(dashboard):
+    """Guests get no log content or filesystem metadata."""
+    guest = TestClient(create_app(), raise_server_exceptions=False)
+    try:
+        for endpoint in ("/api/scraper-logs", "/api/matcher-logs"):
+            resp = guest.get(endpoint)
+            assert resp.status_code == 200
+            assert resp.json() == {
+                "success": True,
+                "logs": "",
+                "total_lines": 0,
+                "updated_at": None,
+                "guest": True,
+            }
+    finally:
+        guest.close()
 
 
 def test_dashboard_pure_sqlite_views_and_dismissal(dashboard, tmp_path):
@@ -326,8 +411,10 @@ def test_error_responses_are_json(dashboard):
 
 
 def test_dashboard_matcher_endpoints(dashboard, tmp_path):
-    """Verify /api/matcher-status, /api/matcher-logs, and /api/stop-matcher."""
-    log_file = tmp_path / "data" / "matcher_run.log"
+    """Verify /api/matcher-status and admin-only matcher log selection/timestamps."""
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(exist_ok=True)
+    log_file = data_dir / "matcher_run.log"
     if log_file.exists():
         log_file.unlink()
 
@@ -339,13 +426,33 @@ def test_dashboard_matcher_endpoints(dashboard, tmp_path):
     logs_resp = dashboard.get("/api/matcher-logs")
     assert logs_resp.status_code == 200
     assert logs_resp.json()["success"] is True
+    assert logs_resp.json()["logs"] == ""
+    assert logs_resp.json()["updated_at"] is None
 
     log_file.write_text("Evaluating 5 jobs\nJob 1: APPROVED\nMatching complete\n", encoding="utf-8")
+    # Without system=true the legacy global file must not be used as a fallback.
     logs_resp2 = dashboard.get("/api/matcher-logs")
     assert logs_resp2.status_code == 200
     data = logs_resp2.json()
     assert data["success"] is True
-    assert "Matching complete" in data["logs"]
+    assert data["logs"] == ""
+    assert data["updated_at"] is None
+
+    system_resp = dashboard.get("/api/matcher-logs", params={"system": "true"})
+    assert system_resp.status_code == 200
+    system_data = system_resp.json()
+    assert "Matching complete" in system_data["logs"]
+    assert datetime.fromisoformat(system_data["updated_at"]).tzinfo is not None
+
+    user_log = data_dir / "logs" / "1" / "matcher.log"
+    user_log.parent.mkdir(parents=True, exist_ok=True)
+    user_log.write_text("User matcher log\n", encoding="utf-8")
+    user_resp = dashboard.get("/api/matcher-logs")
+    assert user_resp.status_code == 200
+    user_data = user_resp.json()
+    assert "User matcher log" in user_data["logs"]
+    assert "Matching complete" not in user_data["logs"]
+    assert datetime.fromisoformat(user_data["updated_at"]).tzinfo is not None
 
 
 def test_scraper_and_matcher_concurrency(dashboard, monkeypatch):

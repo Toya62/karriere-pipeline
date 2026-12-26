@@ -65,7 +65,7 @@ def seeded_user():
         email=f"log_test_{uid}@example.com",
         hashed_password="x" * 10,
         full_name="Log Test User",
-        role="candidate",
+        role="admin",
         tier="pro",
         is_verified=True,
     )
@@ -80,6 +80,27 @@ def _write_log(user_id, name, content):
     with open(path, "w", encoding="utf-8") as f:
         f.write(content)
     return path
+
+
+def test_log_endpoints_forbidden_for_non_admin():
+    """Raw logs stay admin-only at the API layer."""
+    setup_db()
+    uid = uuid.uuid4().hex[:8]
+    user = create_user(
+        email=f"log_candidate_{uid}@example.com",
+        hashed_password="x" * 10,
+        full_name="Log Candidate",
+        role="candidate",
+        tier="free",
+        is_verified=True,
+    )
+    token = create_access_token({"sub": f"user_{user['id']}", "user_id": user["id"], "role": "candidate"})
+    headers = {"Authorization": f"Bearer {token}"}
+    for endpoint in ("/api/scraper-logs", "/api/matcher-logs"):
+        for params in ({}, {"system": "true"}):
+            r = client.get(endpoint, headers=headers, params=params)
+            assert r.status_code == 403
+            assert r.json()["error"] == "Admin access required."
 
 
 def test_log_endpoints_return_redacted_tail(seeded_user):

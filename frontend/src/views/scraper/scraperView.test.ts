@@ -8,6 +8,10 @@ import { mountScraperView } from "./scraperView";
 interface MockOptions {
   tier?: string;
   hasProfile?: boolean;
+  userId?: number;
+  role?: string;
+  isAdmin?: boolean;
+  updatedAt?: string | null;
   sourcesStatus?: number;
   runsStatus?: number;
   scheduleStatus?: number;
@@ -35,6 +39,9 @@ function jsonResponse(payload: unknown, status = 200) {
 function setupFetch(options: MockOptions = {}) {
   const calls: FetchCall[] = [];
   const tier = options.tier ?? "pro";
+  const isAdminOption = options.isAdmin ?? (options.role ? options.role === "admin" : true);
+  const role = options.role ?? (isAdminOption ? "admin" : "candidate");
+  const updatedAt = options.updatedAt === undefined ? "2026-12-26T10:00:00Z" : options.updatedAt;
   const sources = [
     { id: "linkedin", name: "LinkedIn Jobs", type: "Headless Session", status: "Active", eligible: true, jobs_count: 14, last_scraped_at: "2026-12-22 05:00:00" },
     { id: "indeed", name: "Indeed Germany", type: "Scraper", status: "Active", eligible: true, jobs_count: 9, last_scraped_at: "2026-12-22 05:00:00" },
@@ -62,6 +69,20 @@ function setupFetch(options: MockOptions = {}) {
       approved_count: 12,
       error_message: "",
     },
+    {
+      id: 2,
+      portal: "indeed",
+      days: 1,
+      queries: "Bauingenieur",
+      status: "failed",
+      started_at: "2026-11-07T01:00:00Z",
+      completed_at: "2026-11-07T01:00:45Z",
+      jobs_scraped: 0,
+      jobs_matched: 0,
+      scraped_count: 0,
+      approved_count: 0,
+      error_message: "Process exited with code 1",
+    },
   ];
 
   vi.stubGlobal(
@@ -79,7 +100,18 @@ function setupFetch(options: MockOptions = {}) {
       calls.push({ url, method, body });
 
       if (url.includes("/api/auth/me")) {
-        return jsonResponse({ user: { id: 1, email: "toya@test.com", tier } });
+        if (!localStorage.getItem("karriere_auth_token")) {
+          return jsonResponse({ user: null, has_profile: false });
+        }
+        return jsonResponse({
+          user: {
+            id: options.userId ?? 2,
+            email: "toya@test.com",
+            tier,
+            role,
+            is_admin: isAdminOption,
+          },
+        });
       }
       if (url.includes("/api/profile")) {
         if (options.hasProfile === false) return jsonResponse({ has_profile: false, profile: null });
@@ -134,11 +166,18 @@ function setupFetch(options: MockOptions = {}) {
           success: true,
           logs: "✓ linkedin: Scraped 15\nPipeline: 12 approved, 15 scraped",
           total_lines: 2,
+          updated_at: updatedAt,
           guest: options.hasProfile === false,
         });
       }
       if (url.includes("/api/matcher-logs")) {
-        return jsonResponse({ success: true, logs: "AI matcher ready", total_lines: 1, guest: options.hasProfile === false });
+        return jsonResponse({
+          success: true,
+          logs: "AI matcher ready",
+          total_lines: 1,
+          updated_at: updatedAt,
+          guest: options.hasProfile === false,
+        });
       }
       if (url.includes("/api/scraper-status")) {
         return jsonResponse({ running: options.scraperRunning ?? false, guest: false });
@@ -185,7 +224,7 @@ describe("scraperView", () => {
   });
 
   it("shows the guest callout, hides controls, and shields raw server logs", async () => {
-    setupFetch({ hasProfile: false, tier: "pro" });
+    const calls = setupFetch({ hasProfile: false, tier: "pro" });
 
     await mountScraperView(root);
 
@@ -201,8 +240,13 @@ describe("scraperView", () => {
     expect(root.querySelector<HTMLElement>("#kjs-run-card")?.hidden).toBe(true);
     expect(root.querySelector<HTMLElement>("#kjs-automation-card")?.hidden).toBe(true);
 
-    // Private log stream is shown; no raw stdout leaks.
-    expect(root.querySelector("#kjs-console-container")?.textContent).toContain("Log stream is private");
+    // History is the default activity view; raw log tabs and log requests are hidden from guests.
+    expect(root.querySelector("#kjs-tab-history")?.getAttribute("aria-selected")).toBe("true");
+    expect(root.querySelector("#kjs-tab-scraper")).toBeNull();
+    expect(root.querySelector("#kjs-tab-matcher")).toBeNull();
+    expect(root.querySelector("#kjs-console-container")?.textContent).toContain("Run history is private");
+    expect(root.querySelector("#kjs-log-line-count")?.textContent).toContain("Guest access");
+    expect(calls.some((call) => call.url.includes("/api/scraper-logs") || call.url.includes("/api/matcher-logs"))).toBe(false);
     expect(root.textContent).not.toContain("main.py scrape");
     expect(root.textContent).not.toContain("Traceback");
 
@@ -213,9 +257,53 @@ describe("scraperView", () => {
     expect(root.querySelector("#kjs-btn-save-schedule")).toBeNull();
   });
 
+  it("hides raw log tabs and never fetches logs for non-admin users", async () => {
+    localStorage.setItem("karriere_auth_token", "fake_candidate_token");
+    // User id 1 must not be treated as admin when the role is candidate.
+    const calls = setupFetch({ tier: "pro", role: "candidate", userId: 1 });
+
+    await mountScraperView(root);
+
+    const historyTab = root.querySelector<HTMLButtonElement>("#kjs-tab-history");
+    expect(historyTab?.getAttribute("aria-selected")).toBe("true");
+    expect(historyTab?.classList.contains("active")).toBe(true);
+    expect(root.querySelector("#kjs-tab-scraper")).toBeNull();
+    expect(root.querySelector("#kjs-tab-matcher")).toBeNull();
+    expect(calls.some((call) => call.url.includes("/api/scraper-logs") || call.url.includes("/api/matcher-logs"))).toBe(false);
+
+    const historyText = root.querySelector("#kjs-console-container")?.textContent || "";
+    expect(historyText).toContain("Bauingenieur");
+    expect(historyText).toContain("Completed");
+    expect(historyText).toContain("Failed");
+    expect(historyText).toContain("15 scraped · 12 approved");
+    expect(historyText).toContain("The run stopped with an error (exit code 1).");
+    expect(historyText).toContain("Started Nov 8");
+    expect(historyText).toContain("Ended Nov 8");
+  });
+
+  it("lands admins on Run History and shows the log header timestamp after switching tabs", async () => {
+    localStorage.setItem("karriere_auth_token", "fake_admin_token");
+    const calls = setupFetch({ tier: "pro", role: "admin", userId: 2, updatedAt: "2026-12-26T10:00:00Z" });
+
+    await mountScraperView(root);
+
+    expect(root.querySelector("#kjs-tab-history")?.getAttribute("aria-selected")).toBe("true");
+    expect(root.querySelector("#kjs-tab-scraper")).not.toBeNull();
+    expect(root.querySelector("#kjs-tab-matcher")).not.toBeNull();
+    expect(calls.some((call) => call.url.includes("/api/scraper-logs") || call.url.includes("/api/matcher-logs"))).toBe(false);
+
+    root.querySelector<HTMLButtonElement>("#kjs-tab-scraper")!.click();
+    await new Promise((resolve) => setTimeout(resolve, 15));
+
+    expect(calls.some((call) => call.url.includes("/api/scraper-logs"))).toBe(true);
+    const headerText = root.querySelector("#kjs-log-line-count")?.textContent || "";
+    expect(headerText).toContain("Updated");
+    expect(headerText).toMatch(/2026/);
+  });
+
   it("renders real portal access, colored logs, history, and toggles run/stop actions", async () => {
     localStorage.setItem("karriere_auth_token", "fake_auth_token_123");
-    const calls = setupFetch({ tier: "pro" });
+    const calls = setupFetch({ tier: "pro", role: "admin", userId: 2 });
 
     await mountScraperView(root);
 
@@ -246,15 +334,32 @@ describe("scraperView", () => {
     expect(baCard?.classList.contains("active")).toBe(true);
     expect(root.querySelector<HTMLSelectElement>("#kjs-portal-select")?.value).toBe("ba");
 
-    // Three activity tabs only; no cron console tab or mode switcher.
+    // Three activity tabs for admins; Run History is active by default and no log fetch happens yet.
     expect(root.querySelector("#kjs-tab-cron")).toBeNull();
     expect(root.querySelector("#kjs-mode-manual")).toBeNull();
     expect(root.querySelector("#kjs-mode-cron")).toBeNull();
     expect(root.querySelectorAll(".kjs-tab-btn")).toHaveLength(3);
+    expect(root.querySelector("#kjs-tab-history")?.getAttribute("aria-selected")).toBe("true");
+    expect(root.querySelector("#kjs-tab-scraper")?.getAttribute("aria-selected")).toBe("false");
+    expect(root.querySelector("#kjs-tab-matcher")?.getAttribute("aria-selected")).toBe("false");
+    expect(calls.some((call) => call.url.includes("/api/scraper-logs") || call.url.includes("/api/matcher-logs"))).toBe(false);
+    expect(root.querySelector("#kjs-console-container")?.textContent).toContain("Bauingenieur");
+    expect(root.querySelector("#kjs-console-container")?.textContent).toContain("Completed");
+    expect(root.querySelector("#kjs-console-container")?.textContent).toContain("15 scraped · 12 approved");
+    expect(root.querySelector("#kjs-console-container")?.textContent).toContain("Ended");
 
-    // Log lines are colored and harvest stats are shown.
+    // Admin debug logs load only after choosing a log tab and show the file timestamp.
+    root.querySelector<HTMLButtonElement>("#kjs-tab-scraper")!.click();
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(calls.some((call) => call.url.includes("/api/scraper-logs"))).toBe(true);
     expect(root.querySelectorAll("#kjs-log .kjs-log-line.success").length).toBeGreaterThan(0);
     expect(root.querySelector("#kjs-log-line-count")?.textContent).toContain("15 scraped, 12 approved");
+    expect(root.querySelector("#kjs-log-line-count")?.textContent).toMatch(/Updated .*2026/);
+
+    root.querySelector<HTMLButtonElement>("#kjs-tab-matcher")!.click();
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(calls.some((call) => call.url.includes("/api/matcher-logs"))).toBe(true);
+    expect(root.querySelector("#kjs-console-container")?.textContent).toContain("AI matcher ready");
 
     // Last run summary comes from /api/scraper/runs.
     expect(root.querySelector("#kjs-last-run")?.textContent).toContain("Last run: LinkedIn");
@@ -314,6 +419,8 @@ describe("scraperView", () => {
     localStorage.setItem("karriere_auth_token", "fake_free_token");
     setupFetch({
       tier: "free",
+      role: "candidate",
+      userId: 2,
       serverCron: { active: false, system_time_utc: "", description: "" },
     });
 
@@ -345,7 +452,7 @@ describe("scraperView", () => {
 
   it("polls running state and offers stop without separate disabled buttons", async () => {
     localStorage.setItem("karriere_auth_token", "fake_auth_token_123");
-    const calls = setupFetch({ tier: "pro", scraperRunning: true });
+    const calls = setupFetch({ tier: "pro", role: "admin", userId: 2, scraperRunning: true });
 
     await mountScraperView(root);
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -367,6 +474,8 @@ describe("scraperView", () => {
     localStorage.setItem("karriere_auth_token", "fake_auth_token_123");
     setupFetch({
       tier: "pro",
+      role: "admin",
+      userId: 2,
       sourcesStatus: 500,
       runsStatus: 500,
       scheduleStatus: 500,
@@ -379,14 +488,17 @@ describe("scraperView", () => {
     expect(notice?.hidden).toBe(false);
     expect(notice?.textContent).toContain("Portal details could not be loaded");
 
-    expect(root.querySelector("#kjs-console-container")?.textContent).toContain("Could not load scraper logs");
-    expect(root.querySelector("#kjs-log-line-count")?.textContent).toContain("Log unavailable");
+    // Run History is the default; its failure is shown first.
+    expect(root.querySelector("#kjs-console-container")?.textContent).toContain("Could not load run history");
+    expect(root.querySelector("#kjs-log-line-count")?.textContent).toContain("History unavailable");
     expect(root.querySelector("#kjs-last-run")?.textContent).toContain("Last run unavailable");
     expect(root.querySelector("#kjs-automation-card")?.textContent).toContain("Could not load automation status");
     expect(root.querySelector("#kjs-automation-card")?.textContent).toContain("Status unknown");
 
-    root.querySelector<HTMLButtonElement>("#kjs-tab-history")!.click();
+    // The admin-only scraper log tab still reports its own failure.
+    root.querySelector<HTMLButtonElement>("#kjs-tab-scraper")!.click();
     await new Promise((resolve) => setTimeout(resolve, 15));
-    expect(root.querySelector("#kjs-console-container")?.textContent).toContain("Could not load run history");
+    expect(root.querySelector("#kjs-console-container")?.textContent).toContain("Could not load scraper logs");
+    expect(root.querySelector("#kjs-log-line-count")?.textContent).toContain("Log unavailable");
   });
 });

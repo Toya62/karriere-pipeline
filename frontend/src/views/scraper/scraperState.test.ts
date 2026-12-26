@@ -7,11 +7,13 @@ import {
   messageFrom,
   parseLogStats,
   parseLogs,
+  parseLogUpdatedAt,
   parseRuns,
   parseServerCron,
   parseSources,
   parseStatus,
   runStatusLabel,
+  shortRunError,
   shouldFetchLogs,
   tailLines,
 } from "./scraperState";
@@ -44,6 +46,19 @@ describe("parseLogs", () => {
     expect(parseLogs({ logs: ["a", "b"] })).toBe("a\nb");
     expect(parseLogs(undefined)).toBe("");
     expect(parseLogs({ logs: 5 })).toBe("");
+  });
+});
+
+describe("parseLogUpdatedAt", () => {
+  it("returns a non-empty ISO timestamp when present", () => {
+    expect(parseLogUpdatedAt({ updated_at: "2026-12-26T10:00:00+00:00" })).toBe("2026-12-26T10:00:00+00:00");
+  });
+
+  it("returns null for missing or invalid values", () => {
+    expect(parseLogUpdatedAt({ updated_at: null })).toBeNull();
+    expect(parseLogUpdatedAt({ updated_at: "   " })).toBeNull();
+    expect(parseLogUpdatedAt({})).toBeNull();
+    expect(parseLogUpdatedAt(null)).toBeNull();
   });
 });
 
@@ -174,5 +189,20 @@ describe("classifyLogLine & runStatusLabel", () => {
     expect(runStatusLabel("completed")).toBe("Completed");
     expect(runStatusLabel("FAILED")).toBe("Failed");
     expect(runStatusLabel("")).toBe("Unknown");
+  });
+});
+
+describe("shortRunError", () => {
+  it("turns process errors into short readable messages", () => {
+    expect(shortRunError("Process exited with code 1")).toBe("The run stopped with an error (exit code 1).");
+    expect(shortRunError("Process timed out or interrupted")).toBe("The run timed out or was interrupted.");
+    expect(shortRunError("Terminated by user")).toBe("Stopped by you.");
+  });
+
+  it("keeps plain errors, drops tracebacks, and handles empty input", () => {
+    expect(shortRunError("boom")).toBe("boom");
+    expect(shortRunError("Could not reach portal Traceback (most recent call last):")).toBe("Could not reach portal");
+    expect(shortRunError("")).toBe("");
+    expect(shortRunError("x".repeat(200)).length).toBeLessThanOrEqual(160);
   });
 });

@@ -1049,6 +1049,10 @@
     gap: 4px;
   }
 
+  .kjs-activity-tabs--single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .kjs-tab-btn {
     justify-content: center;
     gap: 0;
