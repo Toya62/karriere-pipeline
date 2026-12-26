@@ -254,6 +254,71 @@ describe("overviewView", () => {
     expect(container.textContent).toContain("No tracked application records yet.");
   });
 
+  it("scales funnel bars on a common base so later stages never look wider", () => {
+    const container = document.createElement("div");
+    const stats: FunnelStatsResponse = {
+      stages: { draft: 0, applied: 18, screening: 6, interview: 3, offer: 1, rejected: 9, total: 37 },
+      conversions: { applied_to_interview: 0.1, interview_to_offer: 0.5 },
+      weekly_activity: [],
+      top_recommendations: [],
+      counts: {
+        total_jobs: 342,
+        pending_evaluations: 0,
+        total_evaluated: 342,
+        total_approved: 74,
+        total_applied: 18,
+        ready_to_submit_count: 3,
+        uncompiled_approved_count: 1,
+      },
+      ready_to_submit: [],
+      ready_to_generate: [],
+      portal_harvest: {},
+    };
+
+    renderOverview(container, stats, resolveDateRange("30d"));
+
+    const widths = Array.from(
+      container.querySelectorAll<HTMLElement>(".kjc-funnel-step .kjc-funnel-bar span")
+    ).map((bar) => bar.style.width);
+    // 74/342 = 22% and 18/342 = 5%. The applied bar must not use 18/74 = 24%.
+    expect(widths).toEqual(["100%", "22%", "5%"]);
+  });
+
+  it("uses one Review button per high-match row without nesting controls", () => {
+    const container = document.createElement("div");
+    const stats: FunnelStatsResponse = {
+      stages: { draft: 0, applied: 0, screening: 0, interview: 0, offer: 0, rejected: 0, total: 0 },
+      conversions: { applied_to_interview: 0, interview_to_offer: 0 },
+      weekly_activity: [],
+      top_recommendations: [],
+      counts: {
+        total_jobs: 10,
+        pending_evaluations: 0,
+        total_evaluated: 10,
+        total_approved: 2,
+        total_applied: 0,
+        ready_to_submit_count: 0,
+        uncompiled_approved_count: 2,
+      },
+      ready_to_submit: [],
+      ready_to_generate: [
+        { id: 7, company: "Bosch", title: "C++ Dev", location: "Stuttgart", score: 91, archetype: "cpp", matched_skills: "C++", gaps: "", url: "https://bosch.com", scraped_at: "2026-11-10" },
+      ],
+      portal_harvest: {},
+    };
+
+    renderOverview(container, stats, resolveDateRange("7d"));
+
+    const row = container.querySelector<HTMLElement>(".kjc-dash-match-row");
+    expect(row).not.toBeNull();
+    expect(row?.getAttribute("role")).toBeNull();
+    expect(row?.getAttribute("tabindex")).toBeNull();
+    const controls = Array.from(row!.querySelectorAll<HTMLElement>("button, a, [role='button'], [tabindex]"));
+    expect(controls.length).toBe(1);
+    expect(controls[0].classList.contains("kjc-overview-review-btn")).toBe(true);
+    expect(controls[0].getAttribute("aria-label")).toBe("Review C++ Dev");
+  });
+
   it("makes KPI cards buttons that navigate to the right workspace and filters", () => {
     window.history.replaceState(null, "", "/app/");
     const container = document.createElement("div");

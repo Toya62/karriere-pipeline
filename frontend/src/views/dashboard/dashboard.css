@@ -1453,8 +1453,8 @@
 }
 
 .kjc-dash-refresh-btn {
-  height: var(--control-h, 38px);
-  min-height: var(--control-h, 38px);
+  height: 44px;
+  min-height: 44px;
   padding: 0 13px;
   border-radius: 9px;
   border: 1px solid var(--border);
@@ -1630,7 +1630,7 @@
 .kjc-card-link-btn {
   display: inline-flex;
   align-items: center;
-  min-height: 30px;
+  min-height: 44px;
   padding: 0 9px;
   border-radius: 8px;
   font-size: 12px;
@@ -1698,8 +1698,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 30px;
-  padding: 0 11px;
+  min-height: 44px;
+  padding: 0 13px;
   border-radius: 8px;
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
@@ -2024,6 +2024,26 @@
 .kjc-dash-shell .kjc-dash-date-slot {
   display: flex;
   align-items: center;
+}
+
+.kjc-dash-shell .kjc-dash-header-actions .kjc-date-trigger-group {
+  height: 44px;
+  min-height: 44px;
+}
+
+.kjc-dash-shell .kjc-dash-header-actions .kjc-date-btn {
+  height: 44px;
+  min-height: 44px;
+}
+
+.kjc-dash-match-row {
+  position: relative;
+}
+
+.kjc-overview-review-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 
 .kjc-dash-shell .kjc-dash-slot {
