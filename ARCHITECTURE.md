@@ -7,31 +7,44 @@ The pipeline collects German job listings, scores them against the verified cand
 ## Runtime Flow
 
 ```text
-Cloud dashboard (FastAPI + Vite SPA, https://saarathi.dev)
-  JWT/JWKS auth (Google OAuth), tiers + quotas, app-level SQL tenant isolation
-                 |
-                 v
+User Browser (https://saarathi.dev, www.saarathi.dev)
+  |
+  |  1. Static Vite SPA (HTML/JS/CSS/Fonts/Icons)
+  v
+Cloudflare Edge (DNS + SSL + Workers/Pages Static Assets, global CDN, free tier)
+  Built via `npm run build:cf` (base: `/`, outDir: `dist`, VITE_API_BASE=https://api.saarathi.dev)
+  |
+  |  2. Authenticated JSON API requests (Bearer JWT / Google OAuth)
+  v
+Oracle Cloud ARM Ampere VPS (141.144.243.57, /opt/karriere-pipeline)
+  nakshatra-caddy (reverse proxy + automatic Let's Encrypt TLS)
+    ├── https://api.saarathi.dev     ──> karriere-dashboard:8000 (FastAPI/uvicorn)
+    ├── https://dev.saarathi.dev     ──> karriere-dashboard-dev:8000 (dev stack)
+    └── https://meronakshatra.tech   ──> nakshatra-frontend:3000 (co-hosted app)
+  |
+  +──> DashboardCORSMiddleware (CORS_ALLOWED_ORIGINS + Access-Control-Max-Age: 86400)
+  +──> karriere-postgres (postgres:16-alpine, external container, primary DB via DATABASE_URL)
+  +──> karriere-redis    (redis:7-alpine, shared cache; in-memory fallback if unreachable)
+  +──> ai-router         (9router:latest on external `nakshatra_default` network)
+  +──> Cloudflare R2     (boto3 backups & user credential documents)
+  +──> Telegram alerts   (scrape summaries, zero-yield warnings, quota notices)
+  |
+  v
 main.py scrape  ──>  src/scrapers/ (LinkedIn, Indeed, BA, Bund, XING,
-            Personio, Ashby, Greenhouse, Arbeitnow)
+            Personio, Ashby, Greenhouse, Arbeitnow, Freehire)
        |                       |        |       |
        v                       v        v       v
-   filters.py and scoring   AI matcher / review (Gemini/Groq/OpenRouter)
+   filters.py and scoring   AI matcher / review (OmniRoute: Gemini/Groq/9Router/OpenRouter)
                     |
                     v
      PostgreSQL (primary, DATABASE_URL)  /  SQLite fallback (data/karriere.db)
                     |
-          +---------+----------+
-          |                    |
-          v                    v
- applications/YYYY-MM-DD/  Telegram alerts (scrape summaries,
- TeX, PDF, metadata           zero-yield warnings, quota notices)
-                    |
                     v
-  Cloudflare R2 backups (boto3)  +  Sarathi browser extension /
-  Playwright autofill on ATS boards (Greenhouse, Workday, Lever, ...)
+ applications/YYYY-MM-DD/ (TeX, PDF, metadata) + Sarathi browser extension /
+ Playwright autofill on ATS boards (Greenhouse, Workday, Lever, ...)
 ```
 
-Note: `src/scraper.py` is only a 575-byte compatibility shim that re-exports
+Note: `src/scraper.py` is only a legacy compatibility shim that re-exports
 `src/scrapers/`; it is not the orchestrator. Orchestration lives in `main.py`
 and `src/scrapers/`. Lever and SmartRecruiters are ATS autofill targets for
 the Sarathi extension, not scrapers.
@@ -127,17 +140,32 @@ per-view pickers), `commandPalette` (Cmd/Ctrl+K), `theme`, `toast`
 
 **Brand system.** Logo mark and favicons live in
 `frontend/src/assets/brand/`; usage rules are in
-`docs/brand/logo-usage.md`. The app is served at `/` and `/app/`
-(Vite base `/app/`).
+`docs/brand/logo-usage.md`.
+
+**Dual Vite build modes (`frontend/vite.config.ts`).**
+- **Cloudflare Pages / Workers (`npm run build:cf`, or `CF_PAGES=1` / `WORKERS_CI=1` / `VITE_BASE=/`):** builds with `base: "/"` into `frontend/dist/`, using `VITE_API_BASE` (e.g. `https://api.saarathi.dev`) for cross-origin API calls.
+- **FastAPI same-origin mode (`npm run build`):** builds with `base: "/app/"` into `dashboard/app/` for local development and direct container serving.
 
 ## Deployment & Hosting
 
-The system runs in dual mode:
-- **Local Development**: CLI workflows and local Vite/FastAPI development server via `main.py` (with SQLite fallback or local Postgres).
-- **Cloud Production (Oracle Cloud ARM Ampere)**:
-  - Containerized deployment (`karriere-dashboard`) via Docker Compose. `docker-compose.yml` defines only the `karriere` service; the Postgres database is the external `karriere-postgres` container on the shared `web-proxy` network, connected via `DATABASE_URL` (see F8 in the audit: production refuses to start without it).
-  - Reverse-proxied through Caddy with automatic SSL (`https://saarathi.dev/`).
-  - Telegram alerts for scrape summaries and zero-yield runs; Cloudflare R2 backups via `src/core/backup.py`.
+The system runs in a **split Edge-Frontend + Cloud-Backend** architecture (plus local dev mode):
+
+- **Domain & DNS (Cloudflare, registrar: Name.com):**
+  - `saarathi.dev` & `www.saarathi.dev` → **Cloudflare Pages / Workers Static Assets** (global edge CDN, unlimited bandwidth, automatic SSL).
+  - `api.saarathi.dev` → `A` record pointing to Oracle Cloud VPS (`141.144.243.57`), terminated by Caddy automatic Let's Encrypt TLS. (Can run DNS-only or Proxied with SSL/TLS mode `Full (strict)`.)
+  - **Google OAuth:** Authorized JavaScript origins include `https://saarathi.dev` and `https://www.saarathi.dev`; only the public `VITE_GOOGLE_CLIENT_ID` is exposed to Cloudflare builds (`GOOGLE_CLIENT_SECRET` stays strictly on Oracle).
+- **Cloud Backend Production (Oracle Cloud ARM Ampere VPS, `/opt/karriere-pipeline`):**
+  - `karriere-dashboard` (`ghcr.io/toya62/saarathi:latest`) deployed via Docker Compose (`docker-compose.yml` + `docker-compose.override.yml`).
+  - `karriere-postgres` (`postgres:16-alpine`): external primary DB container on shared `web-proxy` network (`DATABASE_URL`). Production refuses to start without `DATABASE_URL`.
+  - `karriere-redis` (`redis:7-alpine`): shared cache container (falls back to in-memory cache if unreachable).
+  - `ai-router` (`9router:latest`): local AI routing container on external `nakshatra_default` network.
+  - `nakshatra-caddy` (`caddy:2-alpine`): reverse proxy at `/opt/nakshatra/Caddyfile` routing `api.saarathi.dev → karriere-dashboard:8000` and `dev.saarathi.dev → karriere-dashboard-dev:8000` with gzip encoding and automatic TLS.
+  - **CORS (`src/dashboard/app.py`):** `DashboardCORSMiddleware` allows loopback origins, `SARATHI_EXTENSION_ID` Chrome extension origins, and comma-separated `CORS_ALLOWED_ORIGINS` (set to `https://saarathi.dev,https://www.saarathi.dev` in production). Emits `Access-Control-Max-Age: 86400` so browsers cache preflights for 24 hours instead of sending `OPTIONS` before every request.
+  - **Backups & Alerts:** Cloudflare R2 backups via `src/core/backup.py`; Telegram alerts via `src/core/notifier.py`.
+- **Cloud Development (`dev.saarathi.dev`):**
+  - Separate `karriere-dashboard-dev` + `karriere-redis-dev` stack in `/opt/karriere-pipeline-dev`.
+- **Local Development:**
+  - CLI workflows and local Vite/FastAPI development server via `main.py` (with SQLite fallback or local Postgres).
 
 1. Select a job in the dashboard or provide job details to the application generator.
 2. Generate the tailored TeX sources and `.meta.json` under `applications/YYYY-MM-DD/`.
