@@ -133,11 +133,20 @@ _CONFIGURED_EXTENSION_ORIGINS = {
 }
 
 
+_CONFIGURED_CORS_ORIGINS = {
+    origin.strip().rstrip("/")
+    for origin in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+}
+
+
 def _cors_origin_header(origin: str) -> str | None:
-    """Return the echoed origin when it is an allowed loopback or trusted browser extension origin."""
+    """Return the echoed origin when it is an allowed loopback, configured frontend, or trusted extension origin."""
     if not origin:
         return None
     if origin in _ALLOWED_ORIGINS:
+        return origin
+    if origin in _CONFIGURED_CORS_ORIGINS:
         return origin
     if origin in _CONFIGURED_EXTENSION_ORIGINS:
         return origin

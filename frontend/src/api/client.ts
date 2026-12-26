@@ -73,8 +73,9 @@ export class ApiError extends Error {
 }
 
 function getApiBase(): string {
-  const base = (globalThis as { API_BASE?: string }).API_BASE;
-  return base ?? "";
+  const runtimeBase = (globalThis as { API_BASE?: string }).API_BASE;
+  const envBase = (import.meta.env?.VITE_API_BASE as string | undefined) ?? "";
+  return (runtimeBase ?? envBase).replace(/\/+$/, "");
 }
 
 export type QueryValue = string | number | boolean | undefined | null;

@@ -10,16 +10,24 @@ export default defineConfig(({ mode }) => {
     (typeof process !== "undefined" && (process.env.VITE_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID)) ||
     "";
 
+  const isCfPages = env.CF_PAGES === "1" || (typeof process !== "undefined" && process.env.CF_PAGES === "1");
+  const apiBase = (
+    env.VITE_API_BASE ||
+    (typeof process !== "undefined" && process.env.VITE_API_BASE) ||
+    ""
+  ).replace(/\/+$/, "");
+
   return {
-    base: "/app/",
+    base: isCfPages ? "/" : "/app/",
     envDir,
     build: {
-      outDir: "../dashboard/app",
+      outDir: isCfPages ? "dist" : "../dashboard/app",
       emptyOutDir: true,
       sourcemap: false,
     },
     define: {
       "import.meta.env.VITE_GOOGLE_CLIENT_ID": JSON.stringify(googleClientId),
+      "import.meta.env.VITE_API_BASE": JSON.stringify(apiBase),
     },
     server: {
       port: 5173,
