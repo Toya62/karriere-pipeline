@@ -116,7 +116,7 @@ export function mountAppShell(root: HTMLElement, opts: ShellOptions): ShellHandl
               title="Download & install Sarathi Chrome Extension"
             >
               <span aria-hidden="true" style="display:inline-flex;align-items:center;">${renderIcon("Package", { size: 14 })}</span>
-              <span>Extension</span>
+              <span class="kjc-ext-label">Extension</span>
             </button>
             <button
               type="button"
