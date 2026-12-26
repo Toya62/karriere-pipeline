@@ -342,6 +342,9 @@ describe("scraperView", () => {
     expect(root.querySelector("#kjs-tab-history")?.getAttribute("aria-selected")).toBe("true");
     expect(root.querySelector("#kjs-tab-scraper")?.getAttribute("aria-selected")).toBe("false");
     expect(root.querySelector("#kjs-tab-matcher")?.getAttribute("aria-selected")).toBe("false");
+    // No native title tooltips on log tabs; they overlap the history cards on hover.
+    expect(root.querySelector("#kjs-tab-scraper")?.hasAttribute("title")).toBe(false);
+    expect(root.querySelector("#kjs-tab-matcher")?.hasAttribute("title")).toBe(false);
     expect(calls.some((call) => call.url.includes("/api/scraper-logs") || call.url.includes("/api/matcher-logs"))).toBe(false);
     expect(root.querySelector("#kjs-console-container")?.textContent).toContain("Bauingenieur");
     expect(root.querySelector("#kjs-console-container")?.textContent).toContain("Completed");
