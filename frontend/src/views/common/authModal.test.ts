@@ -25,7 +25,7 @@ describe("authModal - verification state", () => {
     tabRegister?.click();
 
     const title = document.querySelector("#auth-modal-title");
-    expect(title?.textContent).toBe("Create SaaS Account");
+    expect(title?.textContent).toBe("Create Saarathi Account");
     const nameField = document.querySelector<HTMLDivElement>("#auth-field-name");
     expect(nameField?.style.display).toBe("flex");
   });
