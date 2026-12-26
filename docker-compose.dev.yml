@@ -2,7 +2,7 @@ services:
   karriere-dev:
     init: true
     build: .
-    image: ghcr.io/toya62/karriere-pipeline:latest
+    image: ghcr.io/toya62/saarathi:latest
     container_name: karriere-dashboard-dev
     ports:
       - "127.0.0.1:8001:8000"

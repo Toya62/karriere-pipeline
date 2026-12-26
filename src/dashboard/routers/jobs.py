@@ -8,6 +8,7 @@ filter rules regeneration with keyword exclusion guardrails.
 import hashlib
 import json
 import os
+import time
 from typing import Any
 
 import pandas as pd
@@ -69,6 +70,172 @@ PORTAL_DATASET_VIEWS = [
 ]
 
 DATASET_VIEWS = CANDIDATE_DATASET_VIEWS + PORTAL_DATASET_VIEWS
+
+
+_SCHEMA_FLAGS_CACHE: dict[str, tuple[bool, bool, bool, bool]] = {}
+_LAST_DISMISSAL_SYNC_AT: float = 0.0
+_DISMISSAL_SYNC_INTERVAL_S: float = 60.0
+
+
+def _reset_jobs_perf_caches() -> None:
+    """Clear schema flag cache and dismissal sync throttle (used by tests)."""
+    global _LAST_DISMISSAL_SYNC_AT
+    _SCHEMA_FLAGS_CACHE.clear()
+    _LAST_DISMISSAL_SYNC_AT = 0.0
+
+
+def _maybe_sync_dismissals(db_path: str) -> None:
+    """Run dismissal JSON sync at most once per minute on the hot read path."""
+    global _LAST_DISMISSAL_SYNC_AT
+    now = time.monotonic()
+    if now - _LAST_DISMISSAL_SYNC_AT < _DISMISSAL_SYNC_INTERVAL_S:
+        return
+    _LAST_DISMISSAL_SYNC_AT = now
+    sync_dismissals_from_json(db_path)
+
+
+def _get_schema_flags(conn) -> tuple[bool, bool, bool, bool]:
+    """Probe optional tables/columns once per backend target instead of per request."""
+    cache_key = f"pg:{os.environ.get('DATABASE_URL', '')[:40]}" if is_postgres() else f"sqlite:{os.path.abspath(DB_PATH)}"
+    cached = _SCHEMA_FLAGS_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    has_user_jobs = False
+    has_portal_col = False
+    has_run_id_col = False
+    has_date_posted_col = False
+    try:
+        chk = conn.cursor()
+        chk.execute("SELECT 1 FROM user_jobs LIMIT 1")
+        has_user_jobs = True
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+    try:
+        chk = conn.cursor()
+        chk.execute("SELECT portal, run_id FROM jobs LIMIT 1")
+        has_portal_col = True
+        has_run_id_col = True
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+    try:
+        chk = conn.cursor()
+        chk.execute("SELECT date_posted FROM jobs LIMIT 1")
+        has_date_posted_col = True
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+    flags = (has_user_jobs, has_portal_col, has_run_id_col, has_date_posted_col)
+    _SCHEMA_FLAGS_CACHE[cache_key] = flags
+    return flags
+
+
+def _rows_to_dicts(cursor) -> list[dict[str, Any]]:
+    cols = [d[0] for d in cursor.description] if cursor.description else []
+    rows = cursor.fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        if isinstance(r, dict):
+            out.append(dict(r))
+        else:
+            out.append(dict(zip(cols, r)))
+    return out
+
+
+def _normalize_single_job_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Normalize one job record dict without pandas overhead."""
+    fs = str(row.get("first_seen") or "").strip()
+    dp = str(row.get("date_posted") or "").strip()
+    if not fs and dp:
+        fs = dp
+    if not dp and fs:
+        dp = fs
+    raw_score = row.get("score")
+    if raw_score is None or raw_score == "":
+        raw_score = row.get("match_score")
+    try:
+        score = int(float(raw_score)) if raw_score not in (None, "") else 0
+    except (TypeError, ValueError):
+        score = 0
+    return {
+        "company": row.get("company") or "Unknown Company",
+        "title": row.get("title") or "",
+        "job_url": row.get("job_url") or "",
+        "location": row.get("location") or "Germany",
+        "scraped_at": row.get("scraped_at") if row.get("scraped_at") is not None else "",
+        "portal": row.get("portal") if row.get("portal") is not None else "",
+        "date_posted": dp,
+        "first_seen": fs,
+        "gemini_status": row.get("gemini_status") or "UNMATCHED",
+        "score": score,
+        "gemini_score": score,
+        "gemini_interview_chance": row.get("gemini_interview_chance") or "LOW",
+        "target_archetype": row.get("target_archetype") or "",
+        "gemini_matched_skills": row.get("gemini_matched_skills") or "",
+        "gemini_gaps": row.get("gemini_gaps") or "",
+        "gemini_summary": row.get("gemini_summary") or "",
+        "evaluated_at": row.get("evaluated_at"),
+        "matched_skills": row.get("matched_skills") or "",
+        "ai_score": row.get("ai_score") or "",
+        "ai_reason": row.get("ai_reason") or "",
+        "description": row.get("description") or "",
+    }
+
+
+def _fast_clean_jobs_rows(rows: list[dict[str, Any]], *, dedup: bool = True) -> list[dict[str, Any]]:
+    """Fast pure-Python replacement for pandas clean_jobs_df() on /api/jobs hot path.
+
+    Avoids DataFrame construction, groupby().apply(), and merge() on 10K+ rows.
+    """
+    if not rows:
+        return []
+    normalized = [_normalize_single_job_row(r) for r in rows]
+    if not dedup or len(normalized) <= 1:
+        return normalized
+
+    from src.core.dedup import normalize_company_entity, normalize_title_entity
+
+    # Single-pass O(N) canonical dedup + portal aggregation (preserves input order).
+    by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    portals_by_key: dict[tuple[str, str], set[str]] = {}
+    seen_urls: set[str] = set()
+    result: list[dict[str, Any]] = []
+    for item in normalized:
+        url = str(item.get("job_url") or "").strip().lower().rstrip("/")
+        c_norm = normalize_company_entity(item.get("company") or "")
+        t_norm = normalize_title_entity(item.get("title") or "")
+        p_raw = str(item.get("portal") or "").strip()
+        if c_norm and t_norm:
+            key = (c_norm, t_norm)
+            if p_raw and p_raw.lower() != "none":
+                portals_by_key.setdefault(key, set()).update(
+                    tok.strip() for tok in p_raw.split(",") if tok.strip() and tok.strip().lower() != "none"
+                )
+            if key in by_key:
+                continue
+            by_key[key] = item
+            if url:
+                seen_urls.add(url)
+            result.append(item)
+        elif url and url in seen_urls:
+            continue
+        else:
+            if url:
+                seen_urls.add(url)
+            result.append(item)
+
+    for key, item in by_key.items():
+        pset = portals_by_key.get(key)
+        if pset:
+            item["portal"] = ", ".join(sorted(pset))
+    return result
 
 
 def page_records(records: list, limit: int | None, offset: int):
@@ -255,7 +422,7 @@ def list_jobs(
 
     conn = None
     try:
-        sync_dismissals_from_json(DB_PATH)
+        _maybe_sync_dismissals(DB_PATH)
         raw_dataset = (file or dataset or "").lower().strip()
         user_id = current_user.get("id", 0)
 
@@ -271,48 +438,23 @@ def list_jobs(
             },
             sort_keys=True,
         )
-        jobs_cache_key = f"jobs:{user_id}:{hashlib.sha256(cache_sig.encode('utf-8')).hexdigest()[:16]}"
-        cached_jobs = cache_get_json(jobs_cache_key)
-        if cached_jobs is not None:
-            return page_records(cached_jobs, limit, offset)
+        sig_hash = hashlib.sha256(cache_sig.encode('utf-8')).hexdigest()[:16]
+        jobs_cache_key = f"jobs:{user_id}:{sig_hash}"
+        page_cache_key = f"jobs:pg:{user_id}:{sig_hash}:{limit}:{offset}" if limit is not None else ""
+        count_cache_key = f"jobs:cnt:{user_id}:{sig_hash}"
+
+        if limit is not None:
+            cached_page = cache_get_json(page_cache_key)
+            if cached_page is not None:
+                return cached_page
+        else:
+            cached_jobs = cache_get_json(jobs_cache_key)
+            if cached_jobs is not None:
+                return cached_jobs
 
         conn = get_db_connection(DB_PATH)
 
-        # Check if user_jobs and columns exist (multi-tenant SaaS mode vs legacy single-user DB)
-        has_user_jobs = False
-        has_portal_col = False
-        has_run_id_col = False
-        has_date_posted_col = False
-        try:
-            chk = conn.cursor()
-            chk.execute("SELECT 1 FROM user_jobs LIMIT 1")
-            has_user_jobs = True
-        except Exception:
-            try:
-                conn.rollback()
-            except Exception:
-                pass
-
-        try:
-            chk = conn.cursor()
-            chk.execute("SELECT portal, run_id FROM jobs LIMIT 1")
-            has_portal_col = True
-            has_run_id_col = True
-        except Exception:
-            try:
-                conn.rollback()
-            except Exception:
-                pass
-
-        try:
-            chk = conn.cursor()
-            chk.execute("SELECT date_posted FROM jobs LIMIT 1")
-            has_date_posted_col = True
-        except Exception:
-            try:
-                conn.rollback()
-            except Exception:
-                pass
+        has_user_jobs, has_portal_col, has_run_id_col, has_date_posted_col = _get_schema_flags(conn)
 
         from src.scrapers.routing import normalize_portal_slug, build_portal_filter_sql
         portal_select = "j.portal" if has_portal_col else "'' as portal"
@@ -374,10 +516,11 @@ def list_jobs(
                 portal_cond, portal_params = "1=1", []
 
             q = base_select + f" WHERE {portal_cond} ORDER BY j.id DESC LIMIT 100"
-            df = pd.read_sql_query(q, conn, params=portal_params or None)
+            cur = conn.cursor()
+            cur.execute(q, portal_params or [])
+            rows = _rows_to_dicts(cur)
             conn.close()
-            df = clean_jobs_df(df)
-            records = df.to_dict(orient='records')
+            records = _fast_clean_jobs_rows(rows)
             cache_set_json(jobs_cache_key, records)
             return page_records(records, limit, offset)
 
@@ -433,23 +576,22 @@ def list_jobs(
             ORDER BY {eval_alias}.score DESC, j.id DESC
             '''
             params = ([user_id] if has_user_jobs else []) + ([user_id] if has_user_jobs else [])
-            df = pd.read_sql_query(q, conn, params=params if params else None)
+            cur.execute(q, params)
+            rows = _rows_to_dicts(cur)
             conn.close()
 
-            if not df.empty:
-                keep = []
-                for _, row in df.iterrows():
+            if rows:
+                filtered_rows = []
+                for row in rows:
                     u = str(row.get('job_url') or '').strip().lower()
                     co = str(row.get('company') or '').strip().lower()[:15]
                     ti = str(row.get('title') or '').strip().lower()[:20]
                     if u in applied_urls or (co, ti) in applied_keys:
-                        keep.append(False)
-                    else:
-                        keep.append(True)
-                df = df[keep]
+                        continue
+                    filtered_rows.append(row)
+                rows = filtered_rows
 
-            df = clean_jobs_df(df)
-            records = df.to_dict(orient='records')
+            records = _fast_clean_jobs_rows(rows)
             cache_set_json(jobs_cache_key, records)
             return page_records(records, limit, offset)
 
@@ -474,8 +616,9 @@ def list_jobs(
             q_join = eval_join_inner
             q_where.append(f"{eval_alias}.status LIKE 'APPROVED%' AND {eval_alias}.status != 'USER_DISMISSED'")
             if raw_dataset == 'best_jobs' or (min_score is not None and min_score > 0):
-                score_cutoff = min_score if (min_score is not None and min_score > 0) else 40
-                q_where.append(f"COALESCE({eval_alias}.score, 0) >= {score_cutoff}")
+                score_cutoff = int(min_score) if (min_score is not None and min_score > 0) else 40
+                q_where.append(f"COALESCE({eval_alias}.score, 0) >= ?")
+                params.append(score_cutoff)
         elif is_rejected_only:
             q_join = eval_join_inner
             q_where.append(f"{eval_alias}.status LIKE 'REJECTED%' AND {eval_alias}.status != 'USER_DISMISSED'")
@@ -549,11 +692,38 @@ def list_jobs(
         if is_pre_ai:
             order_clause = "ORDER BY j.id DESC LIMIT 200"
 
+        # Fast SQL-level pagination path (caches small ~45 KB page instead of 9+ MB full dump).
+        if limit is not None and not is_pre_ai:
+            cached_total = cache_get_json(count_cache_key)
+            if isinstance(cached_total, int):
+                total = cached_total
+            else:
+                cnt_cur = conn.cursor()
+                cnt_cur.execute(f"SELECT COUNT(*) FROM jobs j\n{q_join}\nWHERE {where_clause}", params)
+                cnt_row = cnt_cur.fetchone()
+                total = int(cnt_row[0]) if cnt_row else 0
+                cache_set_json(count_cache_key, total, ttl=60)
+            q_page = f"{base_select}\n{q_join}\nWHERE {where_clause}\n{order_clause}\nLIMIT ? OFFSET ?"
+            page_cur = conn.cursor()
+            page_cur.execute(q_page, params + [int(limit), int(offset)])
+            rows = _rows_to_dicts(page_cur)
+            conn.close()
+            items = _fast_clean_jobs_rows(rows, dedup=False)
+            payload = {
+                "total": total,
+                "limit": limit,
+                "offset": offset,
+                "items": items,
+            }
+            cache_set_json(page_cache_key, payload, ttl=60)
+            return payload
+
         q = f"{base_select}\n{q_join}\nWHERE {where_clause}\n{order_clause}"
-        df = pd.read_sql_query(q, conn, params=params if params else None)
+        cur = conn.cursor()
+        cur.execute(q, params)
+        rows = _rows_to_dicts(cur)
         conn.close()
-        df = clean_jobs_df(df)
-        records = df.to_dict(orient='records')
+        records = _fast_clean_jobs_rows(rows)
         cache_set_json(jobs_cache_key, records)
         return page_records(records, limit, offset)
     except Exception as e:

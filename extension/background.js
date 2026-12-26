@@ -372,6 +372,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // matches the CRM row's stored job_url.
           if (message.referrer) params.set("referrer", message.referrer);
           if (message.company) params.set("company", message.company);
+          if (message.position) params.set("position", message.position);
           const headers = await getAuthHeaders();
           const resp = await safeFetch(`${baseUrl}/api/applications/lookup?${params.toString()}`, { headers });
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);

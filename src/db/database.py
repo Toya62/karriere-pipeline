@@ -725,6 +725,13 @@ def _apply_migrations(cursor, is_pg: bool):
             """)
         cursor.execute("INSERT INTO schema_migrations (version) VALUES (?)", ("015_billing_subscriptions",))
 
+    # Migration 016: composite indexes for fast paginated /api/jobs queries
+    if "016_jobs_perf_indexes" not in applied:
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_jobs_scraped_id ON jobs(scraped_at DESC, id DESC);")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_user_jobs_user_status_score ON user_jobs(user_id, status, score DESC, job_id DESC);")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_jobs_portal_lower ON jobs(LOWER(portal));")
+        cursor.execute("INSERT INTO schema_migrations (version) VALUES (?)", ("016_jobs_perf_indexes",))
+
 
 def setup_db(db_path: str | os.PathLike[str] = DB_PATH):
     """Create schema (jobs / evaluations / applications) and covering indexes.

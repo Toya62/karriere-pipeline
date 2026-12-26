@@ -1,6 +1,6 @@
 {
-  "name": "Karriere Pipeline",
-  "short_name": "KarrierePipeline",
+  "name": "Saarathi",
+  "short_name": "Saarathi",
   "description": "Automated Job Intelligence & Precision Application Pipeline",
   "start_url": "/app/",
   "display": "standalone",

@@ -1,4 +1,4 @@
-# Sarathi - ATS Auto-Fill & AI Copilot Browser Extension (v1.4.3)
+# Sarathi - ATS Auto-Fill & AI Copilot Browser Extension (v1.4.4)
 
 Manifest V3 browser extension for high-precision, automated ATS job applications on Greenhouse, Personio, Ashby, Workday, Lever, SmartRecruiters, Softgarden, JOIN, and modern career portals.
 
@@ -16,8 +16,8 @@ Database job boards are supported too: LinkedIn, Indeed, Xing, StepStone, Arbeit
 - **Tailored Multi-Doc Auto-Attach**: Matches active job URL with CRM records via `/api/applications/lookup`, downloads tailored CV & Cover Letter as Base64, and attaches to `<input type="file">` upload zones via native `DataTransfer` file API with automatic document classification.
 - **Inline AI Form Copilot**: Injects a sleek `AI Copilot` button into open-ended questions and textareas. Calls Gemini via backend (`/api/answer-form-question`) with profile grounding, and provides inline `[Copy]` and `[✕ Clear]` controls.
 - **HeyNatively Liquid Glass UI**: Modern floating pill and toolbar popup styled with obsidian liquid glass, ambient radar pulse, and tactile micro-interactions.
-- **Zero-Friction Session Sync**: Auto-detects and synchronizes authentication from any open Karriere dashboard tab. Eliminates redundant manual logins.
-- **Dedicated Cloud Dashboard Association**: Bound directly to your live production Karriere Dashboard (`https://saarathi.dev`). Zero local setup required.
+- **Zero-Friction Session Sync**: Auto-detects and synchronizes authentication from any open Saarathi dashboard tab. Eliminates redundant manual logins.
+- **Dedicated Cloud Dashboard Association**: Bound directly to your live production Saarathi Dashboard (`https://saarathi.dev`). Zero local setup required.
 - **Multi-Tenant Profile Isolation**: Candidate facts and tailored documents are strictly isolated to the authenticated user session. Never leaks PII or falls back to hardcoded identities on unauthenticated states.
 - **Form Memory ("Remember")**: Snapshot manual custom answers directly via the in-page floating "Remember" button or the popup "Remember This Form". Answers persist per-tenant in SQLite (`user_learned_fields`) and synchronize across sessions.
 - **Live Form Field Inspector**: Preview detected inputs, uploaders, and textareas directly in the popup before filling.
@@ -38,7 +38,7 @@ Database job boards are supported too: LinkedIn, Indeed, Xing, StepStone, Arbeit
 3. Click **Load unpacked** (top-left).
 4. Select the `extension/` directory from this repository:
    ```
-   path/to/karriere-pipeline/extension
+   path/to/saarathi/extension
    ```
 5. Pin **Sarathi ATS Auto-Fill** to your browser toolbar.
 

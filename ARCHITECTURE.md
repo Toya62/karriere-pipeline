@@ -1,4 +1,4 @@
-# Karriere Pipeline Architecture
+# Saarathi Architecture
 
 ## Purpose
 
@@ -151,7 +151,7 @@ The dashboard serves application files directly from the `applications/` directo
 
 - `.github/workflows/ci.yml` runs automated regression tests across Python backend (SQLite + PostgreSQL container services via pytest) and frontend (TypeScript typecheck, Vitest unit test suite, and production build) on pushes and pull requests to `main` and `dev`.
 - `.github/workflows/deploy-dev.yml` continuously deploys the `dev` branch over SSH to the Oracle Cloud development environment (`/opt/karriere-pipeline-dev`), building frontend assets and restarting `docker-compose.dev.yml` (with graceful no-op fallback when deploy secrets are absent on forks/mirrors).
-- `.github/workflows/docker.yml` automatically builds multi-platform Docker images (`linux/amd64`, `linux/arm64`) with GitHub Actions cache, publishes to GitHub Container Registry (`ghcr.io/toya62/karriere-pipeline`), and triggers zero-downtime production deployment on the Oracle Cloud server on pushes to `main`.
+- `.github/workflows/docker.yml` automatically builds multi-platform Docker images (`linux/amd64`, `linux/arm64`) with GitHub Actions cache, publishes to GitHub Container Registry (`ghcr.io/toya62/saarathi`), and triggers zero-downtime production deployment on the Oracle Cloud server on pushes to `main`.
 
 Workflow changes should keep generated data and PDFs in the repository workspace and should not add cloud storage credentials.
 
