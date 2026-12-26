@@ -10,7 +10,12 @@ export default defineConfig(({ mode }) => {
     (typeof process !== "undefined" && (process.env.VITE_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID)) ||
     "";
 
-  const isCfPages = env.CF_PAGES === "1" || (typeof process !== "undefined" && process.env.CF_PAGES === "1");
+  const isCfPages =
+    env.CF_PAGES === "1" ||
+    env.WORKERS_CI === "1" ||
+    env.VITE_BASE === "/" ||
+    (typeof process !== "undefined" &&
+      (process.env.CF_PAGES === "1" || process.env.WORKERS_CI === "1" || process.env.VITE_BASE === "/"));
   const apiBase = (
     env.VITE_API_BASE ||
     (typeof process !== "undefined" && process.env.VITE_API_BASE) ||
@@ -18,7 +23,7 @@ export default defineConfig(({ mode }) => {
   ).replace(/\/+$/, "");
 
   return {
-    base: isCfPages ? "/" : "/app/",
+    base: env.VITE_BASE || (isCfPages ? "/" : "/app/"),
     envDir,
     build: {
       outDir: isCfPages ? "dist" : "../dashboard/app",

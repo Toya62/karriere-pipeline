@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:cf": "CF_PAGES=1 tsc --noEmit && CF_PAGES=1 vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "gen:api": "../.venv/bin/python ../scripts/export_openapi.py > openapi.json && openapi-typescript openapi.json -o src/api/schema.d.ts"
