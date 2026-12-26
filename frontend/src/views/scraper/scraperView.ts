@@ -387,10 +387,10 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
             ${
               isAdmin
                 ? `
-            <button id="kjs-tab-scraper" class="kjs-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="kjs-console-container" title="Admin debug log">
+            <button id="kjs-tab-scraper" class="kjs-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="kjs-console-container">
               ${renderIcon("Terminal", { size: 13 })} Scraper log
             </button>
-            <button id="kjs-tab-matcher" class="kjs-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="kjs-console-container" title="Admin debug log">
+            <button id="kjs-tab-matcher" class="kjs-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="kjs-console-container">
               ${renderIcon("Sparkles", { size: 13 })} AI matcher log
             </button>`
                 : ""
