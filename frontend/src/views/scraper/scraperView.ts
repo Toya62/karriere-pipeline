@@ -16,11 +16,13 @@ import {
   messageFrom,
   parseLogStats,
   parseLogs,
+  parseLogUpdatedAt,
   parseRuns,
   parseServerCron,
   parseSources,
   parseStatus,
   runStatusLabel,
+  shortRunError,
   shouldFetchLogs,
   tailLines,
   type PortalSource,
@@ -64,6 +66,7 @@ function formatDisciplineLabel(value?: string | null): string {
 
 export async function mountScraperView(root: HTMLElement): Promise<void> {
   let isGuest = !getAuthToken();
+  let isAdmin = false;
   let userTier = "free";
   let candidateTitle = "";
   let candidateDiscipline = "";
@@ -83,7 +86,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
   let matcherRunning: boolean | null = null;
   let stopPending = false;
   let matcherStopPending = false;
-  let activeTab: ActivityTab = "scraper";
+  let activeTab: ActivityTab = "history";
   let graceTicks = 0;
   let renderedLogKey = "";
 
@@ -93,7 +96,10 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
   const [authRes, profileRes] = await Promise.allSettled([api.auth.me(), api.candidateProfile()]);
 
   if (authRes.status === "fulfilled" && authRes.value && authRes.value.user) {
-    userTier = (authRes.value.user.tier || "free").toLowerCase();
+    const user = authRes.value.user;
+    userTier = (user.tier || "free").toLowerCase();
+    // Match the backend log gate: only the admin role (or explicit flag) gets raw logs.
+    isAdmin = user.is_admin === true || user.role === "admin";
   }
 
   if (profileRes.status === "fulfilled" && profileRes.value && profileRes.value.has_profile) {
@@ -374,16 +380,21 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
 
       <section class="kjs-card kjs-activity-card">
         <div class="kjs-activity-header">
-          <div class="kjs-activity-tabs" role="tablist" aria-label="Run activity">
-            <button id="kjs-tab-scraper" class="kjs-tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="kjs-console-container">
-              ${renderIcon("Terminal", { size: 13 })} Scraper log
-            </button>
-            <button id="kjs-tab-matcher" class="kjs-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="kjs-console-container">
-              ${renderIcon("Sparkles", { size: 13 })} AI matcher log
-            </button>
-            <button id="kjs-tab-history" class="kjs-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="kjs-console-container">
+          <div class="kjs-activity-tabs${isAdmin ? "" : " kjs-activity-tabs--single"}" role="tablist" aria-label="Run activity">
+            <button id="kjs-tab-history" class="kjs-tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="kjs-console-container">
               ${renderIcon("History", { size: 13 })} Run history
             </button>
+            ${
+              isAdmin
+                ? `
+            <button id="kjs-tab-scraper" class="kjs-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="kjs-console-container" title="Admin debug log">
+              ${renderIcon("Terminal", { size: 13 })} Scraper log
+            </button>
+            <button id="kjs-tab-matcher" class="kjs-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="kjs-console-container" title="Admin debug log">
+              ${renderIcon("Sparkles", { size: 13 })} AI matcher log
+            </button>`
+                : ""
+            }
           </div>
           <div class="kjs-log-count" id="kjs-log-line-count">Loading…</div>
         </div>
@@ -422,8 +433,8 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
   const scraperLabel = byId<HTMLSpanElement>("kjs-scraper-state");
   const matcherDot = byId<HTMLSpanElement>("kjs-matcher-dot");
   const matcherLabel = byId<HTMLSpanElement>("kjs-matcher-state");
-  const tabScraper = byId<HTMLButtonElement>("kjs-tab-scraper");
-  const tabMatcher = byId<HTMLButtonElement>("kjs-tab-matcher");
+  const tabScraper = root.querySelector<HTMLButtonElement>("#kjs-tab-scraper");
+  const tabMatcher = root.querySelector<HTMLButtonElement>("#kjs-tab-matcher");
   const tabHistory = byId<HTMLButtonElement>("kjs-tab-history");
   const messageEl = byId<HTMLDivElement>("kjs-message");
   const consoleContainer = byId<HTMLDivElement>("kjs-console-container");
@@ -566,12 +577,13 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
       matchButton.title = "Evaluate recent jobs with AI";
     }
 
-    const tabs: Array<[HTMLButtonElement, ActivityTab]> = [
+    const tabs: Array<[HTMLButtonElement | null, ActivityTab]> = [
       [tabScraper, "scraper"],
       [tabMatcher, "matcher"],
       [tabHistory, "history"],
     ];
     tabs.forEach(([button, tab]) => {
+      if (!button) return;
       const isActive = activeTab === tab;
       button.classList.toggle("active", isActive);
       button.setAttribute("aria-selected", String(isActive));
@@ -579,7 +591,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
   }
 
   function setActiveTab(tab: ActivityTab): void {
-    activeTab = tab;
+    activeTab = !isAdmin && tab !== "history" ? "history" : tab;
     paintState();
   }
 
@@ -587,6 +599,19 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
     return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function formatLogWhen(value: string): string {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
   }
 
   function renderLastRun(): void {
@@ -645,25 +670,14 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
     if (stick) logEl.scrollTop = logEl.scrollHeight;
   }
 
-  function renderPrivateLog(): void {
-    renderedLogKey = "";
-    consoleContainer.innerHTML = `
-      <div class="kjs-empty-state">
-        <div class="kjs-empty-icon" aria-hidden="true">${renderIcon("Lock", { size: 22 })}</div>
-        <div class="kjs-empty-title">Log stream is private</div>
-        <div class="kjs-empty-sub">Sign in or register to view live discovery events.</div>
-      </div>`;
-    logLineCountEl.textContent = "Guest access";
-  }
-
   function renderConsoleError(text: string): void {
     renderedLogKey = "";
     consoleContainer.innerHTML = `<div class="kjs-console-error" role="alert">${renderIcon("AlertTriangle", { size: 15 })}<span>${escapeHtml(text)}</span></div>`;
   }
 
   async function refreshLogs(): Promise<void> {
-    if (isGuest) {
-      renderPrivateLog();
+    if (!isAdmin) {
+      await refreshHistory();
       return;
     }
     if (activeTab === "history") return;
@@ -680,12 +694,14 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
 
     if (isGuestPayload(raw)) {
       isGuest = true;
+      isAdmin = false;
       applyGuestMode();
-      renderPrivateLog();
+      renderHistory();
       return;
     }
 
     const logText = parseLogs(raw);
+    const updatedAt = parseLogUpdatedAt(raw);
     const totalLines =
       raw && typeof raw === "object" && typeof (raw as Record<string, unknown>).total_lines === "number"
         ? ((raw as Record<string, unknown>).total_lines as number)
@@ -701,12 +717,13 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
 
     const lines = text ? text.split("\n").length : 0;
     const stats = parseLogStats(logText);
+    const stamp = updatedAt ? `Updated ${formatLogWhen(updatedAt)}` : "";
     if (!text) {
-      logLineCountEl.textContent = "No log lines yet";
+      logLineCountEl.textContent = stamp ? `No log lines yet · ${stamp}` : "No log lines yet";
     } else if (stats.scraped > 0) {
-      logLineCountEl.textContent = `${lines} lines · Last harvest: ${stats.scraped} scraped, ${stats.approved} approved`;
+      logLineCountEl.textContent = `${lines} lines · Last harvest: ${stats.scraped} scraped, ${stats.approved} approved${stamp ? ` · ${stamp}` : ""}`;
     } else {
-      logLineCountEl.textContent = `${lines} ${lines === 1 ? "line" : "lines"} in tail`;
+      logLineCountEl.textContent = `${lines} ${lines === 1 ? "line" : "lines"} in tail${stamp ? ` · ${stamp}` : ""}`;
     }
   }
 
@@ -747,13 +764,20 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
             const statusClass = ["completed", "running", "failed", "stopped"].includes(status) ? status : "unknown";
             const portal = portalLabel(run.portal || "all");
             const started = run.started_at ? formatWhen(run.started_at) : "Unknown date";
+            const ended = run.completed_at
+              ? `Ended ${formatWhen(run.completed_at)}`
+              : status === "running"
+                ? "Still running"
+                : "";
+            const whenText = `Started ${started}${ended ? ` · ${ended}` : ""}`;
+            const errorText = shortRunError(run.error_message) || (status === "failed" ? "The run failed." : "");
             return `
               <article class="kjs-activity-item">
                 <div class="kjs-run-main">
                   <div class="kjs-activity-title">${escapeHtml(portal)} <span class="kjs-run-lookback">· ${escapeHtml(String(run.days))}d lookback</span></div>
-                  <div class="kjs-activity-meta">Started ${escapeHtml(started)}</div>
+                  <div class="kjs-activity-meta">${escapeHtml(whenText)}</div>
                   ${run.queries ? `<div class="kjs-run-queries">Queries: ${escapeHtml(run.queries)}</div>` : ""}
-                  ${run.error_message ? `<div class="kjs-run-error">${escapeHtml(run.error_message)}</div>` : ""}
+                  ${errorText ? `<div class="kjs-run-error">${escapeHtml(errorText)}</div>` : ""}
                 </div>
                 <div class="kjs-run-side">
                   <span class="kjs-run-status status-${statusClass}">${escapeHtml(runStatusLabel(run.status))}</span>
@@ -773,6 +797,14 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
     }
     await loadRuns();
     renderHistory();
+  }
+
+  async function refreshActiveActivity(): Promise<void> {
+    if (activeTab === "history" || !isAdmin) {
+      await refreshHistory();
+    } else {
+      await refreshLogs();
+    }
   }
 
   async function tick(): Promise<void> {
@@ -801,7 +833,7 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
       if (activeTab === "history") renderHistory();
     }
 
-    if (activeTab !== "history") {
+    if (isAdmin && activeTab !== "history") {
       const activeRunning = activeTab === "scraper" ? scraperRunning : matcherRunning;
       const activePrev = activeTab === "scraper" ? prevScraper : prevMatcher;
       if (shouldFetchLogs({ running: activeRunning, wasRunning: activePrev, graceTicks })) {
@@ -813,12 +845,12 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
     window.setTimeout(() => void tick(), POLL_MS);
   }
 
-  tabScraper.addEventListener("click", async () => {
+  tabScraper?.addEventListener("click", async () => {
     setActiveTab("scraper");
     await refreshLogs();
   });
 
-  tabMatcher.addEventListener("click", async () => {
+  tabMatcher?.addEventListener("click", async () => {
     setActiveTab("matcher");
     await refreshLogs();
   });
@@ -865,10 +897,9 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
         )
       );
       scraperRunning = true;
-      setActiveTab("scraper");
       graceTicks = GRACE_TICKS;
       renderedLogKey = "";
-      await refreshLogs();
+      await refreshActiveActivity();
     } catch (error) {
       handleActionError(error);
     } finally {
@@ -906,10 +937,9 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
       });
       setMessage(messageFrom(result, "AI Matcher started."));
       matcherRunning = true;
-      setActiveTab("matcher");
       graceTicks = GRACE_TICKS;
       renderedLogKey = "";
-      await refreshLogs();
+      await refreshActiveActivity();
     } catch (error) {
       handleActionError(error);
     } finally {
@@ -934,6 +964,6 @@ export async function mountScraperView(root: HTMLElement): Promise<void> {
   applyGuestMode();
   paintState();
   renderLastRun();
-  await refreshLogs();
+  await refreshHistory();
   void tick();
 }

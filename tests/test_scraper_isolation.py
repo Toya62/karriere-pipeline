@@ -69,8 +69,8 @@ def test_guest_cannot_view_server_stdout_logs(client):
     assert m_data["logs"] == ""
 
 
-def test_authenticated_user_isolated_logs(client):
-    """User receives only their own logs from data/logs/{user_id}/."""
+def test_non_admin_users_cannot_view_raw_logs(client):
+    """Raw per-user stdout logs are admin-only; regular users get 403 and no content."""
     user_id = 99
     token = create_access_token({"user_id": user_id, "email": "user99@example.com", "role": "user"})
     headers = {"Authorization": f"Bearer {token}"}
@@ -82,17 +82,16 @@ def test_authenticated_user_isolated_logs(client):
         f.write("User 99 Scrape started for Civil Engineering\nFound 5 jobs\n")
 
     resp = client.get("/api/scraper/logs", headers=headers)
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data.get("guest") is False or "guest" not in data
-    assert "User 99 Scrape started" in data["logs"]
+    assert resp.status_code == 403
+    assert resp.json()["error"] == "Admin access required."
+    assert "User 99 Scrape started" not in resp.text
 
-    # Another user cannot see user 99's log
+    # Another regular user also cannot see user 99's log.
     other_token = create_access_token({"user_id": 100, "email": "user100@example.com", "role": "user"})
     other_headers = {"Authorization": f"Bearer {other_token}"}
     other_resp = client.get("/api/scraper/logs", headers=other_headers)
-    assert other_resp.status_code == 200
-    assert "User 99 Scrape started" not in other_resp.json()["logs"]
+    assert other_resp.status_code == 403
+    assert "User 99 Scrape started" not in other_resp.text
 
 
 def test_scraper_runs_database_lifecycle():

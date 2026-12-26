@@ -132,26 +132,28 @@ def scraper_logs(
     current_user: dict[str, Any] = Depends(get_current_user),
     system: bool = Query(False),
 ):
-    """Return the tail of the scraper log scoped to current user. Zero server logs for guests."""
+    """Return the tail of the admin scraper log. Non-admins get no server logs."""
     user_id = current_user.get("id", 0)
     is_admin = current_user.get("role") == "admin"
 
     # Guest user: Zero server stdout exposure
     if user_id <= 0:
-        return {"success": True, "logs": "", "total_lines": 0, "guest": True}
+        return {"success": True, "logs": "", "total_lines": 0, "updated_at": None, "guest": True}
 
-    # Admin system fallback if explicitly requested or if user log doesn't exist
+    if not is_admin:
+        raise HTTPException(status_code=403, detail="Admin access required.")
+
+    # Only admins may read the global system log, and only when they ask for it.
+    # Never fall back to a stale legacy global file for a missing per-user log.
     user_log = _user_log_path(user_id, "scraper.log")
-    if is_admin and (system or not os.path.exists(user_log)):
-        log_path = _scraper_log_path()
-    else:
-        log_path = user_log
+    log_path = _scraper_log_path() if system else user_log
 
     if not log_path or not os.path.exists(log_path):
         return {
             "success": True,
-            "logs": "No runs recorded yet for your account. Click 'Run Pipeline Discovery' to start.",
+            "logs": "",
             "total_lines": 0,
+            "updated_at": None,
             "guest": False,
         }
 
@@ -162,7 +164,14 @@ def scraper_logs(
         # Bug #10: the raw tail leaks server paths (and the ADMIN_EMAIL
         # startup warning) into the browser log viewer; send the redacted
         # tail, keep the full log on disk.
-        return {"success": True, "logs": _sanitize_log_text(last_lines), "total_lines": len(lines), "guest": False}
+        updated_at = datetime.fromtimestamp(os.path.getmtime(log_path), tz=timezone.utc).isoformat()
+        return {
+            "success": True,
+            "logs": _sanitize_log_text(last_lines),
+            "total_lines": len(lines),
+            "updated_at": updated_at,
+            "guest": False,
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -195,25 +204,28 @@ def matcher_logs(
     current_user: dict[str, Any] = Depends(get_current_user),
     system: bool = Query(False),
 ):
-    """Return the tail of the AI matcher log scoped to current user. Zero server logs for guests."""
+    """Return the tail of the admin AI matcher log. Non-admins get no server logs."""
     user_id = current_user.get("id", 0)
     is_admin = current_user.get("role") == "admin"
 
     # Guest user: Zero server stdout exposure
     if user_id <= 0:
-        return {"success": True, "logs": "", "total_lines": 0, "guest": True}
+        return {"success": True, "logs": "", "total_lines": 0, "updated_at": None, "guest": True}
 
+    if not is_admin:
+        raise HTTPException(status_code=403, detail="Admin access required.")
+
+    # Only admins may read the global system log, and only when they ask for it.
+    # Never fall back to a stale legacy global file for a missing per-user log.
     user_log = _user_log_path(user_id, "matcher.log")
-    if is_admin and (system or not os.path.exists(user_log)):
-        log_path = _matcher_log_path()
-    else:
-        log_path = user_log
+    log_path = _matcher_log_path() if system else user_log
 
     if not log_path or not os.path.exists(log_path):
         return {
             "success": True,
-            "logs": "No AI evaluation runs recorded yet for your account.",
+            "logs": "",
             "total_lines": 0,
+            "updated_at": None,
             "guest": False,
         }
 
@@ -223,7 +235,14 @@ def matcher_logs(
             last_lines = "".join(lines[-300:])
         # Bug #10: see scraper_logs - redacted tail to the browser, full log
         # stays on disk.
-        return {"success": True, "logs": _sanitize_log_text(last_lines), "total_lines": len(lines), "guest": False}
+        updated_at = datetime.fromtimestamp(os.path.getmtime(log_path), tz=timezone.utc).isoformat()
+        return {
+            "success": True,
+            "logs": _sanitize_log_text(last_lines),
+            "total_lines": len(lines),
+            "updated_at": updated_at,
+            "guest": False,
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
