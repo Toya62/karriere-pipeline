@@ -64,12 +64,15 @@
 .kjc-topbar-left {
   display: flex;
   align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
   gap: 24px;
 }
 
 .kjc-brand {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 10px;
   text-decoration: none;
   color: var(--fg);
@@ -151,12 +154,14 @@
 .kjc-topbar-right {
   display: flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 12px;
 }
 
 .kjc-header-actions {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 8px;
 }
 
@@ -230,7 +235,7 @@
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .kjc-topbar-nav {
     display: none;
   }
@@ -240,6 +245,15 @@
   .kjc-mobile-menu:not(.hidden) {
     display: block;
   }
+}
+
+@media (max-width: 1180px) {
+  .kjc-user-name {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
   .kjc-cmdk-trigger {
     max-width: 160px;
   }

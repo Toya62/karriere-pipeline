@@ -321,6 +321,10 @@ export function renderOverview(
   const progressBase = counts.total_approved > 0 ? counts.total_approved : counts.total_jobs;
   const submitRate = progressBase > 0 ? clampPct((counts.ready_to_submit / progressBase) * 100) : 0;
   const appliedRate = progressBase > 0 ? clampPct((counts.total_applied / progressBase) * 100) : 0;
+  // Funnel bars share one base (the largest step) so a later stage can never
+  // render wider than an earlier stage with more records.
+  const funnelMax = Math.max(counts.total_jobs, counts.total_approved, counts.total_applied);
+  const funnelWidth = (value: number) => (funnelMax > 0 ? clampPct((value / funnelMax) * 100) : 0);
 
   const stageRows = buildStageRows(stats);
   const stageMax = Math.max(1, ...stageRows.map((row) => row.count));
@@ -472,19 +476,19 @@ export function renderOverview(
               <div class="kjc-funnel-step">
                 <span class="kjc-funnel-label">Discovered Roles</span>
                 <span class="kjc-funnel-num">${counts.total_jobs.toLocaleString()}</span>
-                <span class="kjc-funnel-bar"><span style="width: ${counts.total_jobs > 0 ? 100 : 0}%"></span></span>
+                <span class="kjc-funnel-bar"><span style="width: ${funnelWidth(counts.total_jobs)}%"></span></span>
               </div>
               <span class="kjc-funnel-arrow" aria-hidden="true">→</span>
               <div class="kjc-funnel-step">
                 <span class="kjc-funnel-label">AI Approved</span>
                 <span class="kjc-funnel-num">${counts.total_approved.toLocaleString()}</span>
-                <span class="kjc-funnel-bar"><span style="width: ${matchRate}%"></span></span>
+                <span class="kjc-funnel-bar"><span style="width: ${funnelWidth(counts.total_approved)}%"></span></span>
               </div>
               <span class="kjc-funnel-arrow" aria-hidden="true">→</span>
               <div class="kjc-funnel-step">
                 <span class="kjc-funnel-label">Marked applied</span>
                 <span class="kjc-funnel-num">${counts.total_applied.toLocaleString()}</span>
-                <span class="kjc-funnel-bar"><span style="width: ${appliedRate}%"></span></span>
+                <span class="kjc-funnel-bar"><span style="width: ${funnelWidth(counts.total_applied)}%"></span></span>
               </div>
             </div>
             <div class="kjc-funnel-meta">
@@ -507,14 +511,14 @@ export function renderOverview(
                     .slice(0, 4)
                     .map(
                       (j) => `
-                    <div class="kjc-dash-row-item kjc-dash-match-row" data-id="${escapeHtml(String(j.id || ""))}" title="${escapeHtml(j.title || "")}" tabindex="0" role="button" aria-label="Review ${escapeHtml(j.title || "")}">
+                    <div class="kjc-dash-row-item kjc-dash-match-row" data-id="${escapeHtml(String(j.id || ""))}" title="${escapeHtml(j.title || "")}">
                       <span class="kjc-row-avatar" aria-hidden="true">${escapeHtml((j.company || "?").charAt(0).toUpperCase())}</span>
                       <div class="kjc-dash-item-info">
                         <div class="kjc-dash-item-title" title="${escapeHtml(j.title || "")}">${escapeHtml(j.title || "Job")}</div>
                         <div class="kjc-dash-item-sub">${escapeHtml(j.company || "")}${j.location ? ` · ${escapeHtml(String(j.location))}` : ""}</div>
                       </div>
                       <span class="kjc-score-pill ${Number(j.score ?? 0) >= 80 ? "hi" : Number(j.score ?? 0) >= 60 ? "md" : "lo"}" title="AI fit score">${j.score != null ? `${j.score}%` : "—"}</span>
-                      <button type="button" class="kjc-dash-action-btn kjc-overview-review-btn" data-query="${escapeHtml(j.title || j.company || "")}" data-id="${escapeHtml(String(j.id || ""))}">Review ↗</button>
+                      <button type="button" class="kjc-dash-action-btn kjc-overview-review-btn" data-query="${escapeHtml(j.title || j.company || "")}" data-id="${escapeHtml(String(j.id || ""))}" aria-label="Review ${escapeHtml(j.title || "Job")}">Review ↗</button>
                     </div>
                   `
                     )
@@ -570,22 +574,8 @@ export function renderOverview(
     navigateToView("opportunities", q ? { q } : {});
   };
 
-  container.querySelectorAll<HTMLElement>(".kjc-dash-match-row").forEach((row) => {
-    row.addEventListener("click", (e) => {
-      if ((e.target as HTMLElement).closest(".kjc-overview-review-btn")) return;
-      handleOpenJob(row.dataset.id);
-    });
-    row.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        handleOpenJob(row.dataset.id);
-      }
-    });
-  });
-
   container.querySelectorAll<HTMLButtonElement>(".kjc-overview-review-btn").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
+    btn.addEventListener("click", () => {
       handleOpenJob(btn.dataset.id, btn.dataset.query);
     });
   });
